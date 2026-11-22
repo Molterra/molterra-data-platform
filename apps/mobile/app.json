@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Molterra Consumer Dev",
+    "slug": "molterra-consumer-dev",
+    "version": "0.1.0",
+    "platforms": ["ios"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": { "bundleIdentifier": "dev.molterra.consumer.preview", "supportsTablet": false }
+  }
+}
