@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { demoRewardCents, demoCategory } from '../../packages/contracts/demo.ts';
+import { demoRewardCents, demoCategory, demoHttpHost as host, demoHttpPort as port, demoCurrentUrl } from '../../packages/contracts/demo.ts';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pathToFileURL } from 'node:url';
@@ -7,8 +7,6 @@ import type { Kysely } from 'kysely';
 import { createOffer, decideOffer, getOffer, migrate, openDatabase, StoreError } from '../../packages/db/index.ts';
 import type { Database, Offer } from '../../packages/db/index.ts';
 
-const host = '127.0.0.1';
-const port = 4319;
 const maxBodyBytes = 256;
 type Decision = 'accept' | 'decline';
 
@@ -32,6 +30,7 @@ export function localDatabaseUrl(value: string | undefined): string {
   if (portOverride !== null && (!/^\d{1,5}$/.test(portOverride) || +portOverride < 1 || +portOverride > 65535)) {
     throw invalid();
   }
+  if (override === '[::1]') url.searchParams.set('host', '::1');
   return url.toString();
 }
 
@@ -148,7 +147,7 @@ async function main(): Promise<void> {
       server.once('error', reject);
       server.listen(port, host, resolve);
     });
-    console.log('Synthetic simulator API listening on http://127.0.0.1:4319');
+    console.log('Synthetic simulator offer available at ' + demoCurrentUrl);
     const stop = () => server.close(() => { void db.destroy(); });
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);

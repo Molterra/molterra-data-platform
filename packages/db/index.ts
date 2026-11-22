@@ -96,11 +96,15 @@ async function enqueue(tx: Tx, offer: StoredOffer, events: AnalyticsEvent[]): Pr
 }
 
 async function present(db: Db, row: StoredOffer): Promise<Offer> {
-  const decision = await db.selectFrom('offer_decisions').select('decision')
-    .where('offer_id', '=', row.id).executeTakeFirst();
+  const { decision, expired } = await db.selectFrom('offers')
+    .leftJoin('offer_decisions', 'offer_decisions.offer_id', 'offers.id')
+    .select('offer_decisions.decision')
+    .select(eb => eb('offers.expires_at', '<=', sql<Date>`statement_timestamp()`).as('expired'))
+    .where('offers.id', '=', row.id).executeTakeFirstOrThrow();
   let status: Offer['status'] = 'pending';
-  if (decision) status = decision.decision === 'accept' ? 'accepted' : 'declined';
-  else if (row.expires_at <= await now(db)) status = 'expired';
+  if (decision === 'accept') status = 'accepted';
+  else if (decision === 'decline') status = 'declined';
+  else if (expired) status = 'expired';
   return {
     id: row.id, participantId: row.participant_id, analyticsId: row.analytics_id,
     status, rewardCents: row.reward_cents, currency: row.currency, expiresAt: row.expires_at,

@@ -1,9 +1,10 @@
 import { Kysely, PostgresDialect } from 'kysely';
 import type { ColumnType, Generated } from 'kysely';
 import pg from 'pg';
+import type { AnalyticsEvent } from '../contracts/analytics.ts';
 
+export type { AnalyticsEvent } from '../contracts/analytics.ts';
 export type PurchaseCategory = 'groceries' | 'transport' | 'dining' | 'other';
-export type AnalyticsEvent = 'offer_created' | 'offer_accepted' | 'offer_declined' | 'reward_credited';
 type Instant = ColumnType<Date, Date | undefined, never>;
 
 export interface Database {
@@ -59,7 +60,8 @@ export interface Database {
 }
 
 export function openDatabase(connectionString: string): Kysely<Database> {
-  return new Kysely<Database>({
-    dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString }) }),
-  });
+  const pool = new pg.Pool({ connectionString });
+  // node-postgres removes a broken idle client. A later checkout opens a replacement.
+  pool.on('error', () => console.warn('PostgreSQL discarded an idle connection.'));
+  return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
 }

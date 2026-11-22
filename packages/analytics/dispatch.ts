@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import type { Database } from '../db/index.ts';
-import type { CaptureEvent } from './transport.ts';
+import { AnalyticsDeliveryError, type CaptureEvent } from './transport.ts';
 
 /** Bounded development worker. Serialize delivery against per-participant opt-out. */
 export async function dispatchNext(db: Kysely<Database>, send: (row: CaptureEvent) => Promise<void>) {
@@ -23,12 +23,16 @@ export async function dispatchNext(db: Kysely<Database>, send: (row: CaptureEven
 
     try {
       await send({ id: row.id, analytics_id: row.analytics_id, event: row.event, occurred_at: row.occurred_at });
-    } catch {
-      const delaySeconds = Math.min(3600, 5 * 2 ** Math.min(row.attempts, 10));
+    } catch (error) {
+      const reason = error instanceof AnalyticsDeliveryError ? error.reason : 'sender_failure';
+      const status = error instanceof AnalyticsDeliveryError ? error.status : undefined;
+      const needsCorrection = reason === 'http_rejected' || reason === 'invalid_event';
+      const delaySeconds = needsCorrection ? 3600 : Math.min(3600, 5 * 2 ** Math.min(row.attempts, 10));
       await tx.updateTable('analytics_outbox').set({
         attempts: row.attempts + 1,
         next_attempt_at: sql<Date>`clock_timestamp() + ${delaySeconds} * interval '1 second'`,
       }).where('id', '=', row.id).execute();
+      console.warn('Analytics delivery deferred', { reason, status, attempt: row.attempts + 1, retryInSeconds: delaySeconds });
       return 'deferred';
     }
     await tx.updateTable('analytics_outbox').set({ sent_at: sql<Date>`clock_timestamp()`, attempts: row.attempts + 1 })

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { demoCategory, previewQuote, type Decision, type DemoQuote } from '../../packages/contracts/demo';
 import { requestQuote, useSimulatorApi } from './simulator';
 
 const money = (cents: number) => '$' + (cents / 100).toFixed(2);
 const label = { pending: 'Ready to review', accepted: 'Approved', declined: 'Declined', expired: 'Expired' };
+const loadingMessage = 'Loading the simulator offer…';
+const errorMessage = 'Couldn’t confirm the current offer.';
+const changedMessage = 'The previous offer changed. Review the current offer before deciding.';
 
 function Action({ title, onPress, quiet = false, disabled = false }: {
   title: string; onPress: () => void; quiet?: boolean; disabled?: boolean;
@@ -24,7 +27,8 @@ function Detail({ name, value }: { name: string; value: string }) {
 
 function OfferInbox() {
   const [quote, setQuote] = useState<DemoQuote | null>(() => useSimulatorApi ? null : previewQuote(Date.now()));
-  const [reviewing, setReviewing] = useState(false);
+  const [reviewingOfferId, setReviewingOfferId] = useState<string | null>(null);
+  const [offerChanged, setOfferChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -36,8 +40,10 @@ function OfferInbox() {
     setBusy(true);
     setError(false);
     try {
-      setQuote(await requestQuote(action));
-      setReviewing(false);
+      const current = await requestQuote(action);
+      setQuote(current);
+      if (action) setOfferChanged(current.offerId !== action.offerId && current.status === 'pending');
+      setReviewingOfferId(reviewed => !action && current.status === 'pending' && reviewed === current.offerId ? reviewed : null);
     } catch {
       setError(true);
     } finally {
@@ -57,6 +63,11 @@ function OfferInbox() {
     return () => wake.remove();
   }, []);
 
+  const announcement = error ? errorMessage : busy && !quote ? loadingMessage : offerChanged ? changedMessage : '';
+  useEffect(() => {
+    if (Platform.OS === 'ios' && announcement) AccessibilityInfo.announceForAccessibility(announcement);
+  }, [announcement]);
+
   useEffect(() => {
     if (quote?.status !== 'pending') return;
     const delay = Math.max(0, Date.parse(quote.expiresAt) - Date.now());
@@ -65,13 +76,13 @@ function OfferInbox() {
   }, [quote]);
 
   const status = quote?.status === 'pending' && Date.parse(quote.expiresAt) <= now ? 'expired' : quote?.status;
-  const reviewingPending = reviewing && status === 'pending' && quote;
+  const reviewingPending = quote && reviewingOfferId === quote.offerId && status === 'pending';
   function decide(decision: Decision) {
     if (!quote || quote.status !== 'pending' || error) return;
     if (useSimulatorApi) { void sync({ decision, offerId: quote.offerId }); return; }
     const expired = Date.parse(quote.expiresAt) <= Date.now();
     setQuote({ ...quote, status: expired ? 'expired' : decision === 'accept' ? 'accepted' : 'declined' });
-    setReviewing(false);
+    setReviewingOfferId(null);
   }
 
   return (
@@ -80,7 +91,7 @@ function OfferInbox() {
       <ScrollView contentContainerStyle={s.content}>
         <View style={s.top}><Text style={s.wordmark}>Molterra</Text><Text style={s.mode}>{useSimulatorApi ? 'Simulator demo' : 'Offline demo'}</Text></View>
         {reviewingPending ? <>
-          <Pressable accessibilityRole="button" onPress={() => setReviewing(false)} style={s.back}>
+          <Pressable accessibilityRole="button" onPress={() => setReviewingOfferId(null)} style={s.back}>
             <Text style={s.link}>‹  Inbox</Text>
           </Pressable>
           <Text accessibilityRole="header" style={s.title}>Review offer</Text>
@@ -110,15 +121,20 @@ function OfferInbox() {
             <Text accessibilityRole="header" style={s.cardTitle}>Purchase category</Text>
             <Text style={s.intro}>{status === 'pending'
               ? 'Molterra offers ' + money(quote.rewardCents) + ' for one sample category.'
-              : status === 'accepted' ? 'You approved the sample category. Your demo credit is recorded.'
+              : status === 'accepted' ? (useSimulatorApi ? 'You approved the sample category. Your demo credit is recorded.'
+                : 'You approved the sample category and earned ' + money(quote.rewardCents) + ' in this preview.')
               : status === 'declined' ? 'You declined this offer. The category was withheld.'
               : 'The offer expired before a decision was recorded.'}</Text>
-            {status === 'pending' && <Action title="Review offer" onPress={() => setReviewing(true)} disabled={busy || error} />}
+            {offerChanged && status === 'pending' && <Text accessibilityLiveRegion="polite" style={s.intro}>{changedMessage}</Text>}
+            {status === 'pending' && <Action title="Review offer" onPress={() => {
+              setOfferChanged(false);
+              setReviewingOfferId(quote.offerId);
+            }} disabled={busy || error} />}
           </View>}
-          {busy && !quote && <Text accessibilityLiveRegion="polite" style={s.intro}>Loading the simulator offer…</Text>}
+          {busy && !quote && <Text accessibilityLiveRegion="polite" style={s.intro}>{loadingMessage}</Text>}
         </>}
         {error && <View style={s.card} accessibilityLiveRegion="polite">
-          <Text style={s.value}>Couldn’t confirm the current offer.</Text>
+          <Text style={s.value}>{errorMessage}</Text>
           <Text style={s.intro}>Check the local simulator API, then reload to see the recorded decision.</Text>
           <Action title="Reload offer" quiet onPress={() => void sync()} disabled={busy} />
         </View>}

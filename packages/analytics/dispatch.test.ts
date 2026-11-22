@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { sql, type Kysely } from 'kysely';
+import { analyticsEventsV1 } from '../contracts/analytics.ts';
 import { createOffer, migrate, openDatabase, setAnalyticsConsent, type Database } from '../db/index.ts';
 import { dispatchNext } from './dispatch.ts';
-import type { CaptureEvent } from './transport.ts';
+import { posthogSender, type CaptureEvent } from './transport.ts';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error('Set DATABASE_URL to a disposable PostgreSQL database for dispatcher tests.');
@@ -41,6 +42,34 @@ async function newOffer() {
 function databaseTime() {
   return db.selectNoFrom(sql<Date>`clock_timestamp()`.as('now')).executeTakeFirstOrThrow();
 }
+
+test('the migrated outbox constraint accepts the versioned analytics vocabulary', async () => {
+  const { rows } = await sql<{ definition: string }>`
+    SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint
+    WHERE conrelid = 'analytics_outbox'::regclass AND conname = 'analytics_outbox_event_check'
+  `.execute(db);
+  assert.equal(rows.length, 1);
+  const names = Array.from(rows[0].definition.matchAll(/'([^']+)'/g), match => match[1]);
+  assert.deepEqual(names.sort(), [...analyticsEventsV1].sort());
+});
+
+test('delivery diagnostics classify HTTP errors without logging payloads or thrown messages', async t => {
+  const warning = t.mock.method(console, 'warn', () => {});
+  for (const [status, reason, delay] of [
+    [401, 'http_rejected', 3600], [429, 'http_transient', 5], [503, 'http_transient', 5], [0, 'sender_failure', 5],
+  ] as const) {
+    const offer = await newOffer();
+    const sender = posthogSender('phc_fixture', async () => {
+      if (status === 0) throw new Error('private error detail');
+      return new Response('private response body', { status });
+    });
+    assert.equal(await dispatchNext(db, sender), 'deferred');
+    assert.deepEqual(warning.mock.calls.at(-1)?.arguments, [
+      'Analytics delivery deferred', { reason, status: status || undefined, attempt: 1, retryInSeconds: delay },
+    ]);
+    await setAnalyticsConsent(db, offer.participantId, false);
+  }
+});
 
 test('retry backs off, preserves the event ID and timestamp, then marks the delivered row', async () => {
   const offer = await newOffer();
@@ -103,7 +132,8 @@ test('parallel workers skip an in-flight participant and deliver each event once
     assert.equal(await dispatchNext(db, capture), 'idle');
   } finally {
     openGate();
-    await first;
+    assert.equal(await first, 'sent');
   }
   assert.deepEqual(deliveries.sort(), offers.map(offer => offer.analyticsId).sort());
+  assert.equal(await dispatchNext(db, async () => assert.fail('An acknowledged event was retried')), 'idle');
 });

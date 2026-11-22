@@ -8,6 +8,9 @@ export const pilotTerms = {
 
 export const demoRewardCents = 25;
 export const demoCategory = 'groceries';
+export const demoHttpHost = '127.0.0.1';
+export const demoHttpPort = 4319;
+export const demoCurrentUrl = `http://${demoHttpHost}:${demoHttpPort}/demo/current`;
 export type Decision = 'accept' | 'decline';
 export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'expired';
 
@@ -22,7 +25,7 @@ export interface DemoQuote {
 
 export function previewQuote(now: number): DemoQuote {
   return {
-    offerId: 'offline-preview', status: 'pending', rewardCents: demoRewardCents, currency: 'USD',
+    offerId: '00000000-0000-4000-8000-000000000001', status: 'pending', rewardCents: demoRewardCents, currency: 'USD',
     expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(), terms: pilotTerms,
   };
 }
@@ -30,7 +33,7 @@ export function previewQuote(now: number): DemoQuote {
 export function isDemoQuote(value: unknown): value is DemoQuote {
   if (!value || typeof value !== 'object') return false;
   const quote = value as Partial<DemoQuote>;
-  return typeof quote.offerId === 'string' && /^[a-f0-9-]{36}$/i.test(quote.offerId) &&
+  return typeof quote.offerId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(quote.offerId) &&
     ['pending', 'accepted', 'declined', 'expired'].includes(quote.status ?? '') &&
     quote.currency === 'USD' && quote.rewardCents === demoRewardCents &&
     typeof quote.expiresAt === 'string' && Number.isFinite(Date.parse(quote.expiresAt)) &&

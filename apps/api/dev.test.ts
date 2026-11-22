@@ -10,6 +10,7 @@ test('dev database config requires an explicit local TCP host or absolute socket
     'postgresql:///db?host=%2Fprivate%2Ftmp%2Fpg-socket&port=5432']) {
     assert.ok(localDatabaseUrl(value));
   }
+  assert.equal(new URL(localDatabaseUrl('postgresql:///db?host=%5B%3A%3A1%5D')).searchParams.get('host'), '::1');
   for (const value of [undefined, '', 'postgres:///db', 'https://127.0.0.1/db', 'postgres://example.test/db',
     'postgres://127.0.0.1/db?host=remote.test', 'postgres://remote.test/db?host=127.0.0.1',
     'postgres:///db?host=//remote.test/sock', 'postgres:///db?host=/tmp&host=remote.test',
