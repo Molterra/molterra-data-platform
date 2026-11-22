@@ -1,0 +1,27 @@
+{
+  "name": "molterra-data-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.12" },
+  "workspaces": ["apps/mobile"],
+  "scripts": {
+    "mobile": "npm run start --workspace apps/mobile --",
+    "demo:api": "node apps/api/dev.ts",
+    "db:migrate": "node scripts/database.ts migrate",
+    "db:purge": "node scripts/database.ts purge",
+    "analytics:dispatch": "node scripts/database.ts dispatch",
+    "analytics:dashboard": "node packages/analytics/provision.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/mobile/tsconfig.json",
+    "test": "node --test packages/analytics/*.test.ts packages/db/*.test.ts apps/api/*.test.ts"
+  },
+  "dependencies": {
+    "kysely": "~0.28.8",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/pg": "^8.15.6",
+    "typescript": "~5.9.3"
+  }
+}

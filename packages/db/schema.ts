@@ -1,0 +1,67 @@
+import { Kysely, PostgresDialect } from 'kysely';
+import type { ColumnType, Generated } from 'kysely';
+import pg from 'pg';
+import type { AnalyticsEvent } from '../contracts/analytics.ts';
+
+export type { AnalyticsEvent } from '../contracts/analytics.ts';
+export type PurchaseCategory = 'groceries' | 'transport' | 'dining' | 'other';
+type Instant = ColumnType<Date, Date | undefined, never>;
+
+export interface Database {
+  participants: {
+    id: string;
+    analytics_enabled: Generated<boolean>;
+  };
+  offers: {
+    id: string;
+    participant_id: string;
+    source_event_id: string;
+    analytics_id: string;
+    terms_version: string;
+    recipient: string;
+    purpose: string;
+    permitted_field: 'purchase_category';
+    retention_days: number;
+    reward_cents: number;
+    currency: 'USD';
+    expires_at: Date;
+    created_at: Instant;
+  };
+  offer_decisions: {
+    offer_id: string;
+    decision: 'accept' | 'decline';
+    decided_at: Instant;
+  };
+  contributions: {
+    offer_id: string;
+    decision: Generated<'accept'>;
+    category: PurchaseCategory;
+    delete_after: Date;
+  };
+  reward_transfers: {
+    offer_id: string;
+    decision: Generated<'accept'>;
+    debit_account: Generated<'molterra_reward_pool'>;
+    credit_participant_id: string;
+    amount_cents: number;
+    currency: 'USD';
+    recorded_at: Instant;
+  };
+  analytics_outbox: {
+    id: string;
+    participant_id: string;
+    analytics_id: string;
+    event: AnalyticsEvent;
+    occurred_at: Instant;
+    sent_at: Date | null;
+    attempts: Generated<number>;
+    next_attempt_at: Generated<Date>;
+  };
+}
+
+export function openDatabase(connectionString: string): Kysely<Database> {
+  const pool = new pg.Pool({ connectionString });
+  // node-postgres removes a broken idle client. A later checkout opens a replacement.
+  pool.on('error', () => console.warn('PostgreSQL discarded an idle connection.'));
+  return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+}

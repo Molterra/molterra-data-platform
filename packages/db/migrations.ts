@@ -1,0 +1,105 @@
+import { Migrator, sql } from 'kysely';
+import type { Kysely, Migration } from 'kysely';
+import type { Database } from './schema.ts';
+
+const foundation: Migration = {
+  async up(db) {
+    await sql`
+      CREATE TABLE participants (
+        id uuid PRIMARY KEY,
+        analytics_enabled boolean NOT NULL DEFAULT false
+      );
+      CREATE TABLE offers (
+        id uuid PRIMARY KEY,
+        participant_id uuid NOT NULL REFERENCES participants(id),
+        source_event_id uuid NOT NULL UNIQUE,
+        analytics_id uuid NOT NULL UNIQUE,
+        terms_version text NOT NULL,
+        recipient text NOT NULL,
+        purpose text NOT NULL,
+        permitted_field text NOT NULL CHECK (permitted_field = 'purchase_category'),
+        retention_days integer NOT NULL CHECK (retention_days > 0),
+        reward_cents integer NOT NULL CHECK (reward_cents > 0),
+        currency text NOT NULL CHECK (currency = 'USD'),
+        expires_at timestamptz NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        UNIQUE (id, participant_id, reward_cents, currency),
+        UNIQUE (participant_id, analytics_id)
+      );
+      CREATE TABLE offer_decisions (
+        offer_id uuid PRIMARY KEY REFERENCES offers(id),
+        decision text NOT NULL CHECK (decision IN ('accept', 'decline')),
+        decided_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        UNIQUE (offer_id, decision)
+      );
+      CREATE TABLE contributions (
+        offer_id uuid PRIMARY KEY,
+        decision text NOT NULL DEFAULT 'accept' CHECK (decision = 'accept'),
+        category text NOT NULL CHECK (category IN ('groceries', 'transport', 'dining', 'other')),
+        delete_after timestamptz NOT NULL,
+        FOREIGN KEY (offer_id, decision) REFERENCES offer_decisions(offer_id, decision)
+      );
+      CREATE INDEX contributions_retention ON contributions (delete_after);
+      -- A transfer has two distinct account types and one amount shared by both legs.
+      CREATE TABLE reward_transfers (
+        offer_id uuid PRIMARY KEY,
+        decision text NOT NULL DEFAULT 'accept' CHECK (decision = 'accept'),
+        debit_account text NOT NULL DEFAULT 'molterra_reward_pool' CHECK (debit_account = 'molterra_reward_pool'),
+        credit_participant_id uuid NOT NULL,
+        amount_cents integer NOT NULL CHECK (amount_cents > 0),
+        currency text NOT NULL CHECK (currency = 'USD'),
+        recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        FOREIGN KEY (offer_id, decision) REFERENCES offer_decisions(offer_id, decision),
+        FOREIGN KEY (offer_id, credit_participant_id, amount_cents, currency)
+          REFERENCES offers(id, participant_id, reward_cents, currency)
+      );
+      CREATE INDEX reward_transfers_participant ON reward_transfers (credit_participant_id);
+      CREATE FUNCTION reject_foundation_history_edit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'issued terms, decisions, accepted fields and reward transfers are immutable';
+      END;
+      $$;
+      CREATE TRIGGER offers_immutable BEFORE UPDATE OR DELETE ON offers
+        FOR EACH ROW EXECUTE FUNCTION reject_foundation_history_edit();
+      CREATE TRIGGER decisions_immutable BEFORE UPDATE OR DELETE ON offer_decisions
+        FOR EACH ROW EXECUTE FUNCTION reject_foundation_history_edit();
+      CREATE TRIGGER contributions_immutable BEFORE UPDATE ON contributions
+        FOR EACH ROW EXECUTE FUNCTION reject_foundation_history_edit();
+      CREATE TRIGGER transfers_immutable BEFORE UPDATE OR DELETE ON reward_transfers
+        FOR EACH ROW EXECUTE FUNCTION reject_foundation_history_edit();
+      CREATE TRIGGER offers_no_truncate BEFORE TRUNCATE ON offers
+        FOR EACH STATEMENT EXECUTE FUNCTION reject_foundation_history_edit();
+      CREATE TRIGGER decisions_no_truncate BEFORE TRUNCATE ON offer_decisions
+        FOR EACH STATEMENT EXECUTE FUNCTION reject_foundation_history_edit();
+      CREATE TRIGGER transfers_no_truncate BEFORE TRUNCATE ON reward_transfers
+        FOR EACH STATEMENT EXECUTE FUNCTION reject_foundation_history_edit();
+      CREATE TABLE analytics_outbox (
+        id uuid PRIMARY KEY,
+        participant_id uuid NOT NULL,
+        analytics_id uuid NOT NULL,
+        event text NOT NULL CHECK (event IN ('offer_created','offer_accepted','offer_declined','reward_credited')),
+        occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        sent_at timestamptz,
+        attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        next_attempt_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        UNIQUE (analytics_id, event),
+        FOREIGN KEY (participant_id, analytics_id) REFERENCES offers(participant_id, analytics_id)
+      );
+      CREATE INDEX analytics_outbox_due ON analytics_outbox (next_attempt_at) WHERE sent_at IS NULL;
+    `.execute(db);
+  },
+};
+
+export async function migrate(db: Kysely<Database>): Promise<void> {
+  // Kysely introspects all PostgreSQL schemas. Scope its history and lock to
+  // the same schema that will own the application tables.
+  const target = await db.selectNoFrom(sql<string | null>`current_schema()`.as('schema')).executeTakeFirstOrThrow();
+  if (!target.schema) throw new Error('Select an existing PostgreSQL schema before migrating.');
+  const migrator = new Migrator({
+    db,
+    migrationTableSchema: target.schema,
+    provider: { getMigrations: async () => ({ '001_contributor_foundation': foundation }) },
+  });
+  const { error } = await migrator.migrateToLatest();
+  if (error) throw error;
+}
