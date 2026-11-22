@@ -1,0 +1,47 @@
+# Privacy and security register
+
+Last reviewed November 22, 2026. The current iPhone prototype offers a simulated USD 0.25 credit for one synthetic purchase category for Molterra’s own research. The quoted 30-day retention period applies to the accepted category. Consent receipts, account identifiers, analytics records and ledger entries need their own retention decisions. [Offer terms](../packages/contracts/demo.ts) · [Database schema](../packages/db/migrations.ts)
+
+Update the relevant row when a source, field, recipient, purpose, reward, vendor or retention period changes. Keep its ID stable so issues and pull requests can reference it. The owner roles below are proposed. When work starts, add the responsible person and issue link. When it closes, record the date, scope and a test, drill or reviewed decision. Use synthetic examples and redacted evidence links here. Keep credentials, participant records and confidential agreements in their respective restricted systems.
+
+## Source and use limitations
+
+| Source or use | Current decision | What would justify revisiting it |
+| --- | --- | --- |
+| Participating merchant | Candidate for the first live pilot. A receipt-ready reference linked to an enrolled shopper is sensitive even before a category is shared. | A merchant agreement for the exact use, enrollment and disconnect flows, and a preview that lets the participant see the category before Molterra receives it. See OPEN-01. [Merchant pilot design](ios-sources.md#from-prototype-to-a-merchant-pilot) |
+| iPhone notifications, Wallet and bank feeds | A phone-only app cannot read the general notification feed. A selected Wallet card tap does not establish item or purchase completion. FinanceKit requires an entitlement and eligible accounts. Bank-feed updates may arrive after checkout. | Evaluate a documented source for its actual coverage, permitted use and latency. The planned phone prompt comes from Molterra after a merchant signal. [Source decisions and Apple references](ios-sources.md#source-decisions) |
+| WHOOP and HealthKit | Exclude both from the paid data catalog. WHOOP’s standard API terms prohibit third-party sale or licensing even with member consent. Apple prohibits selling HealthKit information to brokers or resellers. | Reassess a specific use only against its applicable provider terms and Apple rules. [WHOOP API terms](https://developer.whoop.com/api-terms-of-use/) · [HealthKit privacy](https://developer.apple.com/documentation/healthkit/protecting-user-privacy) |
+| External buyers | The pilot quote names Molterra as recipient. It grants no buyer access. | Review the named buyer, fields, purpose, source rights, Apple rules and deletion obligations before offering that transfer. See OPEN-08. [Apple data-use rules](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing) |
+
+## Tested in the prototype
+
+| Control | Evidence and scope |
+| --- | --- |
+| A participant decides on the exact offer shown. | The local API checks the reviewed offer ID. The store scopes decisions to the participant, rejects expired offers and records a decline without a category or credit. [API tests](../apps/api/dev.test.ts) · [Store tests](../packages/db/store.test.ts) |
+| An accepted contribution earns one internal credit. | The decision, category and transfer commit together. Concurrent retries produce one transfer, and a failed credit rolls back the acceptance. [HTTP-to-PostgreSQL test](../apps/api/intake.test.ts) · [Rollback and concurrency tests](../packages/db/store.test.ts) |
+| Expired category values can be deleted. | The purge removes due fields and preserves the credit. Replaying an approval after purge cannot restore the field. Scheduled enforcement and account deletion are tracked in OPEN-03. [Retention test](../packages/db/store.test.ts) |
+| Analytics is optional and off by default. | Revocation removes unsent events. The publisher uses an offer-scoped ID and an allowlist that excludes the category, participant ID and reward amount. Previously sent events have a separate lifecycle in OPEN-04. [Dispatcher tests](../packages/analytics/dispatch.test.ts) · [Payload test](../packages/analytics/transport.test.ts) |
+
+## Open work
+
+| ID and milestone | Proposed owner | Evidence needed to close |
+| --- | --- | --- |
+| OPEN-01 · First merchant event | Partnerships + backend | Record rights for the exact fields and purpose. Test source-link opt-in, signed events, duplicate and canceled purchases, disconnect and an unregistered shopper. Set an expiry for references on unanswered offers. Inspect a synthetic trace to verify the pre-approval payload. |
+| OPEN-02 · Network-accessible pilot | Backend + security | Bind inbox reads and decisions to the authenticated participant. Test cross-account denial. Verify least-privilege database and operator access, encryption in transit and at rest, secret rotation, and access logs that omit contributed values. The current API is loopback-only. [Simulator API](../apps/api/dev.ts) |
+| OPEN-03 · First real participant | Research operations + backend | Schedule the field purge and alert on overdue rows. Exercise a verified access and deletion request, including backups and a restore drill. Document which identifiers and financial records must survive, why, and for how long. [Operations plan](development.md#operations-before-live-use) |
+| OPEN-04 · Hosted database and analytics | Platform + product operations | Verify the dedicated Neon development database after provisioning. When a PostHog project slot opens, verify project access, payloads, retention and deletion for sent events. Set a cleanup period for delivered outbox rows. [Hosted setup](development.md#hosted-development-database) · [Analytics setup](analytics.md#provision-the-dashboard) |
+| OPEN-05 · Physical-device pilot | Mobile + product | Verify generic lock-screen copy, token removal on disconnect, stale offers and inbox access with notifications denied. Demonstrate equal reward eligibility with push and optional analytics disabled. [Phone pilot plan](ios-sources.md#from-prototype-to-a-merchant-pilot) |
+| OPEN-06 · Live incident readiness | Security + operations | Name the responder. Run a tabletop exercise for a compromised merchant credential or purchase information appearing in logs. Record how to stop intake, revoke access, establish scope, and decide who must be notified. |
+| OPEN-07 · First real reward | Finance + privacy counsel | Review the pilot jurisdiction, distribution channel, incentive terms, valuation, enrollment and withdrawal. For a California launch, assess whether financial-incentive notice rules apply. Test funding limits, duplicate callbacks, payout reconciliation and returns before moving money. Keep credits simulated for TestFlight testing. [California incentive notices, §7016](https://privacy.ca.gov/wp-content/uploads/sites/357/2026/03/ccpa_regulations_eff_20260101-1.pdf#page=33) · [Payout design](architecture.md#the-transaction) |
+| OPEN-08 · First buyer delivery | Product + privacy counsel | Document rights for the named recipient and purpose, including any applicable sale, sharing or data-broker obligations. Demonstrate a buyer-specific offer, a delivery authorized by its receipt, and how withdrawal and deletion reach the recipient. |
+
+## Vendor options
+
+Both options are under evaluation. Product and security own the proposed evaluation. Per-offer receipts and credits belong in Molterra’s database. A vendor workspace can reference this register and hold evidence of how those controls operate.
+
+| Option | Role to evaluate | Decision still open |
+| --- | --- | --- |
+| Vanta | Workspace for a processing inventory, privacy impact assessments, risks, controls and evidence. Privacy Management requires a current plan with a privacy framework enabled. | Request an itemized quote covering the framework, implementation and ongoing access. Demonstrate an export and a link from a processing activity to a redacted CI result. [Product documentation](https://help.vanta.com/en/articles/13121638-privacy-management-product-overview) · [Pricing](https://www.vanta.com/pricing) |
+| Rhymetec | Hands-on security and privacy support, potentially operating the Vanta workspace. | Request a scoped proposal naming who maintains the register, their access, review cadence, incident responsibilities, deliverables and handoff to Molterra. [Services](https://rhymetec.com/) · [Vanta implementation example](https://www.vanta.com/customers/registrar-corp) |
+
+Use one synthetic offer to evaluate both options. Ask the team to trace merchant enrollment, the 25-cent quote, approval, credit and deletion. They should be able to identify the owner, show evidence for the tested steps and point to the open items above.
