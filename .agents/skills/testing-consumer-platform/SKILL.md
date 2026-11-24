@@ -9,7 +9,7 @@ Node 24.12+ (`source ~/.nvm/nvm.sh` in a fresh shell) and a disposable PostgreSQ
 
 ```sh
 docker run -d --name mdp-pg -e POSTGRES_USER=dev -e POSTGRES_PASSWORD=local_ci \
-  -e POSTGRES_DB=consumer_test -p 55433:5432 postgres:16   # or: docker start mdp-pg
+  -e POSTGRES_DB=consumer_test -p 127.0.0.1:55433:5432 postgres:16   # or: docker start mdp-pg
 export DATABASE_URL=postgres://dev:local_ci@127.0.0.1:55433/consumer_test
 npm ci
 npm run typecheck
