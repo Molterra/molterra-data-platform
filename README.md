@@ -2,6 +2,8 @@
 
 This repository contains the TypeScript foundation for Molterra's consumer contribution app. The first pilot asks for one purchase category for Molterra's own research. A participant sees the field, recipient, purpose, retention, expiry and reward before approving. The current phone and database demos use synthetic offers and simulated USD credits.
 
+Start with the [privacy and security register](docs/privacy-security-register.md) for source restrictions, tested controls, open work before live use, and the Vanta and Rhymetec evaluation.
+
 ## Run the phone prototype
 
 Install Node 24.12 or later and run:
