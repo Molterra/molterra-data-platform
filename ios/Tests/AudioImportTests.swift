@@ -105,6 +105,58 @@ final class AudioImportTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("\(draft.id).wav").path))
     }
 
+    func testRelaunchFinishesConfirmedMoveAndPurgesOnlyUnconfirmedDrafts() async throws {
+        let root = try scratch()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let drafts = root.appendingPathComponent("drafts"), recordings = root.appendingPathComponent("recordings")
+        let source = try audio(in: root)
+        let draft = try await AudioImportFiles.prepare(source, in: drafts)
+        let abandoned = try await AudioImportFiles.prepare(source, in: drafts)
+        let identity = session(), server = URL(string: "https://api.example.test")!
+        let item = try AudioImportFiles.commit(draft, session: identity, server: server, title: "Call", recordedAt: Date(), in: recordings)
+        let published = recordings.appendingPathComponent(item.filename)
+        // Recreate process termination after durable confirmation and before
+        // the move. Recovery needs no signed-in account and never retargets it.
+        try FileManager.default.moveItem(at: published, to: draft.url)
+        try FileManager.default.removeItem(at: recordings.appendingPathComponent("\(item.id).owner"))
+        XCTAssertTrue(try RecordingInventory.load(from: recordings, drafts: drafts).isEmpty)
+        try AudioImportFiles.reconcileDrafts(in: drafts, recordings: recordings)
+        try AudioImportFiles.reconcileDrafts(in: drafts, recordings: recordings)
+        XCTAssertEqual(try Data(contentsOf: published), try Data(contentsOf: source))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: abandoned.url.path))
+        let reloaded = try XCTUnwrap(RecordingInventory.load(from: recordings).first)
+        XCTAssertEqual(reloaded.id, item.id)
+        XCTAssertTrue(reloaded.belongs(to: identity, server: server))
+        XCTAssertEqual(reloaded.phase, .queued)
+    }
+
+    func testDamagedOrDuplicateConfirmationPreservesCopiesWithoutBlockingIndependentRecovery() async throws {
+        let root = try scratch()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let drafts = root.appendingPathComponent("drafts"), recordings = root.appendingPathComponent("recordings")
+        let source = try audio(in: root)
+        let damaged = try await AudioImportFiles.prepare(source, in: drafts)
+        let good = try await AudioImportFiles.prepare(source, in: drafts)
+        let duplicate = try await AudioImportFiles.prepare(source, in: drafts)
+        let identity = session(), server = URL(string: "https://api.example.test")!
+        for draft in [good, duplicate] {
+            let item = try AudioImportFiles.commit(draft, session: identity, server: server, title: "", recordedAt: Date(), in: recordings)
+            let published = recordings.appendingPathComponent(item.filename)
+            try FileManager.default.moveItem(at: published, to: draft.url)
+        }
+        let conflicting = recordings.appendingPathComponent(duplicate.url.lastPathComponent)
+        try FileManager.default.createSymbolicLink(at: conflicting, withDestinationURL: source)
+        try Data("broken".utf8).write(to: recordings.appendingPathComponent("\(damaged.id).json"))
+        XCTAssertThrowsError(try AudioImportFiles.reconcileDrafts(in: drafts, recordings: recordings))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: damaged.url.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: duplicate.url.path))
+        XCTAssertTrue(try conflicting.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: good.url.path))
+        let visible = try RecordingInventory.load(from: recordings, drafts: drafts)
+        XCTAssertEqual(visible.map(\.id), [good.id])
+        XCTAssertTrue(try RecordingInventory.hasUnattributedFiles(in: recordings, known: visible))
+    }
+
     func testLegacySidecarsAndUntrustedExtensionsStayInsideRecordingDirectory() throws {
         var item = LocalRecording(id: UUID(), userId: UUID(), orgId: UUID(), server: "https://api.example.test",
                                   title: "In-person conversation", createdAt: Date(), eventId: nil)

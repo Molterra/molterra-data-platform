@@ -38,6 +38,12 @@ enum UITestSupport {
         return url
     }
     static let session = Session(accessToken: "ui-fixture", refreshToken: "ui-fixture", user: Account(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, email: "fixture@example.com", fullName: longCopy ? "Alexandria Montserrat de la Vega" : "Alex"), organization: Workspace(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, name: "Northstar Studio"), role: "member")
+    static var recordingOwner: Session {
+        guard ProcessInfo.processInfo.arguments.contains("--other-recording-workspace") else { return session }
+        return Session(accessToken: session.accessToken, refreshToken: session.refreshToken, user: session.user,
+                       organization: Workspace(id: UUID(uuidString: "00000000-0000-0000-0000-000000000019")!, name: "Other workspace"),
+                       role: session.role)
+    }
 }
 final class MeetingDeletionPreviewState: @unchecked Sendable {
     private let lock = NSLock()
@@ -86,6 +92,8 @@ final class FixtureProtocol: URLProtocol {
         let headline = UITestSupport.longCopy ? "The onsite visit — planning the autumn launch with the international customer experience team" : "The onsite visit"
         let companyName = UITestSupport.syncPreview && UITestSupport.syncState.finished ? "Figma · Synced conversation" : UITestSupport.longCopy ? "Figma · International Customer Experience" : "Figma"
         let path = request.url!.path
+        // Hold the real logout request open until the transition test ends.
+        if path == "/auth/logout" && ProcessInfo.processInfo.arguments.contains("--hold-logout") { return }
         let payload: Any
         var statusCode = 200
         switch path {

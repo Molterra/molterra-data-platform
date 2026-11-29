@@ -10,13 +10,17 @@ actor LogoDataCache {
     private var generation = UUID()
     private let capacity: Int
     private let load: Loader
+    private let now: @Sendable () -> Date
+    private static let maximumBytes = 512 * 1024
 
-    init(capacity: Int = 96, load: @escaping Loader = { try await LogoDataCache.download($0) }) {
+    init(capacity: Int = 96, now: @escaping @Sendable () -> Date = { Date() },
+         load: @escaping Loader = { try await LogoDataCache.download($0) }) {
         self.capacity = max(1, capacity)
+        self.now = now
         self.load = load
     }
-    func data(for url: URL, now: Date = Date()) async -> Data? {
-        if let entry = entries[url], entry.expires > now { return entry.data }
+    func data(for url: URL) async -> Data? {
+        if let entry = entries[url], entry.expires > now() { return entry.data }
         if let task = pending[url] {
             let generation = generation
             let data = await task.value
@@ -26,17 +30,18 @@ actor LogoDataCache {
         let load = load
         let task = Task<Data?, Never> {
             guard let data = try? await load(url), !Task.isCancelled,
-                  !data.isEmpty, data.count <= 512 * 1024 else { return nil }
+                  !data.isEmpty, data.count <= Self.maximumBytes else { return nil }
             return data
         }
         pending[url] = task
         let data = await task.value
         guard generation == self.generation else { return nil }
         pending[url] = nil
-        entries = entries.filter { $0.value.expires > now }
+        let completed = now()
+        entries = entries.filter { $0.value.expires > completed }
         if entries[url] == nil, entries.count >= capacity,
            let oldest = entries.min(by: { $0.value.expires < $1.value.expires })?.key { entries[oldest] = nil }
-        entries[url] = Entry(data: data, expires: now.addingTimeInterval(data == nil ? 15 : 6 * 60 * 60))
+        entries[url] = Entry(data: data, expires: completed.addingTimeInterval(data == nil ? 15 : 6 * 60 * 60))
         return data
     }
     func removeAll() {
@@ -55,10 +60,17 @@ actor LogoDataCache {
         config.httpMaximumConnectionsPerHost = 4
         return URLSession(configuration: config)
     }()
-    static func download(_ url: URL) async throws -> Data {
-        let (data, response) = try await transport.data(from: url)
+    static func download(_ url: URL, using session: URLSession = transport) async throws -> Data {
+        let (bytes, response) = try await session.bytes(from: url)
+        defer { bytes.task.cancel() }
         guard let response = response as? HTTPURLResponse, response.statusCode == 200,
               response.mimeType?.hasPrefix("image/") == true else { throw URLError(.badServerResponse) }
+        guard response.expectedContentLength <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
         return data
     }
 }

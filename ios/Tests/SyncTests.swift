@@ -51,6 +51,23 @@ final class SyncTests: XCTestCase {
         XCTAssertFalse(store.hasAudio(item))
     }
 
+    func testTransferCancelledBeforeFingerprintDoesNotTurnAnUnavailableFileIntoAFailure() async throws {
+        let identity = session(), store = try DiskQueue(), api = UploadServer()
+        defer { store.cleanup() }
+        let item = recording(identity)
+        try store.add(item)
+        try store.removeAudio(item)
+        let engine = SyncEngine(api: api, store: store, server: server, duration: { _ in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return 3
+        })
+
+        await engine.sync(session: identity)
+
+        XCTAssertTrue(api.requestLog.isEmpty)
+        XCTAssertEqual(store.items.first?.phase, .queued)
+    }
+
     func testOlderBackendRetainsAudioWithoutUploadingUnsupportedTitleIntent() async throws {
         let identity = session(), store = try DiskQueue(), api = UploadServer()
         defer { store.cleanup() }

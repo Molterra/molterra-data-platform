@@ -7,13 +7,21 @@ struct RecorderView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var resolvedMark: CompanyMark?
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var item: LocalRecording? { store.items.first { $0.id == store.activeId } }
+    private var item: LocalRecording? { model.recording(for: store.activeId) }
     private var controlLayout: AnyLayout {
         typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
     }
     private var mark: CompanyMark? { item.flatMap { model.marks[$0.eventId ?? $0.id] } ?? resolvedMark }
 
     var body: some View {
+        if model.session != nil && !model.changingAccount && (store.activeId == nil || item != nil) {
+            recorderContent
+        } else {
+            Color.clear.task { dismiss() }
+        }
+    }
+
+    private var recorderContent: some View {
         ScrollView {
             VStack(spacing: 26) {
                 HStack {
@@ -53,13 +61,17 @@ struct RecorderView: View {
                 Hairline()
                 controlLayout {
                     Button {
-                        Task { do { try await store.togglePause() } catch { store.error = error.localizedDescription } }
+                        Task {
+                            guard model.recording(for: store.activeId) != nil else { return }
+                            do { try await store.togglePause() } catch { store.error = error.localizedDescription }
+                        }
                     } label: {
                         ActionLabel(title: store.resuming ? "Resuming…" : store.paused ? "Resume" : "Pause", icon: store.paused ? "play.fill" : "pause.fill")
                             .foregroundStyle(Palette.ink).background(.white, in: RoundedRectangle(cornerRadius: 16))
                     }.buttonStyle(TactileButtonStyle()).disabled(store.activeId == nil || store.resuming)
                     PrimaryButton(title: store.activeId == nil ? "Done" : "Finish", icon: "stop.fill") {
-                        store.stop(); dismiss()
+                        if item != nil { store.stop() }
+                        dismiss()
                         Task { await model.syncPending(); await model.reload() }
                     }.disabled(store.resuming)
                 }.padding(.horizontal, 24).padding(.vertical, 14)
@@ -169,7 +181,7 @@ struct RecordingDetail: View {
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
 
-    private var item: LocalRecording? { store.items.first { $0.id == itemId } }
+    private var item: LocalRecording? { model.recording(for: itemId) }
 
     var body: some View {
         ScrollView {
@@ -182,7 +194,19 @@ struct RecordingDetail: View {
                         .foregroundStyle(Palette.olive)
                     if sync.currentId == item.id { ProgressView(value: sync.progress) }
                     if item.phase != .done && item.phase != .recording && !sync.running {
-                        if let player { VideoPlayer(player: player).frame(height: 90) }
+                        if let player, let playingItem = player.currentItem {
+                            VideoPlayer(player: player).frame(height: 90)
+                                .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification, object: playingItem).receive(on: DispatchQueue.main)) { _ in
+                                    stopPlayback(player)
+                                }
+                                .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.failedToPlayToEndTimeNotification, object: playingItem).receive(on: DispatchQueue.main)) { _ in
+                                    stopPlayback(player)
+                                }
+                                .onReceive(playingItem.publisher(for: \.status).receive(on: DispatchQueue.main)) { status in
+                                    if status == .failed { stopPlayback(player) }
+                                }
+                                .onDisappear { stopPlayback(player) }
+                        }
                         else {
                             Button("Listen to saved audio", systemImage: "play.circle") {
                                 do {
@@ -190,10 +214,10 @@ struct RecordingDetail: View {
                                     try AVAudioSession.sharedInstance().setActive(true)
                                     let value = AVPlayer(url: store.audioURL(item)); player = value; value.play()
                                 } catch { self.error = error.localizedDescription }
-                            }.disabled(store.activeId != nil)
+                            }.disabled(store.activeId != nil || model.startingRecording)
                         }
                     }
-                    if item.uploadId == nil && item.workspaceDeletionPending != true && item.phase != .recording && !sync.running {
+                    if item.uploadId == nil && item.workspaceDeletionPending != true && item.phase != .recording && item.phase != .recovered && !sync.running {
                         TextField("Conversation title", text: $title).font(TypeStyle.reading).padding(16).background(.white, in: RoundedRectangle(cornerRadius: 14))
                         Button("Save title") {
                             var updated = item
@@ -205,7 +229,7 @@ struct RecordingDetail: View {
                     }
                     if item.workspaceDeleted != true && item.workspaceDeletionPending != true && (item.phase == .failed || item.phase == .queued) {
                         PrimaryButton(title: "Retry sync", icon: "arrow.clockwise") {
-                            player?.pause(); player = nil
+                            stopPlayback()
                             Task { await model.syncPending(retry: item.id); await model.reload() }
                         }.disabled(sync.running || !model.processingAllowed || model.deletingAccount || model.deletingRecording)
                         if !model.processingAllowed { Text("Allow AI processing in Account before syncing this recording.").font(TypeStyle.metadata).foregroundStyle(Palette.soft) }
@@ -216,13 +240,13 @@ struct RecordingDetail: View {
                         }
                     }
                     if let error { Text(error).font(TypeStyle.metadata) }
-                    Text(item.workspaceDeleted == true ? "This meeting has been deleted from your workspace. You can remove the remaining local copy below." : item.workspaceDeletionPending == true ? "Workspace deletion hasn’t finished. Try “Delete meeting” again, or remove only the copy on this iPhone." : item.phase == .done ? "Your transcript is saved in your Molterra workspace. Removing the local entry below keeps the workspace meeting." : "Keep Molterra open while your recording uploads. If you go offline, your recording stays on this iPhone. Sync resumes automatically when you’re connected and Molterra is open.")
+                    Text(item.phase == .recovered ? "You can listen to this recovered recording or remove it from this iPhone. Import the audio again if you want to sync it." : item.workspaceDeleted == true ? "This meeting has been deleted from your workspace. You can remove the remaining local copy below." : item.workspaceDeletionPending == true ? "Workspace deletion hasn’t finished. Try “Delete meeting” again, or remove only the copy on this iPhone." : item.phase == .done ? "Your transcript is saved in your Molterra workspace. Removing the local entry below keeps the workspace meeting." : "Keep Molterra open while your recording uploads. If you go offline, your recording stays on this iPhone. Sync resumes automatically when you’re connected and Molterra is open.")
                         .font(TypeStyle.metadata).foregroundStyle(Palette.soft)
                     Button(model.deletingRecording ? "Removing…" : "Remove from this iPhone", role: .destructive) { confirmDelete = true }
                         .disabled(model.deletingRecording || model.deletingAccount || store.activeId == item.id)
                         .frame(minHeight: 44).accessibilityIdentifier("remove-local-recording")
                     if let meetingId = item.meetingId, item.workspaceDeleted != true {
-                        DeleteMeetingButton(meetingId: meetingId) { player?.pause(); player = nil; dismiss() }
+                        DeleteMeetingButton(meetingId: meetingId) { stopPlayback(); dismiss() }
                             .frame(minHeight: 44)
                     }
                 }.padding(24)
@@ -231,7 +255,7 @@ struct RecordingDetail: View {
         }.background(Palette.paper).foregroundStyle(Palette.ink).navigationTitle("Recording").navigationBarTitleDisplayMode(.inline)
             .alert("Remove this recording from your iPhone?", isPresented: $confirmDelete) {
                 Button("Remove", role: .destructive) {
-                    player?.pause(); player = nil
+                    stopPlayback()
                     Task {
                         do { try await model.removeLocalRecording(itemId); dismiss() }
                         catch { self.error = error.localizedDescription }
@@ -239,7 +263,21 @@ struct RecordingDetail: View {
                 }
                 Button("Keep", role: .cancel) { }
             } message: { Text("Any audio that hasn’t synced will be lost. This stops further uploads from this iPhone. Anything already sent to your workspace stays there; use “Delete meeting” to remove the workspace meeting.") }
-            .onDisappear { player?.pause(); player = nil }
+            .onChange(of: model.startingRecording) { _, starting in
+                if starting { stopPlayback() }
+            }
+            .onDisappear { stopPlayback() }
+    }
+
+    private func stopPlayback(_ expected: AVPlayer? = nil) {
+        guard let player, expected == nil || player === expected else { return }
+        player.pause()
+        self.player = nil
+        // Recording can claim the shared route before SwiftUI delivers a disappearance.
+        let session = AVAudioSession.sharedInstance()
+        if store.activeId == nil && session.category == .playback {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 }
 

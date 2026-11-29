@@ -68,6 +68,15 @@ struct MemoryMeeting: Decodable {
 }
 
 enum APIQuery {
+    static func url(base: URL, path: String) -> URL? {
+        guard path.hasPrefix("/"), !path.hasPrefix("//") else { return nil }
+        // Only normalize the HTTP request. The configured URL also identifies
+        // existing sessions, recording sidecars and device-local consent.
+        var prefix = base.absoluteString
+        while prefix.hasSuffix("/") { prefix.removeLast() }
+        return URL(string: prefix + path)
+    }
+
     static func path(_ path: String, items: [String: String?]) -> String {
         var components = URLComponents()
         components.path = path

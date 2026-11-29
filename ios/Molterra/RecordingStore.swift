@@ -30,12 +30,7 @@ final class RecordingStore: NSObject, ObservableObject, RecordingSyncStore {
     private var observers: [NSObjectProtocol] = []
 
     override init() {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        #if DEBUG
-        directory = support.appendingPathComponent(UITestSupport.enabled ? "UITestRecordings" : "Recordings", isDirectory: true)
-        #else
-        directory = support.appendingPathComponent("Recordings", isDirectory: true)
-        #endif
+        directory = AudioImportController.recordingsDirectory
         super.init()
         do {
             #if DEBUG
@@ -56,17 +51,16 @@ final class RecordingStore: NSObject, ObservableObject, RecordingSyncStore {
                 try Data("fixture audio".utf8).write(to: directory.appendingPathComponent("\(id).m4a"))
             }
             #endif
-            let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-            for file in files where file.pathExtension == "json" {
-                // One damaged sidecar must not hide every other recording.
-                do {
-                    var item = try Wire.decoder().decode(LocalRecording.self, from: Data(contentsOf: file))
-                    if item.phase == .recording {
-                        item.phase = .failed
-                        item.message = "This recording was interrupted. Listen to the saved audio, then tap “Retry sync” to upload it."
-                    }
-                    items.append(item)
-                } catch { self.error = "A recording couldn't be opened. Its files are still saved on this iPhone." }
+            items = try RecordingInventory.load(from: directory, drafts: AudioImportController.draftDirectory).map { entry in
+                var item = entry
+                if item.phase == .recording {
+                    item.phase = .failed
+                    item.message = "This recording was interrupted. Listen to the saved audio, then tap “Retry sync” to upload it."
+                }
+                return item
+            }
+            if try RecordingInventory.hasUnattributedFiles(in: directory, known: items) {
+                self.error = "Some local files have no verifiable owner. To erase all local app data, use iPhone Settings → General → iPhone Storage → Molterra → Delete App."
             }
             items.sort { $0.createdAt > $1.createdAt }
         } catch { self.error = error.localizedDescription }
@@ -143,8 +137,7 @@ final class RecordingStore: NSObject, ObservableObject, RecordingSyncStore {
     }
 
     func save(_ item: LocalRecording) throws {
-        let url = directory.appendingPathComponent("\(item.id.uuidString).json")
-        try Wire.encoder().encode(item).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try RecordingInventory.save(item, in: directory)
         if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = item }
         else { items.insert(item, at: 0) }
     }
@@ -170,9 +163,9 @@ final class RecordingStore: NSObject, ObservableObject, RecordingSyncStore {
             guard audio.isInputAvailable, !audio.currentRoute.inputs.isEmpty else {
                 throw MobileError.message("The microphone is unavailable. End any call or screen recording, then try again.")
             }
+            try save(item)
             let recording = try AudioCapture(url: url)
             capture = recording
-            try save(item)
             recorder = recording
             activeId = item.id
             paused = false

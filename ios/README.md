@@ -18,4 +18,4 @@ The development bundle ID is `dev.molterra.consumer.swiftui`, so the build can b
 
 ## Run the tests
 
-From the repo root, run `swift test --package-path ios` for the Swift package tests. For the native UI tests select an iPhone simulator in Xcode and press **Command-U**. Release signing and the existing App Store listing are managed in [Molterra Core](https://github.com/akmathur1/molterra-Core-/tree/3e8f3645b35ffc72fd1cf70d9b866b42e49a535d/ios).
+From the repo root, run `swift test --package-path ios` for the Swift package tests. For the native UI tests select an iPhone simulator in Xcode and press **Command-U**. The [native iPhone workflow](../.github/workflows/native-ios.yml) runs both suites on pull requests that change the app. Release signing and the existing App Store listing are managed in [Molterra Core](https://github.com/akmathur1/molterra-Core-/tree/3e8f3645b35ffc72fd1cf70d9b866b42e49a535d/ios).

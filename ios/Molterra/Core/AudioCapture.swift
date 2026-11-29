@@ -14,7 +14,7 @@ final class AudioCapture: @unchecked Sendable {
     private var sequence: UInt64 = 0
     private var amplitude: Float = 0
     private var failure: String?
-    private var continuation: AsyncStream<LiveAudioFrame>.Continuation?
+    private var subscription: (id: UUID, sink: AsyncStream<LiveAudioFrame>.Continuation)?
     private var format: AVAudioFormat?
     private var encoder: CaptureEncoder?
     private var tapInstalled = false
@@ -46,7 +46,7 @@ final class AudioCapture: @unchecked Sendable {
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
             guard let self else { return }
             self.lock.lock()
-            let sink = self.continuation
+            let sink = self.subscription?.sink
             let encoder = self.encoder
             self.lock.unlock()
             guard let encoder else { return }
@@ -73,10 +73,24 @@ final class AudioCapture: @unchecked Sendable {
         engine.prepare()
     }
 
-    func stream() -> AsyncStream<LiveAudioFrame> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(8)) { sink in
-            lock.lock(); continuation?.finish(); continuation = sink; lock.unlock()
+    @MainActor
+    func stream() -> (frames: AsyncStream<LiveAudioFrame>, finish: () -> Void) {
+        let (frames, sink) = AsyncStream<LiveAudioFrame>.makeStream(bufferingPolicy: .bufferingNewest(8))
+        let finish = { sink.finish() }
+        guard !stopped else { finish(); return (frames, finish) }
+        let id = UUID()
+        sink.onTermination = { [weak self] _ in
+            guard let self else { return }
+            self.lock.lock()
+            if self.subscription?.id == id { self.subscription = nil }
+            self.lock.unlock()
         }
+        lock.lock()
+        let previous = subscription
+        subscription = (id, sink)
+        lock.unlock()
+        previous?.sink.finish()
+        return (frames, finish)
     }
     func snapshot() -> (Double, Float, String?) {
         lock.lock(); defer { lock.unlock() }; return (seconds, amplitude, failure)
@@ -123,7 +137,12 @@ final class AudioCapture: @unchecked Sendable {
         stopped = true
         engine.stop()
         if tapInstalled { engine.inputNode.removeTap(onBus: 0); tapInstalled = false }
-        lock.lock(); encoder = nil; continuation?.finish(); continuation = nil; lock.unlock()
+        lock.lock()
+        encoder = nil
+        let previous = subscription
+        subscription = nil
+        lock.unlock()
+        previous?.sink.finish()
     }
 }
 

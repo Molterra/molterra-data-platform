@@ -91,7 +91,7 @@ struct LocalRecording: Codable, Identifiable {
     var inferTitle: Bool?
     var imported: Bool?
 
-    enum Phase: String, Codable { case recording, queued, processing, failed, done }
+    enum Phase: String, Codable { case recording, queued, processing, failed, done, recovered }
     var fileExtension: String {
         let candidate = audioExtension?.lowercased() ?? "m4a"
         return AudioImportFiles.extensions.contains(candidate) ? candidate : "m4a"

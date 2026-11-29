@@ -23,7 +23,8 @@ padding and a shared 16-point corner radius. The recording panel can be broader
 and more prominent. Lists group related rows instead of putting every name in
 its own floating card. Dividers align with row text and render at one physical
 pixel. Whitespace separates paragraphs; a rule is reserved for an actual section
-or row boundary. Buttons use a 56-point minimum height and grow with their text.
+or row boundary. Primary action buttons have a 56-point minimum height and grow
+with their text. Compact controls and secondary actions use 44-point minimum tap targets.
 
 ## Copy and identity
 

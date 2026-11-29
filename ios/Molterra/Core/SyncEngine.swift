@@ -129,7 +129,12 @@ final class SyncEngine: ObservableObject {
                 guard seconds.isFinite, seconds > 0 else {
                     throw MobileError.message("This recording couldn't be read. Its audio remains on this iPhone.")
                 }
-                let (size, sha) = try await Task.detached(priority: .utility) { try Self.fingerprint(url) }.value
+                try Task.checkCancellation()
+                let worker = Task.detached(priority: .utility) { try Self.fingerprint(url) }
+                let (size, sha) = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: { worker.cancel() }
+                try Task.checkCancellation()
                 struct Config: Decodable { let configured: Bool; let maxBytes: Int64; let captureVersion: Int? }
                 let config: Config = try await api.get("/api/uploads/config")
                 guard config.configured else { throw MobileError.message("Transcription isn’t configured for your workspace yet. Your recording is saved here.") }
@@ -268,7 +273,9 @@ final class SyncEngine: ObservableObject {
         defer { try? file.close() }
         var hash = SHA256()
         var size: Int64 = 0
-        while let chunk = try file.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+        while true {
+            try Task.checkCancellation()
+            guard let chunk = try file.read(upToCount: 1024 * 1024), !chunk.isEmpty else { break }
             hash.update(data: chunk); size += Int64(chunk.count)
         }
         return (size, hash.finalize().map { String(format: "%02x", $0) }.joined())

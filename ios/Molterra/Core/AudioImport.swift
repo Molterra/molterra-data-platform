@@ -84,7 +84,7 @@ enum AudioImportFiles {
     }
 
     /// No async boundary between account confirmation and durable ownership.
-    /// Failed sidecar writes restore the draft; the original external file is
+    /// Failed sidecar writes leave the draft in place; the original external file is
     /// never moved or deleted by this module.
     static func commit(_ draft: AudioImportDraft, session: Session, server: URL,
                        title: String, recordedAt: Date, in directory: URL,
@@ -110,19 +110,62 @@ enum AudioImportFiles {
         item.message = "Ready to sync"
         try protectedDirectory(directory)
         let destination = directory.appendingPathComponent(item.filename)
-        try FileManager.default.moveItem(at: draft.url, to: destination)
+        let sidecar = directory.appendingPathComponent("\(item.id.uuidString).json")
+        guard draft.url.lastPathComponent == item.filename,
+              !FileManager.default.fileExists(atPath: destination.path),
+              !FileManager.default.fileExists(atPath: sidecar.path),
+              !FileManager.default.fileExists(atPath: directory.appendingPathComponent("\(item.id.uuidString).owner").path)
+        else { throw MobileError.message("This import conflicts with an existing recording. Reopen Molterra before trying again.") }
+
+        // The sidecar is the durable confirmation. It contains the immutable
+        // account, source basename, call details and queued state before audio
+        // moves. A launch between these writes finishes the same move.
         do {
-            let sidecar = directory.appendingPathComponent("\(item.id.uuidString).json")
-            #if os(iOS)
-            try Wire.encoder().encode(item).write(to: sidecar, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            #else
-            try Wire.encoder().encode(item).write(to: sidecar, options: .atomic)
-            #endif
+            try RecordingInventory.write(Wire.encoder().encode(item), to: sidecar)
+            try RecordingInventory.ensureOwner(item, in: directory)
+            try FileManager.default.moveItem(at: draft.url, to: destination)
         } catch {
-            try? FileManager.default.moveItem(at: destination, to: draft.url)
+            // These two names were reserved by this confirmation. The draft and
+            // any unexpected destination audio are never removed on rollback.
+            for url in [sidecar, directory.appendingPathComponent("\(item.id.uuidString).owner")] {
+                do { try FileManager.default.removeItem(at: url) }
+                catch let error as CocoaError where error.code == .fileNoSuchFile { }
+            }
             throw error
         }
         return item
+    }
+
+    /// Reconcile before purging unconfirmed drafts. Read errors keep the draft
+    /// in place so an inaccessible or damaged confirmation cannot lose audio.
+    static func reconcileDrafts(in drafts: URL, recordings: URL) throws {
+        try protectedDirectory(drafts)
+        try protectedDirectory(recordings)
+        let files = try FileManager.default.contentsOfDirectory(at: drafts, includingPropertiesForKeys: nil)
+        let recordingNames = Set(try FileManager.default.contentsOfDirectory(atPath: recordings.path))
+        var failure: Error?
+        for file in files {
+            do {
+                let basename = file.deletingPathExtension().lastPathComponent
+                guard let id = UUID(uuidString: basename), recordingNames.contains("\(id.uuidString).json") else {
+                    try FileManager.default.removeItem(at: file)
+                    continue
+                }
+                let sidecar = recordings.appendingPathComponent("\(id.uuidString).json")
+                let item = try RecordingInventory.readSidecar(sidecar, id: id)
+                let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard item.imported == true, item.phase == .queued, item.uploadId == nil, item.filename == file.lastPathComponent,
+                      values.isRegularFile == true, values.isSymbolicLink != true, !recordingNames.contains(item.filename)
+                else { throw CocoaError(.fileReadCorruptFile) }
+                try RecordingInventory.ensureOwner(item, in: recordings)
+                try FileManager.default.moveItem(at: file, to: recordings.appendingPathComponent(item.filename))
+            } catch {
+                // Keep every ambiguous/unreadable copy and finish independent
+                // confirmations before reporting a cleanup failure.
+                failure = error
+            }
+        }
+        if let failure { throw failure }
     }
 
     static func protectedDirectory(_ directory: URL) throws {

@@ -10,12 +10,27 @@ struct HomeView: View {
     @State private var recordAfterConsent = false
     @State private var selectedEvent: CalendarEvent?
     @State private var showAccount = false
-    @State private var starting = false
+    private var starting: Bool { model.startingRecording }
+    private var activeRecording: LocalRecording? { model.recording(for: recordings.activeId) }
+    private var captureUnavailable: Bool {
+        starting || model.changingAccount || model.deletingRecording
+            || (recordings.activeId != nil && activeRecording == nil)
+    }
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var local: [LocalRecording] {
         guard let session = model.session else { return [] }
         return recordings.items.filter { $0.belongs(to: session, server: model.server) }
+    }
+
+    private var hasPendingSync: Bool {
+        local.contains { $0.phase != .done && $0.phase != .recovered }
+    }
+
+    private var storageStatus: String {
+        if hasPendingSync { return "Recordings saved here until sync completes" }
+        if local.contains(where: { $0.phase == .recovered }) { return "Recovered audio is stored on this iPhone" }
+        return "Connected to your workspace"
     }
 
     var body: some View {
@@ -27,7 +42,7 @@ struct HomeView: View {
                         Spacer()
                         Button { showAccount = true } label: {
                             IdentityMark(name: model.session?.user.fullName ?? "You", person: true, size: 40)
-                        }.accessibilityLabel("Account").buttonStyle(TactileButtonStyle()).disabled(starting)
+                        }.accessibilityLabel("Account").buttonStyle(TactileButtonStyle()).disabled(starting || model.changingAccount)
                     }.padding(.top, 6)
                     VStack(alignment: .leading, spacing: 12) {
                         Eyebrow(title: Date().formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
@@ -41,15 +56,19 @@ struct HomeView: View {
                         ActionLabel(title: "Import a recording", icon: "arrow.down.doc")
                             .background(Palette.mint.opacity(0.6), in: RoundedRectangle(cornerRadius: 16))
                     }.buttonStyle(TactileButtonStyle()).accessibilityIdentifier("import-recording")
-                        .disabled(starting || recordings.activeId != nil || model.deletingAccount)
-                    if !model.processingAllowed && local.contains(where: { $0.phase != .done }) {
+                        .disabled(captureUnavailable || recordings.activeId != nil)
+                    if !model.processingAllowed && hasPendingSync {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Your recordings are saved here.").font(TypeStyle.row)
                             Text("Review AI processing to send them to your workspace.").font(TypeStyle.body)
                             Button("Review AI processing") { recordAfterConsent = false; showConsent = true }.font(TypeStyle.row)
                         }.surface(Palette.mint)
                     }
-                    if let message = recordings.error ?? model.error { RetryMessage(message: message) { Task { await model.reload() } } }
+                    if let message = recordings.error {
+                        Text(message).font(TypeStyle.body).foregroundStyle(Palette.coral).frame(maxWidth: .infinity, alignment: .leading)
+                    } else if let message = model.error {
+                        RetryMessage(message: message) { Task { await model.reload() } }
+                    }
                     VStack(alignment: .leading, spacing: 15) {
                         SectionHeading(title: "Coming up", detail: model.events.isEmpty ? nil : "\(model.events.count) scheduled")
                         if model.events.isEmpty {
@@ -114,10 +133,7 @@ struct HomeView: View {
                             }.surface()
                         }
                     }
-                    Label(recordings.items.contains { item in
-                        guard let session = model.session else { return false }
-                        return item.belongs(to: session, server: model.server) && item.phase != .done
-                    } ? "Recordings saved here until sync completes" : "Connected to your workspace", systemImage: "lock")
+                    Label(storageStatus, systemImage: "lock")
                         .font(TypeStyle.caption).foregroundStyle(Palette.soft).frame(maxWidth: .infinity).padding(.vertical, 12)
                 }.padding(.horizontal, 24).padding(.vertical, 18).padding(.bottom, 20)
             }.background(Palette.paper).foregroundStyle(Palette.ink)
@@ -125,7 +141,7 @@ struct HomeView: View {
                 .refreshable { await model.syncPending(); await model.reload() }
                 .task {
                     #if DEBUG
-                    if UITestSupport.recordingPreview { showRecorder = true }
+                    if UITestSupport.recordingPreview && activeRecording != nil { showRecorder = true }
                     #endif
                 }
                 .fullScreenCover(isPresented: $showRecorder) { RecorderView(store: recordings, model: model) }
@@ -143,15 +159,15 @@ struct HomeView: View {
         Button { selectedEvent = nil; begin() } label: {
             VStack(alignment: .leading, spacing: 24) {
                 HStack {
-                    Eyebrow(title: starting ? "Preparing to record" : recordings.activeId == nil ? "In person or on the go" : "Recording in progress", color: Palette.mint)
+                    Eyebrow(title: starting ? "Preparing to record" : activeRecording == nil ? "In person or on the go" : "Recording in progress", color: Palette.mint)
                     Spacer(minLength: 8)
                     Image(systemName: "waveform").font(.title3).foregroundStyle(Palette.mint)
                 }
                 HStack(alignment: .bottom, spacing: 14) {
                     VStack(alignment: .leading, spacing: 9) {
-                        Text(starting ? "Starting microphone…" : recordings.activeId == nil ? "Record a conversation" : "Return to recording")
+                        Text(starting ? "Starting microphone…" : activeRecording == nil ? "Record a conversation" : "Return to recording")
                             .font(TypeStyle.title).tracking(-0.35).fixedSize(horizontal: false, vertical: true)
-                        Text(starting ? "Checking that audio is reaching Molterra." : recordings.activeId == nil ? "Meeting notes in your workspace." : "Audio is being saved on this iPhone.")
+                        Text(starting ? "Checking that audio is reaching Molterra." : activeRecording == nil ? "Meeting notes in your workspace." : "Audio is being saved on this iPhone.")
                             .font(TypeStyle.caption).foregroundStyle(.white.opacity(0.78))
                     }
                     Spacer(minLength: 0)
@@ -163,7 +179,7 @@ struct HomeView: View {
                 }
             }.padding(24).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Palette.teal, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }.buttonStyle(TactileButtonStyle()).disabled(starting || model.deletingAccount).accessibilityIdentifier("record-conversation")
+        }.buttonStyle(TactileButtonStyle()).disabled(captureUnavailable).accessibilityIdentifier("record-conversation")
     }
 
     private func eventRow(_ event: CalendarEvent) -> some View {
@@ -178,22 +194,27 @@ struct HomeView: View {
             Button { selectedEvent = event; begin() } label: {
                 Image(systemName: "mic").font(.body).frame(width: 44, height: 44)
                     .background(Palette.mint.opacity(0.6), in: Circle()).foregroundStyle(Palette.teal)
-            }.accessibilityLabel("Record \(event.displayTitle)").disabled(starting).buttonStyle(TactileButtonStyle())
+            }.accessibilityLabel("Record \(event.displayTitle)").disabled(captureUnavailable).buttonStyle(TactileButtonStyle())
         }
     }
 
     private func begin() {
-        if recordings.activeId != nil { showRecorder = true }
+        guard !captureUnavailable else { return }
+        if activeRecording != nil { showRecorder = true }
         else if model.processingAllowed { start() }
         else { recordAfterConsent = true; showConsent = true }
     }
     private func start() {
-        guard !starting, model.processingAllowed, !model.deletingAccount, let session = model.session else { return }
-        starting = true
+        guard !captureUnavailable, let session = model.session else { return }
+        let event = selectedEvent
         Task {
-            defer { starting = false }
-            do { try await recordings.start(session: session, server: model.server, event: selectedEvent, api: model.api); showRecorder = true }
-            catch { recordings.error = error.localizedDescription }
+            do { if try await model.startRecording(event: event, for: session) { showRecorder = true } }
+            catch {
+                guard model.session?.user.id == session.user.id, model.session?.organization.id == session.organization.id,
+                      !model.changingAccount else { return }
+                let action = event.map { "tap the microphone beside “\($0.displayTitle)”" } ?? "tap “Record a conversation”"
+                recordings.error = "\(error.localizedDescription) To start again, \(action)."
+            }
         }
     }
 }

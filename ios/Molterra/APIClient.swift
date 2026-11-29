@@ -10,7 +10,7 @@ actor APIClient {
     private var clearingSession = false
     private let transport: URLSession
     private var brandCache = BrandResolutionCache()
-    private var brandGeneration = UUID()
+    private var sessionGeneration = UUID()
 
     init(baseURL: URL) {
         self.baseURL = baseURL
@@ -35,16 +35,21 @@ actor APIClient {
     }
 
     func accept(_ data: Data) throws -> Session {
+        guard !clearingSession, session == nil else { throw CancellationError() }
         let value = try Wire.decoder().decode(Session.self, from: data)
-        try Keychain.save(Wire.encoder().encode(value), account: baseURL.absoluteString)
-        if session?.user.id != value.user.id || session?.organization.id != value.organization.id { clearBrands() }
-        session = value
+        try save(value)
+        invalidateSessionRequests()
         return value
+    }
+
+    private func save(_ value: Session) throws {
+        try Keychain.save(Wire.encoder().encode(value), account: baseURL.absoluteString)
+        session = value
     }
 
     func request(_ path: String, method: String = "GET", json: [String: Any]? = nil,
                  bytes: Data? = nil, authenticated: Bool = true) async throws -> Data {
-        try await send(path, method: method, json: json, bytes: bytes, authenticated: authenticated, retry: true)
+        try await send(path, method: method, json: json, bytes: bytes, generation: authenticated ? sessionGeneration : nil, retry: true)
     }
 
     func get<T: Decodable>(_ path: String, as type: T.Type = T.self) async throws -> T {
@@ -54,7 +59,7 @@ actor APIClient {
     func resolveBrands(_ items: [BrandRequest]) async throws -> [String: CompanyMark] {
         guard !items.isEmpty else { return [:] }
         guard let identity = session, !clearingSession else { throw CancellationError() }
-        let generation = brandGeneration
+        let generation = sessionGeneration
         var marks: [String: CompanyMark] = [:]
         var missing: [BrandRequest] = []
         for item in items {
@@ -63,11 +68,11 @@ actor APIClient {
         }
         for start in stride(from: 0, to: missing.count, by: 40) {
             try Task.checkCancellation()
-            guard generation == brandGeneration else { throw CancellationError() }
+            guard generation == sessionGeneration else { throw CancellationError() }
             let batch = BrandBatch(requests: Array(missing[start..<min(start + 40, missing.count)]))
             struct Response: Decodable { let results: [String: CompanyMark] }
             let data = try await request("/api/logos/resolve", method: "POST", json: ["items": batch.payload])
-            guard generation == brandGeneration else { throw CancellationError() }
+            guard generation == sessionGeneration else { throw CancellationError() }
             let response = try Wire.decoder().decode(Response.self, from: data)
             let resolved = batch.map(response.results)
             for item in batch.requests {
@@ -78,16 +83,24 @@ actor APIClient {
         return marks
     }
 
-    private func clearBrands() { brandGeneration = UUID(); brandCache.removeAll() }
+    private func invalidateSessionRequests() {
+        sessionGeneration = UUID()
+        brandCache.removeAll()
+    }
 
-    private func send(_ path: String, method: String, json: [String: Any]?, bytes: Data?, authenticated: Bool, retry: Bool) async throws -> Data {
-        guard path.hasPrefix("/"), !path.hasPrefix("//"), let url = URL(string: baseURL.absoluteString + path) else {
+    private func requireSession(_ generation: UUID) throws {
+        guard !clearingSession, sessionGeneration == generation else { throw CancellationError() }
+    }
+
+    private func send(_ path: String, method: String, json: [String: Any]?, bytes: Data?, generation: UUID?, retry: Bool) async throws -> Data {
+        guard let url = APIQuery.url(base: baseURL, path: path) else {
             throw MobileError.message("The server address is invalid.")
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if authenticated {
+        if let generation {
+            try requireSession(generation)
             guard let session else { throw MobileError.http(401, "Sign in again to sync your recordings.") }
             request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
         }
@@ -100,10 +113,11 @@ actor APIClient {
         }
         let tokenUsed = session?.accessToken
         let (data, response) = try await transport.data(for: request)
+        if let generation { try requireSession(generation) }
         guard let response = response as? HTTPURLResponse else { throw MobileError.message("The server did not respond.") }
-        if response.statusCode == 401 && authenticated && retry {
+        if response.statusCode == 401, let generation, retry {
             if tokenUsed == session?.accessToken { try await refresh() }
-            return try await send(path, method: method, json: json, bytes: bytes, authenticated: true, retry: false)
+            return try await send(path, method: method, json: json, bytes: bytes, generation: generation, retry: false)
         }
         guard (200..<300).contains(response.statusCode) else {
             let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -116,9 +130,14 @@ actor APIClient {
         guard !clearingSession else { throw MobileError.http(401, "Please sign in again.") }
         if let refreshing { _ = try await refreshing.value; return }
         guard let old = session else { throw MobileError.http(401, "Please sign in again.") }
+        let generation = sessionGeneration
         let task = Task<Session, Error> {
-            let data = try await self.send("/auth/refresh", method: "POST", json: ["refresh_token": old.refreshToken], bytes: nil, authenticated: false, retry: false)
-            return try self.accept(data)
+            let data = try await self.send("/auth/refresh", method: "POST", json: ["refresh_token": old.refreshToken], bytes: nil, generation: nil, retry: false)
+            let rotated = try Wire.decoder().decode(Session.self, from: data)
+            guard generation == self.sessionGeneration, rotated.user.id == old.user.id,
+                  rotated.organization.id == old.organization.id else { throw CancellationError() }
+            try self.save(rotated)
+            return rotated
         }
         refreshing = task
         defer { refreshing = nil }
@@ -126,14 +145,17 @@ actor APIClient {
     }
 
     func signOut() async throws {
+        guard !clearingSession else { throw CancellationError() }
+        clearingSession = true
+        defer { clearingSession = false }
         if let refreshing { _ = try? await refreshing.value }
         if let session {
             // Retain the local session if revocation fails; the UI offers retry.
             _ = try await request("/auth/logout", method: "POST", json: ["refresh_token": session.refreshToken], authenticated: false)
         }
-        try Keychain.delete(account: baseURL.absoluteString)
+        try removeStoredSession()
         session = nil
-        clearBrands()
+        invalidateSessionRequests()
     }
 
     func forgetSession() async throws {
@@ -143,7 +165,11 @@ actor APIClient {
         defer { clearingSession = false }
         if let refreshing { _ = try? await refreshing.value }
         session = nil
-        clearBrands()
+        invalidateSessionRequests()
+        try removeStoredSession()
+    }
+
+    private func removeStoredSession() throws {
         #if DEBUG
         // UI fixtures restore an in-memory session and never create a Keychain
         // item. Unsigned simulator builds cannot exercise real Keychain access.

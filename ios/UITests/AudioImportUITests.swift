@@ -9,6 +9,8 @@ final class AudioImportUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 15))
         entry.tap()
         XCTAssertTrue(app.staticTexts["Bring a call into Molterra."].waitForExistence(timeout: 10))
+        let export = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Save Audio to Files")).firstMatch
+        XCTAssertTrue(export.exists)
         let choose = app.buttons["choose-import-audio"]
         for _ in 0..<4 where !choose.isHittable { app.swipeUp() }
         XCTAssertTrue(choose.isHittable)
@@ -44,6 +46,22 @@ final class AudioImportUITests: XCTestCase {
         XCTAssertTrue(imported.waitForExistence(timeout: 15))
         imported.tap()
         XCTAssertTrue(app.buttons["Open meeting note"].waitForExistence(timeout: 10))
+    }
+
+    func testFailedDiscardKeepsDraftVisibleAndAllowsRetry() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--import-preview", "--fail-first-import-discard"]
+        app.launch()
+        let draft = app.staticTexts["Call recording.wav"]
+        XCTAssertTrue(draft.waitForExistence(timeout: 15))
+        app.buttons["Cancel"].tap()
+        let alert = app.alerts["Couldn’t remove the audio copy"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "tap Cancel again")).firstMatch.exists)
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(draft.exists)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["import-recording"].waitForExistence(timeout: 10))
     }
 
     func testCancellingDraftDoesNotAddItToTheRecordingLibrary() {

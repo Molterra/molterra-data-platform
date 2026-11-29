@@ -91,9 +91,15 @@ final class CaptureReadinessTests: XCTestCase {
 
     @MainActor
     func testCancellationStopsWaitingForAudio() async {
+        let sampled = expectation(description: "The running engine has been sampled")
+        sampled.assertForOverFulfill = false
         let task = Task { @MainActor in
-            try await CaptureReadiness.wait(after: 0) { (0, true, nil) }
+            try await CaptureReadiness.wait(after: 0) {
+                sampled.fulfill()
+                return (0, true, nil)
+            }
         }
+        await fulfillment(of: [sampled], timeout: 1)
         task.cancel()
         do { try await task.value; XCTFail("Cancellation must stop microphone startup") }
         catch { XCTAssertTrue(error is CancellationError) }

@@ -36,7 +36,7 @@ struct MolterraApp: App {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var session: Session?
+    @Published private(set) var session: Session?
     @Published var marks: [UUID: CompanyMark] = [:]
     private var markRequests: [BrandRequest] = []
     var firstName: String { session?.user.fullName?.split(separator: " ").first.map(String.init) ?? "there" }
@@ -55,7 +55,32 @@ final class AppModel: ObservableObject {
     let sync: SyncEngine
     let imports = AudioImportController()
     private var restored = false
-    private var signingOut = false
+    @Published private(set) var signingOut = false
+    @Published private(set) var startingRecording = false
+
+    var changingAccount: Bool { signingOut || deletingAccount }
+
+    var canChangeAccount: Bool {
+        !changingAccount && !startingRecording && recordings.activeId == nil
+            && !deletingRecording && !sync.running && !imports.busy
+    }
+
+    func recording(for id: UUID?) -> LocalRecording? {
+        guard let session, let id else { return nil }
+        return recordings.items.first { $0.id == id && $0.belongs(to: session, server: server) }
+    }
+
+    @discardableResult
+    func startRecording(event: CalendarEvent?, for identity: Session) async throws -> Bool {
+        guard let session, session.user.id == identity.user.id, session.organization.id == identity.organization.id,
+              processingAllowed, !changingAccount, !deletingRecording, !startingRecording else { return false }
+        if let activeId = recordings.activeId { return recording(for: activeId) != nil }
+        // Reserve the account before the microphone permission prompt suspends the main actor.
+        startingRecording = true
+        defer { startingRecording = false }
+        try await recordings.start(session: session, server: server, event: event, api: api)
+        return recording(for: recordings.activeId) != nil
+    }
 
     init() {
         let raw = Bundle.main.object(forInfoDictionaryKey: "MolterraAPIURL") as? String ?? ""
@@ -77,7 +102,7 @@ final class AppModel: ObservableObject {
             recordings.installSyncPreview(session: UITestSupport.session, server: server)
         }
         if UITestSupport.enabled && UITestSupport.recordingPreview {
-            recordings.installPreview(session: UITestSupport.session, server: server)
+            recordings.installPreview(session: UITestSupport.recordingOwner, server: server)
         }
         #endif
     }
@@ -85,7 +110,7 @@ final class AppModel: ObservableObject {
     func restore() async {
         guard !restored else { return }
         restored = true
-        do { session = try await api.restore(); restoreProcessingConsent(); await reload() }
+        do { installSession(try await api.restore()); await reload() }
         catch { self.error = error.localizedDescription }
         #if DEBUG
         if UITestSupport.enabled && UITestSupport.importPreview {
@@ -100,7 +125,7 @@ final class AppModel: ObservableObject {
     }
 
     func reload() async {
-        guard let identity = session, !loading, !deletingAccount, !deletingRecording else { return }
+        guard let identity = session, !loading, !changingAccount, !deletingRecording else { return }
         let revision = workspaceRevision
         loading = true
         defer { loading = false }
@@ -111,7 +136,7 @@ final class AppModel: ObservableObject {
             // inventory can still contain them and must not repopulate Today.
             let recent: CallPage = try await api.get("/api/notes/calls")
             guard session?.user.id == identity.user.id, session?.organization.id == identity.organization.id,
-                  revision == workspaceRevision, !deletingRecording else { return }
+                  revision == workspaceRevision, !changingAccount, !deletingRecording else { return }
             events = result.events.filter { $0.status != "cancelled" && ($0.endTime ?? $0.startTime ?? .distantPast) > Date() }
                 .sorted { ($0.startTime ?? .distantFuture) < ($1.startTime ?? .distantFuture) }
             meetings = recent.rows
@@ -119,7 +144,7 @@ final class AppModel: ObservableObject {
             error = nil
             await resolveMarks(identity: identity)
         } catch {
-            guard session?.user.id == identity.user.id, session?.organization.id == identity.organization.id, !deletingAccount else { return }
+            guard session?.user.id == identity.user.id, session?.organization.id == identity.organization.id, !changingAccount else { return }
             self.error = "Couldn't refresh your workspace. You can still record. \(error.localizedDescription)"
         }
     }
@@ -140,12 +165,12 @@ final class AppModel: ObservableObject {
     }
 
     func syncPending(retry: UUID? = nil) async {
-        guard let session, processingAllowed, !deletingAccount else { return }
+        guard let session, processingAllowed, !changingAccount else { return }
         if await sync.sync(session: session, retry: retry) { await reload() }
     }
 
     func openAudioImport() {
-        guard recordings.activeId == nil, !deletingAccount, !deletingRecording, !signingOut else {
+        guard recordings.activeId == nil, !startingRecording, !changingAccount, !deletingRecording else {
             error = "Finish the current recording or deletion before importing audio."
             return
         }
@@ -153,12 +178,12 @@ final class AppModel: ObservableObject {
     }
 
     func prepareAudioImport(_ url: URL) async {
-        guard recordings.activeId == nil, !deletingAccount, !deletingRecording, !signingOut else { return }
+        guard recordings.activeId == nil, !startingRecording, !changingAccount, !deletingRecording else { return }
         await imports.prepare(url)
     }
 
     func confirmAudioImport(title: String, recordedAt: Date, permission: Bool) {
-        guard permission, processingAllowed, !imports.busy, !deletingAccount, !deletingRecording, !signingOut,
+        guard permission, processingAllowed, !imports.busy, !changingAccount, !deletingRecording, !startingRecording,
               recordings.activeId == nil, let session, let draft = imports.draft else { return }
         do {
             try recordings.importAudio(draft, session: session, server: server, title: title, recordedAt: recordedAt)
@@ -172,7 +197,7 @@ final class AppModel: ObservableObject {
     }
 
     func removeLocalRecording(_ id: UUID) async throws {
-        guard let session, !deletingAccount, !deletingRecording else { throw MobileError.message("Please wait for the current deletion to finish.") }
+        guard let session, !changingAccount, !deletingRecording, !startingRecording else { throw MobileError.message("Wait for the current recording or account change to finish.") }
         guard recordings.activeId != id else { throw MobileError.message("Finish this recording before removing it.") }
         deletingRecording = true
         defer { deletingRecording = false }
@@ -180,7 +205,7 @@ final class AppModel: ObservableObject {
     }
 
     func deleteMeeting(_ id: UUID) async throws {
-        guard let session, !deletingAccount, !deletingRecording else { throw MobileError.message("Please wait for the current deletion to finish.") }
+        guard let session, !changingAccount, !deletingRecording, !startingRecording else { throw MobileError.message("Wait for the current recording or account change to finish.") }
         guard !recordings.items.contains(where: { $0.meetingId == id && $0.id == recordings.activeId }) else {
             throw MobileError.message("Finish this recording before deleting its meeting.")
         }
@@ -193,22 +218,24 @@ final class AppModel: ObservableObject {
         error = warning
     }
 
-    func restoreProcessingConsent() {
+    private func installSession(_ restored: Session?) {
+        session = restored
+        if let activeId = recordings.activeId, recording(for: activeId) == nil { recordings.stop() }
         if session != nil { CompanyLogoImages.shared.prepareForSession() }
         #if DEBUG
-        if UITestSupport.enabled { processingAllowed = !UITestSupport.privacyPreview; return }
+        if UITestSupport.enabled { processingAllowed = session != nil && !UITestSupport.privacyPreview; return }
         #endif
         processingAllowed = session.map { consent.allows($0, server: server) } ?? false
     }
 
     func setProcessingConsent(_ allowed: Bool) {
-        guard let session, recordings.activeId == nil, !sync.running, !deletingAccount else { return }
+        guard let session, canChangeAccount else { return }
         consent.set(allowed, for: session, server: server)
         processingAllowed = allowed
     }
 
     func deleteAccount(confirmEmail: String) async -> Bool {
-        guard let identity = session, recordings.activeId == nil, !sync.running, !imports.busy, !deletingAccount, !deletingRecording else {
+        guard let identity = session, canChangeAccount else {
             error = "Finish your recording and wait for the current upload before deleting your account."
             return false
         }
@@ -224,8 +251,8 @@ final class AppModel: ObservableObject {
 
         // A rejected server deletion must never erase the user's local copy.
         // Successful deletion spans this user's workspaces on this backend.
-        recordings.live.stop()
-        var cleanupFailed = !imports.discard()
+        endCapture()
+        var cleanupFailed = !imports.discardAfterAccountDeletion()
         for item in recordings.items where item.userId == identity.user.id && item.server == server.absoluteString {
             do { try recordings.delete(item) } catch { cleanupFailed = true }
         }
@@ -234,7 +261,7 @@ final class AppModel: ObservableObject {
         consent.removeAccount(userID: identity.user.id, server: server)
         await CompanyLogoImages.shared.removeAll()
         do { try await api.forgetSession() } catch { cleanupFailed = true }
-        session = nil; events = []; meetings = []; marks = [:]; processingAllowed = false
+        clearWorkspace()
         error = cleanupFailed
             ? "Your account was deleted. Some local files or sign-in details could not be removed. Remove Molterra from this iPhone to clear its local recordings."
             : "Your account has been deleted."
@@ -242,17 +269,39 @@ final class AppModel: ObservableObject {
     }
 
     func signOut() async {
-        guard recordings.activeId == nil, !sync.running, !imports.busy, !deletingAccount, !deletingRecording, !signingOut else { error = "Save your recording and wait for the current import, upload or deletion to finish before signing out."; return }
+        guard session != nil, canChangeAccount else { error = "Save your recording and wait for the current import, upload or deletion to finish before signing out."; return }
         signingOut = true
         defer { signingOut = false }
+        guard imports.discard() else { error = imports.error; return }
         do {
             try await api.signOut()
-            recordings.live.stop()
-            imports.discard()
+            endCapture()
             await CompanyLogoImages.shared.removeAll()
-            markRequests = []
-            session = nil; events = []; meetings = []; marks = [:]; processingAllowed = false; error = nil
+            clearWorkspace()
+            error = nil
         } catch { self.error = error.localizedDescription }
+    }
+
+    private func endCapture() {
+        if recordings.activeId != nil { recordings.stop() }
+        else { recordings.live.stop() }
+    }
+
+    private func clearWorkspace() {
+        session = nil
+        events = []
+        meetings = []
+        marks = [:]
+        markRequests = []
+        recordings.error = nil
+        processingAllowed = false
+        workspaceRevision += 1
+    }
+
+    func signIn(_ data: Data) async throws {
+        guard session == nil, !changingAccount else { throw CancellationError() }
+        installSession(try await api.accept(data))
+        await reload()
     }
 }
 
@@ -369,10 +418,8 @@ struct SignInView: View {
                 if let token = challenge.mfaToken {
                     mfaToken = token; code = ""; password = ""; codeSent = true
                 } else {
-                    model.session = try await model.api.accept(data)
                     password = ""
-                    model.restoreProcessingConsent()
-                    await model.reload()
+                    try await model.signIn(data)
                 }
             }
         } catch { message = error.localizedDescription }

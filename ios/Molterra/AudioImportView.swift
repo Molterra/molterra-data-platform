@@ -8,21 +8,30 @@ final class AudioImportController: ObservableObject {
     @Published private(set) var busy = false
     @Published var presented = false
     @Published var error: String?
-    private let directory: URL
-
-    init() {
+    static var draftDirectory: URL { storage("ImportDrafts") }
+    static var recordingsDirectory: URL { storage("Recordings") }
+    private static func storage(_ name: String) -> URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         #if DEBUG
-        directory = support.appendingPathComponent(UITestSupport.enabled ? "UITestImportDrafts" : "ImportDrafts", isDirectory: true)
+        let directory = UITestSupport.enabled ? "UITest" + name : name
         #else
-        directory = support.appendingPathComponent("ImportDrafts", isDirectory: true)
+        let directory = name
         #endif
+        return support.appendingPathComponent(directory, isDirectory: true)
+    }
+
+    private var startupCleanupFailed = false
+    #if DEBUG
+    private var failNextRemoval = UITestSupport.enabled && ProcessInfo.processInfo.arguments.contains("--fail-first-import-discard")
+    #endif
+
+    init() {
         do {
-            // A draft has never been approved for a workspace. Do not resurrect
-            // it under whoever signs in after a relaunch.
-            if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
-            try AudioImportFiles.protectedDirectory(directory)
-        } catch { self.error = "Couldn't prepare local storage. Free some space on this iPhone and try again." }
+            try AudioImportFiles.reconcileDrafts(in: Self.draftDirectory, recordings: Self.recordingsDirectory)
+        } catch {
+            startupCleanupFailed = true
+            self.error = "Couldn't finish local audio cleanup. Unlock this iPhone, check its storage, then reopen Molterra to retry."
+        }
     }
 
     func prepare(_ source: URL) async {
@@ -39,24 +48,42 @@ final class AudioImportController: ObservableObject {
         }
         busy = true; error = nil
         defer { busy = false }
-        do { draft = try await AudioImportFiles.prepare(source, in: directory) }
+        do { draft = try await AudioImportFiles.prepare(source, in: Self.draftDirectory) }
         catch let problem as MobileError { error = problem.localizedDescription }
         catch { self.error = "Couldn't read this recording. Download it in Files, check that it plays, then try importing it again." }
     }
 
     @discardableResult func discard() -> Bool {
         guard !busy else { return false }
-        defer { draft = nil }
-        if let draft, FileManager.default.fileExists(atPath: draft.url.path) {
-            do { try FileManager.default.removeItem(at: draft.url) }
-            catch { self.error = "Couldn't remove the unimported copy. Reopen Molterra to retry cleanup."; return false }
+        if let draft {
+            do {
+                #if DEBUG
+                if failNextRemoval { failNextRemoval = false; throw CocoaError(.fileWriteNoPermission) }
+                #endif
+                try FileManager.default.removeItem(at: draft.url)
+            }
+            catch let error as CocoaError where error.code == .fileNoSuchFile { }
+            catch {
+                self.error = "The audio copy is still on this iPhone. Unlock it, check its storage, then tap Cancel again."
+                return false
+            }
         }
+        draft = nil
         error = nil
         return true
     }
 
+    /// The account is already gone. A failed cleanup must never offer its
+    /// retained draft to the next account. Startup retries local cleanup.
+    func discardAfterAccountDeletion() -> Bool {
+        let removed = discard()
+        draft = nil
+        presented = false
+        return removed && !startupCleanupFailed
+    }
+
     func committed() { draft = nil; error = nil; presented = false }
-    func cancel() { discard(); presented = false }
+    func cancel() { if discard() { presented = false } }
 }
 
 struct AudioImportPresentation: ViewModifier {
@@ -97,6 +124,7 @@ struct AudioImportView: View {
     @State private var permission = false
     @State private var player: AVPlayer?
     @State private var preview = false
+    @State private var showDiscardError = false
 
     var body: some View {
         NavigationStack {
@@ -104,6 +132,9 @@ struct AudioImportView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     PageHeading(title: imports.draft == nil ? "Bring a call into Molterra." : "Review your recording.",
                                 subtitle: "Import a recording for notes and memory in your workspace.")
+                    if let error = imports.error {
+                        Text(error).font(TypeStyle.body).foregroundStyle(Palette.coral).accessibilityIdentifier("import-error")
+                    }
                     if imports.busy {
                         ProgressView("Preparing your recording…").frame(maxWidth: .infinity, minHeight: 100)
                     } else if let draft = imports.draft {
@@ -114,19 +145,22 @@ struct AudioImportView: View {
                             .accessibilityIdentifier("choose-import-audio")
                         Text("M4A, MP3, WAV, AAC or FLAC · Up to 1 GB").font(TypeStyle.caption).foregroundStyle(Palette.soft)
                     }
-                    if let error = imports.error {
-                        Text(error).font(TypeStyle.body).foregroundStyle(Palette.coral).accessibilityIdentifier("import-error")
-                    }
                 }.padding(24)
             }.background(Palette.paper).foregroundStyle(Palette.ink)
                 .scrollDismissesKeyboard(.interactively)
                 .navigationTitle("Import a recording").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { imports.cancel() }.disabled(imports.busy)
+                        Button("Cancel") {
+                            imports.cancel()
+                            showDiscardError = imports.presented && imports.error != nil
+                        }.disabled(imports.busy)
                     }
                 }
-                .interactiveDismissDisabled(imports.busy)
+                .interactiveDismissDisabled(imports.busy || imports.draft != nil)
+                .alert("Couldn’t remove the audio copy", isPresented: $showDiscardError) {
+                    Button("OK") { }
+                } message: { Text(imports.error ?? "") }
                 .fileImporter(isPresented: $picker, allowedContentTypes: AudioImportFiles.extensions.sorted().compactMap { UTType(filenameExtension: $0) }) { result in
                     switch result {
                     case .success(let url): Task { await model.prepareAudioImport(url) }
@@ -198,7 +232,8 @@ struct AudioImportView: View {
         Text("Keep Molterra open while it syncs. If you’re offline, the recording stays on this iPhone and retries when you reopen the app online.")
             .font(TypeStyle.caption).foregroundStyle(Palette.soft)
         Button("Choose a different recording") {
-            imports.discard(); title = ""; recordedAt = Date(); permission = false; picker = true
+            guard imports.discard() else { showDiscardError = true; return }
+            title = ""; recordedAt = Date(); permission = false; picker = true
         }
             .font(TypeStyle.row).frame(minHeight: 44)
     }

@@ -36,7 +36,7 @@ struct ProcessingConsentView: View {
                 PrimaryButton(title: "Allow AI processing", icon: "checkmark") {
                     model.setProcessingConsent(true)
                     if model.processingAllowed { close() }
-                }.disabled(model.deletingAccount || model.recordings.activeId != nil || model.sync.running)
+                }.disabled(!model.canChangeAccount)
                 Button("Not now", action: close).font(TypeStyle.row).frame(maxWidth: .infinity, minHeight: 44)
             }.padding(24)
         }.background(Palette.paper).foregroundStyle(Palette.ink).presentationDragIndicator(.visible)
@@ -49,7 +49,7 @@ struct AccountView: View {
     @ObservedObject var sync: SyncEngine
     @Environment(\.dismiss) private var dismiss
     @State private var showConsent = false
-    private var busy: Bool { recordings.activeId != nil || sync.running || model.deletingAccount }
+    private var busy: Bool { !model.canChangeAccount }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -79,16 +79,16 @@ struct AccountView: View {
                     }.surface()
                     LegalLinks()
                     Hairline()
-                    Button("Sign out") { Task { await model.signOut(); if model.session == nil { dismiss() } } }
+                    Button(model.signingOut ? "Signing out…" : "Sign out") { Task { await model.signOut(); if model.session == nil { dismiss() } } }
                         .font(TypeStyle.row).disabled(busy).frame(minHeight: 44)
                     NavigationLink("Delete account") { DeleteAccountView(model: model) }
                         .font(TypeStyle.row).foregroundStyle(Palette.coral).disabled(busy).frame(minHeight: 44)
                     if let error = model.error { Text(error).font(TypeStyle.metadata).foregroundStyle(Palette.coral) }
                 }.padding(24)
             }.background(Palette.paper).foregroundStyle(Palette.ink).navigationTitle("Account").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(model.deletingAccount) } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(model.changingAccount) } }
                 .sheet(isPresented: $showConsent) { ProcessingConsentView(model: model) { showConsent = false } }
-        }.presentationDragIndicator(.visible).interactiveDismissDisabled(model.deletingAccount)
+        }.presentationDragIndicator(.visible).interactiveDismissDisabled(model.changingAccount)
     }
 }
 
@@ -112,18 +112,18 @@ struct DeleteAccountView: View {
                     TextField("Account email", text: $email)
                         .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .font(TypeStyle.reading).padding(18).background(.white, in: RoundedRectangle(cornerRadius: 14))
-                        .disabled(model.deletingAccount)
+                        .disabled(model.changingAccount)
                 }
                 if let error = model.error { Text(error).font(TypeStyle.metadata).foregroundStyle(Palette.coral) }
                 Button(role: .destructive) { confirm = true } label: {
                     ActionLabel(title: model.deletingAccount ? "Deleting account…" : "Delete my account", icon: "trash")
                         .background(Palette.coral, in: RoundedRectangle(cornerRadius: 16)).foregroundStyle(.white)
-                }.disabled(!matches || model.deletingAccount).accessibilityIdentifier("delete-account-submit")
+                }.disabled(!matches || !model.canChangeAccount).accessibilityIdentifier("delete-account-submit")
                 LegalLinks()
             }.padding(24)
         }.scrollDismissesKeyboard(.interactively).background(Palette.paper).foregroundStyle(Palette.ink)
             .navigationTitle("Delete account").navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(model.deletingAccount)
+            .navigationBarBackButtonHidden(model.changingAccount)
             .alert("Permanently delete your account?", isPresented: $confirm) {
                 Button("Delete permanently", role: .destructive) { Task { _ = await model.deleteAccount(confirmEmail: email) } }
                 Button("Keep account", role: .cancel) { }

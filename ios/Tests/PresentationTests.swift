@@ -1,4 +1,5 @@
 import XCTest
+import os
 @testable import MolterraMobileCore
 
 final class PresentationTests: XCTestCase {
@@ -107,21 +108,58 @@ final class PresentationTests: XCTestCase {
     }
 
     func testFailedLogosRetryAfterCooldownAndEvictedLogosReload() async {
+        let clock = OSAllocatedUnfairLock(initialState: Date())
         let loader = CountingLogoLoader()
-        let cache = LogoDataCache(capacity: 1) { url in try await loader.load(url) }
-        let now = Date(), first = BrandIdentity.logoURL(domain: "figma.com")!, second = BrandIdentity.logoURL(domain: "notion.so")!
-        let failed = await cache.data(for: first, now: now)
+        let cache = LogoDataCache(capacity: 1, now: { clock.withLock { $0 } }) { url in
+            clock.withLock { $0.addTimeInterval(20) }
+            return try await loader.load(url)
+        }
+        let first = BrandIdentity.logoURL(domain: "figma.com")!, second = BrandIdentity.logoURL(domain: "notion.so")!
+        let failed = await cache.data(for: first)
         XCTAssertNil(failed)
-        _ = await cache.data(for: first, now: now.addingTimeInterval(1))
+        clock.withLock { $0.addTimeInterval(1) }
+        _ = await cache.data(for: first)
         var count = await loader.calls
         XCTAssertEqual(count, 1)
-        let recovered = await cache.data(for: first, now: now.addingTimeInterval(16))
+        clock.withLock { $0.addTimeInterval(15) }
+        let recovered = await cache.data(for: first)
         XCTAssertNotNil(recovered)
-        _ = await cache.data(for: second, now: now.addingTimeInterval(17))
-        _ = await cache.data(for: first, now: now.addingTimeInterval(18))
+        _ = await cache.data(for: second)
+        _ = await cache.data(for: first)
         count = await loader.calls
         XCTAssertEqual(count, 4)
     }
+
+    func testLogoStreamStopsAtLimitWithoutContentLength() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [LogoResponseFixture.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let base = URL(string: "https://logos.invalid")!
+        let accepted = try await LogoDataCache.download(base.appendingPathComponent("at-limit"), using: session)
+        XCTAssertEqual(accepted.count, 512 * 1024)
+        do {
+            _ = try await LogoDataCache.download(base.appendingPathComponent("over-limit"), using: session)
+            XCTFail("Expected the stream to stop when the image exceeds 512 KiB")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .dataLengthExceedsMaximum)
+        }
+    }
+}
+
+private final class LogoResponseFixture: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let url = request.url!
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": "image/png"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(repeating: 0, count: 512 * 1024))
+        if url.lastPathComponent == "over-limit" { client?.urlProtocol(self, didLoad: Data([0])) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }
 
 private actor SuspendedLogoLoader {

@@ -70,7 +70,8 @@ final class LiveAssistance: NSObject, ObservableObject, UNUserNotificationCenter
                     let socket = session.webSocketTask(with: request)
                     self.socket = socket
                     socket.resume()
-                    let frames = capture.stream()
+                    let subscription = capture.stream()
+                    defer { subscription.finish() }
                     let receiver = Task { [weak self] in
                         while !Task.isCancelled {
                             let message = try await socket.receive()
@@ -83,7 +84,7 @@ final class LiveAssistance: NSObject, ObservableObject, UNUserNotificationCenter
                     }
                     defer { receiver.cancel(); socket.cancel(with: .goingAway, reason: nil); session.invalidateAndCancel() }
                     var previousSequence: UInt64?
-                    for await frame in frames {
+                    for await frame in subscription.frames {
                         try Task.checkCancellation()
                         guard self.generation == stamp else { return }
                         if let previousSequence, frame.sequence != previousSequence + 1 {
