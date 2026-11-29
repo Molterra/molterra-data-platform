@@ -1,0 +1,54 @@
+name: Molterra
+options:
+  bundleIdPrefix: co.molterra
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "26.3"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1.0"
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  Molterra:
+    type: application
+    platform: iOS
+    sources:
+      - path: Molterra
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.molterra.consumer.swiftui
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: Config/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTS_MACCATALYST: NO
+  MolterraUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Molterra
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Molterra:
+    build:
+      targets:
+        Molterra: all
+        MolterraUITests: [test]
+    run:
+      config: Debug
+      commandLineArguments:
+        "--ui-testing": true
+    test:
+      config: Debug
+      targets: [MolterraUITests]
+    archive:
+      config: Release
