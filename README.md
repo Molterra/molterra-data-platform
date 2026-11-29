@@ -4,7 +4,11 @@ This repository contains the TypeScript foundation for Molterra's consumer contr
 
 Start with the [privacy and security register](docs/privacy-security-register.md) for source restrictions, tested controls, open work before live use, and the Vanta and Rhymetec evaluation.
 
-## Run the phone prototype
+## Work on the native iPhone app
+
+The [SwiftUI app](ios/) is the editable source for adapting the existing Molterra iPhone experience to the consumer product. Generate its Xcode project and run the Molterra scheme on an iPhone simulator. The default Debug run opens the existing workspace screens with sample data. [Native build instructions and source revision](ios/README.md)
+
+## Run the Expo contribution prototype
 
 Install Node 24.12 or later and run:
 
@@ -19,7 +23,8 @@ Open the offline preview on an iOS simulator with the Expo client matching the a
 
 | Path | Responsibility |
 | --- | --- |
-| `apps/mobile` | Expo TypeScript phone experience |
+| `ios` | Native SwiftUI iPhone app, XcodeGen project and tests |
+| `apps/mobile` | Expo prototype for the consumer offer and consent flow |
 | `apps/api` | Loopback HTTP API for the synthetic simulator |
 | `packages/db` | PostgreSQL migrations, consent decisions, accepted fields and balanced reward credits |
 | `packages/analytics` | Closed event schema, optional PostHog delivery and dashboard provisioning |

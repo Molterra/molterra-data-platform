@@ -1,0 +1,6 @@
+// Simulator development uses the Debug scheme's built-in API fixtures.
+SLASH = /
+MOLTERRA_API_URL = https:$(SLASH)$(SLASH)consumer.invalid
+MOLTERRA_WEBSITE_URL =
+MOLTERRA_LOGO_DEV_PUBLISHABLE_KEY =
+#include? "Local.xcconfig"

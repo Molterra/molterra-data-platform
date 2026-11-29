@@ -1,0 +1,11 @@
+.build/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+ExportOptions.plist
+Config/Local.xcconfig
+release/
+*.p12
+*.p8
+*.mobileprovision
+*.xcarchive/
