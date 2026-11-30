@@ -1,0 +1,5 @@
+// Preserve the service origins used by installed versions of the App Store app.
+SLASH = /
+MOLTERRA_API_URL = https:$(SLASH)$(SLASH)api.molterra.co
+MOLTERRA_WEBSITE_URL = https:$(SLASH)$(SLASH)www.molterra.com
+MOLTERRA_LOGO_DEV_PUBLISHABLE_KEY =
