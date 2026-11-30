@@ -1,21 +1,34 @@
 # Molterra for iPhone
 
-Edit the SwiftUI app in `ios/Molterra/`. It starts at `MolterraApp.swift`. This repo owns its copy of the native source, assets, Swift package tests and UI tests from [Molterra Core at 3e8f3645](https://github.com/akmathur1/molterra-Core-/tree/3e8f3645b35ffc72fd1cf70d9b866b42e49a535d/ios). Future app changes can be reviewed and committed here.
+Edit the native iPhone app in `ios/Molterra/` in this repository. Both schemes build that source, starting at `MolterraApp.swift`. The original import came from [Molterra Core](https://github.com/akmathur1/molterra-Core-/tree/3e8f3645b35ffc72fd1cf70d9b866b42e49a535d/ios).
 
-## Run in Xcode
+| Xcode scheme | What it builds | Bundle ID |
+| --- | --- | --- |
+| `Molterra` | Development app with sample workspace data on a Debug run | `dev.molterra.consumer.swiftui` |
+| `MolterraStore` | Release build for the existing Molterra app and its internal TestFlight testers | `co.molterra.ios` |
 
-Install Xcode with an iOS Simulator runtime and XcodeGen (`brew install xcodegen`). From the repo root, run:
+## Make and test a change
 
-```sh
-cd ios
-xcodegen generate
-open Molterra.xcodeproj
-```
+Open `ios/Molterra.xcodeproj`, choose **Molterra**, select an iPhone simulator, and press **Run**. Edit a view in `ios/Molterra/` to change the same view in both builds. If you add or rename files or change target settings, update `ios/project.yml` as needed, run `xcodegen generate --spec ios/project.yml` from the repository root, and commit the resulting project and shared schemes. Xcode Cloud reads these files directly from Git.
 
-Select the **Molterra** scheme and an iPhone simulator, then press **Run**. The Debug scheme passes `--ui-testing` to launch with the app's sample account, meetings and memory screens. Edit project settings in `project.yml` and regenerate the Xcode project after changing settings or adding files.
+Run `swift test --package-path ios` for the Swift package tests, or select the development scheme and press **Command-U** for the UI tests. The [GitHub workflow](../.github/workflows/native-ios.yml) tests changes on pull requests and archives **MolterraStore** for iPhone. After a merge affecting the app, the workflow saves an unsigned archive labeled with the full `main` commit SHA.
 
-The development bundle ID is `dev.molterra.consumer.swiftui`, so the build can be installed alongside the published Molterra app. The API setting defaults to `https://consumer.invalid`, and logo downloads are disabled by default. For future testing against a compatible consumer backend, set its HTTPS URL in the ignored `Config/Local.xcconfig` using `MOLTERRA_API_URL` and disable the fixture argument. The native screens currently use the original meeting and memory API contract. The [Expo prototype](../apps/mobile/) exercises the consumer offer and consent flow against the [demo API](../apps/api/).
+The development API defaults to `https://consumer.invalid`; the Debug scheme uses in-process fixtures. For a compatible development backend, set `MOLTERRA_API_URL` in the ignored `Config/Local.xcconfig` and disable the fixture launch argument. The [Expo app](../apps/mobile/) prototypes the consumer offer and consent flow. Implement the screens to be delivered in the native app in SwiftUI.
 
-## Run the tests
+## Internal TestFlight for the existing app
 
-From the repo root, run `swift test --package-path ios` for the Swift package tests. For the native UI tests select an iPhone simulator in Xcode and press **Command-U**. The [native iPhone workflow](../.github/workflows/native-ios.yml) runs both suites on pull requests that change the app. Release signing and the existing App Store listing are managed in [Molterra Core](https://github.com/akmathur1/molterra-Core-/tree/3e8f3645b35ffc72fd1cf70d9b866b42e49a535d/ios).
+The release target uses Apple team `HPCAZT5385` and [Molterra’s existing App Store record, 6810521901](https://apps.apple.com/us/app/molterra-meeting-notes/id6810521901). Its [release configuration](Config/Store.xcconfig) preserves the shipped API and website addresses. Existing sign-in, recording ownership and consent are scoped to the exact API address.
+
+To configure automatic beta delivery, sign in to the app’s Apple team in Xcode and open **Integrate → Create Workflow** (or **Manage Workflows** for an existing workflow). Use the following settings:
+
+| Xcode Cloud setting | Value |
+| --- | --- |
+| Product and primary repository | Existing Molterra app, `akmathur1/molterra-data-platform` |
+| Project and scheme | `ios/Molterra.xcodeproj`, shared scheme `MolterraStore` |
+| Start condition | Branch changes on `main`, including changes under `ios/` |
+| Action | Archive for iOS, Release, **TestFlight (Internal Testing Only)** |
+| Post-action | **TestFlight Internal Testing**, using the existing internal tester group |
+
+Grant Apple access to this private repository when prompted. Commit the Xcode Cloud manifest if Xcode creates one. After the first run, check that the Xcode Cloud build names this repository and the expected commit, and that the build has finished processing and appears for the intended internal group in App Store Connect. GitHub’s archive artifact and Apple’s TestFlight delivery have separate statuses. [Apple’s Xcode Cloud distribution guide](https://developer.apple.com/documentation/xcode/creating-a-workflow-that-builds-your-app-for-distribution)
+
+For a local upload, archive **MolterraStore** for **Any iOS Device**, then use **Distribute App → TestFlight Internal Only** in Xcode Organizer under the same Apple team. Xcode can manage the upload build number. For a manually numbered build, choose an unused number for the marketing version in App Store Connect. Keep Apple signing material in Xcode or Apple’s managed signing service. [Apple’s build upload guide](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)

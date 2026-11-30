@@ -4,6 +4,11 @@ on:
     paths:
       - 'ios/**'
       - '.github/workflows/native-ios.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/native-ios.yml'
 permissions:
   contents: read
 concurrency:
@@ -22,7 +27,14 @@ jobs:
           persist-credentials: false
       - run: swift test --package-path ios
       - run: brew install xcodegen
-      - run: xcodegen generate --spec ios/project.yml
+      - name: Verify the shared Xcode project matches the native sources
+        run: |
+          xcodegen generate --spec ios/project.yml
+          if [[ -n "$(git status --porcelain --untracked-files=all -- ios/Molterra.xcodeproj/project.pbxproj ios/Molterra.xcodeproj/xcshareddata/xcschemes)" ]]; then
+            git status --short -- ios/Molterra.xcodeproj
+            echo "::error::Regenerate the project with XcodeGen and commit the project and shared schemes."
+            exit 1
+          fi
       - name: Run the native iPhone tests
         run: |
           device=$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
@@ -30,3 +42,24 @@ jobs:
           xcodebuild -project ios/Molterra.xcodeproj -scheme Molterra \
             -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO test
+      - name: Archive the existing Molterra iPhone app
+        run: |
+          archive="$RUNNER_TEMP/Molterra.xcarchive"
+          xcodebuild -project ios/Molterra.xcodeproj -scheme MolterraStore \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
+          plist="$archive/Products/Applications/Molterra.app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = 'co.molterra.ios'
+          test "$(plutil -extract MolterraAPIURL raw "$plist")" = 'https://api.molterra.co'
+          test "$(plutil -extract MolterraWebsiteURL raw "$plist")" = 'https://www.molterra.com'
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            ditto -c -k --keepParent "$archive" "$RUNNER_TEMP/Molterra.xcarchive.zip"
+          fi
+      - name: Save the unsigned device archive for this main commit
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Molterra-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/Molterra.xcarchive.zip
+          if-no-files-found: error
+          retention-days: 7

@@ -6,7 +6,7 @@ Start with the [privacy and security register](docs/privacy-security-register.md
 
 ## Work on the native iPhone app
 
-The [SwiftUI app](ios/) is the editable source for adapting the existing Molterra iPhone experience to the consumer product. Generate its Xcode project and run the Molterra scheme on an iPhone simulator. The default Debug run opens the existing workspace screens with sample data. [Native build instructions and source revision](ios/README.md)
+Edit the iPhone app in `ios/Molterra/`. Open the checked-in Xcode project and choose **Molterra** to develop with sample data, or **MolterraStore** to archive the same code for the existing Molterra app on TestFlight. GitHub verifies the release identity and saves a device archive for each app change merged to `main`. [Native development and TestFlight setup](ios/README.md)
 
 ## Run the Expo contribution prototype
 
