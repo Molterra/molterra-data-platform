@@ -9,7 +9,7 @@ Edit the native iPhone app in `ios/Molterra/` in this repository. Both schemes b
 
 ## Make and test a change
 
-Open `ios/Molterra.xcodeproj`, choose **Molterra**, select an iPhone simulator, and press **Run**. Edit a view in `ios/Molterra/` to change the same view in both builds. If you add or rename files or change target settings, update `ios/project.yml` as needed, run `xcodegen generate --spec ios/project.yml` from the repository root, and commit the resulting project and shared schemes. Xcode Cloud reads these files directly from Git.
+Open `ios/Molterra.xcodeproj`, choose **Molterra**, select an iPhone simulator, and press **Run**. Edit a view in `ios/Molterra/` to change the same view in both builds. If you add or rename files or change target settings, update `ios/project.yml` as needed. From the repository root, run `xcodegen generate --spec ios/project.yml` with XcodeGen 2.48.0 and commit the resulting project and shared schemes. Xcode Cloud reads these files directly from Git. [XcodeGen 2.48.0](https://github.com/yonaskolb/XcodeGen/releases/tag/2.48.0)
 
 Run `swift test --package-path ios` for the Swift package tests, or select the development scheme and press **Command-U** for the UI tests. The [GitHub workflow](../.github/workflows/native-ios.yml) tests changes on pull requests and archives **MolterraStore** for iPhone. After a merge affecting the app, the workflow saves an unsigned archive labeled with the full `main` commit SHA.
 
@@ -17,7 +17,7 @@ The development API defaults to `https://consumer.invalid`; the Debug scheme use
 
 ## Internal TestFlight for the existing app
 
-The release target uses Apple team `HPCAZT5385` and [Molterra’s existing App Store record, 6810521901](https://apps.apple.com/us/app/molterra-meeting-notes/id6810521901). Its [release configuration](Config/Store.xcconfig) preserves the shipped API and website addresses. Existing sign-in, recording ownership and consent are scoped to the exact API address.
+The release target uses Apple team `HPCAZT5385` and [Molterra’s existing App Store record, 6810521901](https://apps.apple.com/us/app/molterra-meeting-notes/id6810521901). Its [release configuration](Config/Store.xcconfig) preserves the shipped API and website addresses. Existing sign-in, recording ownership and consent are scoped to the exact API address. Company marks use initials or icons by default. The consumer project can enable remote company logos with its own Logo.dev publishable key.
 
 To configure automatic beta delivery, sign in to the app’s Apple team in Xcode and open **Integrate → Create Workflow** (or **Manage Workflows** for an existing workflow). Use the following settings:
 

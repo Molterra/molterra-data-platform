@@ -26,12 +26,21 @@ jobs:
         with:
           persist-credentials: false
       - run: swift test --package-path ios
-      - run: brew install xcodegen
+      - name: Install XcodeGen 2.48.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          gh release download 2.48.0 --repo yonaskolb/XcodeGen --pattern xcodegen.zip
+          echo '620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  xcodegen.zip' | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Verify the shared Xcode project matches the native sources
         run: |
           xcodegen generate --spec ios/project.yml
           if [[ -n "$(git status --porcelain --untracked-files=all -- ios/Molterra.xcodeproj/project.pbxproj ios/Molterra.xcodeproj/xcshareddata/xcschemes)" ]]; then
             git status --short -- ios/Molterra.xcodeproj
+            git diff -- ios/Molterra.xcodeproj/project.pbxproj ios/Molterra.xcodeproj/xcshareddata/xcschemes
             echo "::error::Regenerate the project with XcodeGen and commit the project and shared schemes."
             exit 1
           fi

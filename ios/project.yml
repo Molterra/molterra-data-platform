@@ -1,5 +1,6 @@
 name: Molterra
 options:
+  minimumXcodeGenVersion: "2.48.0"
   bundleIdPrefix: co.molterra
   deploymentTarget:
     iOS: "17.0"
