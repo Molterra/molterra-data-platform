@@ -41,8 +41,8 @@ async function run() {
           offersDeleted: result.offersDeleted, analyticsEventsDeleted: result.analyticsEventsDeleted,
           ledgerOffersRetained: result.ledgerOffersRetained,
         });
-        // Offer-scoped IDs only. Request deletion of these distinct IDs in the consumer PostHog project.
-        if (result.sentAnalyticsIds.length) console.log('Delete in PostHog:', result.sentAnalyticsIds.join(' '));
+        // Every original offer-scoped ID. Request deletion of these distinct IDs in the consumer PostHog project.
+        if (result.analyticsIds.length) console.log('Delete in PostHog:', result.analyticsIds.join(' '));
         break;
       }
       case 'dispatch': {

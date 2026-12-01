@@ -171,14 +171,16 @@ test('retention purge preserves credit and replays cannot restore the original c
   const current = await createOffer(db, currentInput);
   await decideOffer(db, { participantId: currentInput.participantId, offerId: current.id, decision: 'accept', category: 'other' });
   const historicalInstant = new Date(1000);
-  await db.insertInto('offer_decisions').values({ offer_id: offerId, decision: 'accept', decided_at: historicalInstant }).execute();
-  await db.insertInto('contributions').values({
-    offer_id: offerId, category: 'dining', delete_after: new Date(historicalInstant.getTime() + 30 * 86_400_000),
-  }).execute();
-  await db.insertInto('reward_transfers').values({
-    offer_id: offerId, credit_participant_id: input.participantId, amount_cents: input.rewardCents,
-    currency: 'USD', recorded_at: historicalInstant,
-  }).execute();
+  await db.transaction().execute(async tx => {
+    await tx.insertInto('offer_decisions').values({ offer_id: offerId, decision: 'accept', decided_at: historicalInstant }).execute();
+    await tx.insertInto('contributions').values({
+      offer_id: offerId, category: 'dining', delete_after: new Date(historicalInstant.getTime() + 30 * 86_400_000),
+    }).execute();
+    await tx.insertInto('reward_transfers').values({
+      offer_id: offerId, credit_participant_id: input.participantId, amount_cents: input.rewardCents,
+      currency: 'USD', recorded_at: historicalInstant,
+    }).execute();
+  });
   await assert.rejects(db.updateTable('contributions').set({ category: 'other' }).where('offer_id', '=', offerId).execute(), /immutable/);
   assert.equal(await purgeExpiredContributions(db), 1n);
   assert.ok(await db.selectFrom('contributions').select('offer_id').where('offer_id', '=', current.id).executeTakeFirst());

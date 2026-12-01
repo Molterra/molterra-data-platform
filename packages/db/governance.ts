@@ -29,7 +29,7 @@ export interface Erasure {
   analyticsEventsDeleted: number;
   ledgerOffersRetained: number;
   /** Offer-scoped IDs whose events already reached PostHog and need deletion there. */
-  sentAnalyticsIds: string[];
+  analyticsIds: string[];
 }
 
 function participant(value: string): string {
@@ -72,13 +72,13 @@ export function retentionAlerts(status: RetentionStatus, now: Date, sweep?: Rete
 export async function eraseParticipant(db: Db, participantId: string): Promise<Erasure> {
   const { rows: [row] } = await sql<{
     erased_at: Date; contributions_deleted: number; offers_deleted: number; analytics_events_deleted: number;
-    ledger_offers_retained: number; sent_analytics_ids: string[];
+    ledger_offers_retained: number; analytics_ids: string[];
   }>`SELECT * FROM erase_participant(${participant(participantId)})`.execute(db);
   if (!row) throw new Error('Erasure returned no record');
   return {
     erasedAt: row.erased_at, contributionsDeleted: row.contributions_deleted, offersDeleted: row.offers_deleted,
     analyticsEventsDeleted: row.analytics_events_deleted, ledgerOffersRetained: row.ledger_offers_retained,
-    sentAnalyticsIds: row.sent_analytics_ids,
+    analyticsIds: row.analytics_ids,
   };
 }
 

@@ -15,6 +15,8 @@ npm run typecheck
 npm test
 ```
 
+Migration `002_data_governance` creates cluster-wide group roles, so the first migration on a cluster needs a login with `CREATEROLE` (the default local superuser has it). Otherwise it stops with a hint.
+
 Database tests create private schemas, run the actual migrations and remove those schemas after the assertions. A missing connection fails the suite. The simulator API accepts a local PostgreSQL host or absolute Unix socket directory. For a fresh fixture, restart the simulator API. Each process creates a fresh synthetic offer. No real account or payout credential is required.
 
 ## Hosted development database
@@ -64,10 +66,10 @@ The workflow `.github/workflows/retention.yml` runs it hourly. To enable it, cre
 
 ### Whole-account erasure
 
-After the participant's identity and request are verified, run `npm run db:erase -- <participant-id>` as the deletion login. It is idempotent and serializes with offers and decisions for that participant. It deletes every category, every analytics outbox row and every unpaid offer and decision. It replaces the merchant event reference and analytics ID on paid offers and turns analytics off. It then records the erasure, which blocks new offers, decisions and analytics for that participant ID. The command prints offer-scoped IDs whose events already reached PostHog. Delete those distinct IDs in the consumer PostHog project. What stays and why is listed in the [register](privacy-security-register.md#what-erasure-keeps).
+After the participant's identity and request are verified, run `npm run db:erase -- <participant-id>` as the deletion login. It is idempotent and serializes with offers and decisions for that participant. It deletes every category, every analytics outbox row and every unpaid offer and decision. It replaces the merchant event reference and analytics ID on paid offers and turns analytics off. It then records the erasure, which blocks new offers, decisions and analytics for that participant ID. The first run prints every original offer-scoped analytics ID, since an event can reach PostHog without being marked sent. Delete those distinct IDs in the consumer PostHog project; unknown IDs are harmless. A repeat run changes nothing and prints none. What stays and why is listed in the [register](privacy-security-register.md#what-erasure-keeps).
 
 ### Contribution access log
 
-The reporting role reads categories only through `read_contributions(purpose, participant)` with a purpose of `participant_access_request` (one participant), `pilot_research` or `security_investigation`. Each call appends the login, active role, purpose, participant filter and row count to `contribution_access_log`. It never logs the category. It also writes a `LOG` line to the PostgreSQL server log, which survives if the reader rolls back the transaction. The service's replay check uses `accepted_category_differs` and returns no category.
+The reporting role reads categories only through `read_contributions(purpose, participant)` with a purpose of `participant_access_request` (one participant), `pilot_research` or `security_investigation`. It returns only fields still inside their retention period. Each call appends the login, active role, purpose, participant filter and row count to `contribution_access_log`. It never logs the category. It also writes a `LOG` line to the PostgreSQL server log, which survives if the reader rolls back the transaction. The service's replay check uses `accepted_category_differs`, which returns only whether a replayed category differs. Because there are four categories, a caller that can replay could infer the stored one; the service wrote that value itself. A trigger accepts a category only in the transaction that records its acceptance, so no login can restore a swept or erased field.
 
 Run `npm run analytics:dispatch` only with the dedicated consumer project's ingestion key. It processes at most 100 due events per run and defers failures with bounded backoff. A crash after PostHog accepts an event can cause a replay with the same UUID. Check counts against the local outbox. The stage has no scheduled workers. [Dashboard and metric definitions](analytics.md)

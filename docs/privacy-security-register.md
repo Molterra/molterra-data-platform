@@ -38,7 +38,7 @@ These rows survive `erase_participant`. They carry no category, merchant referen
 | `participant_erasures` | Proves when erasure happened and blocks re-intake for the ID |
 | `contribution_access_log` rows naming the participant | Security record of who read their data. No values |
 
-Outside this database, erasure does not reach backups (OPEN-03 restore drill), PostHog events already sent (the command lists their IDs; OPEN-04), or the Core sign-in link owned by participant accounts.
+Outside this database, erasure does not reach backups (OPEN-03 restore drill), PostHog events already sent (the command lists every original analytics ID; OPEN-04), or the Core sign-in link owned by participant accounts.
 
 ## Open work
 

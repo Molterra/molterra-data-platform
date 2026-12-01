@@ -111,6 +111,12 @@ const governance: Migration = {
       DO $roles$
       DECLARE r text;
       BEGIN
+        IF EXISTS (SELECT 1 FROM unnest(ARRAY[${names}]) AS wanted(name)
+            WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = wanted.name))
+          AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolcreaterole)) THEN
+          RAISE EXCEPTION 'Migration 002 creates the consumer database roles; run it once as a login with CREATEROLE'
+            USING ERRCODE = '42501', HINT = 'Locally: ALTER ROLE <you> CREATEROLE, or migrate as the cluster superuser.';
+        END IF;
         FOREACH r IN ARRAY ARRAY[${names}] LOOP
           IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
             BEGIN
@@ -217,6 +223,20 @@ const governance: Migration = {
       CREATE TRIGGER analytics_not_erased BEFORE INSERT ON analytics_outbox
         FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
 
+      -- A category is written only in the transaction that records its acceptance, so it
+      -- cannot be restored after a retention sweep or an erasure.
+      CREATE FUNCTION require_acceptance_in_transaction() RETURNS trigger LANGUAGE plpgsql ${path} AS $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM offer_decisions WHERE offer_id = NEW.offer_id AND decision = 'accept'
+            AND xmin = pg_current_xact_id()::xid) THEN
+          RAISE EXCEPTION 'a category is stored only with its acceptance' USING ERRCODE = 'MTE02';
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER contributions_with_acceptance BEFORE INSERT ON contributions
+        FOR EACH ROW EXECUTE FUNCTION require_acceptance_in_transaction();
+
       -- Lets the service detect a conflicting replay without holding read access to categories.
       CREATE FUNCTION accepted_category_differs(p_offer uuid, p_category text) RETURNS boolean
         LANGUAGE sql STABLE SECURITY DEFINER ${path} AS $$
@@ -252,16 +272,22 @@ const governance: Migration = {
       -- transfers that make up the balanced ledger, with merchant and analytics links replaced.
       CREATE FUNCTION erase_participant(target uuid) RETURNS TABLE (
         erased_at timestamptz, contributions_deleted integer, offers_deleted integer,
-        analytics_events_deleted integer, ledger_offers_retained integer, sent_analytics_ids uuid[]
+        analytics_events_deleted integer, ledger_offers_retained integer, analytics_ids uuid[]
       ) LANGUAGE plpgsql SECURITY DEFINER ${path} AS $$
       DECLARE
-        n_contributions integer; n_offers integer; n_events integer; n_retained integer; sent uuid[];
+        n_contributions integer; n_offers integer; n_events integer; n_retained integer; ids uuid[] := '{}';
+        repeat boolean;
       BEGIN
         PERFORM 1 FROM participants WHERE id = target FOR UPDATE;
         IF NOT FOUND THEN RAISE EXCEPTION 'participant not found' USING ERRCODE = 'P0002'; END IF;
+        repeat := EXISTS (SELECT 1 FROM participant_erasures WHERE participant_id = target);
         PERFORM set_config('molterra.erasing_participant', target::text, true);
-        SELECT coalesce(array_agg(DISTINCT analytics_id ORDER BY analytics_id), '{}') INTO sent
-          FROM analytics_outbox WHERE participant_id = target AND sent_at IS NOT NULL;
+        -- Every original offer ID, not only those marked sent: a delivery can reach PostHog
+        -- and roll back, and revocation deletes unsent rows. Deleting an unknown ID is harmless.
+        IF NOT repeat THEN
+          SELECT coalesce(array_agg(analytics_id ORDER BY analytics_id), '{}') INTO ids
+            FROM offers WHERE participant_id = target;
+        END IF;
         DELETE FROM analytics_outbox WHERE participant_id = target;
         GET DIAGNOSTICS n_events = ROW_COUNT;
         DELETE FROM contributions c USING offers o WHERE c.offer_id = o.id AND o.participant_id = target;
@@ -271,13 +297,15 @@ const governance: Migration = {
         DELETE FROM offers o WHERE o.participant_id = target
           AND NOT EXISTS (SELECT 1 FROM reward_transfers t WHERE t.offer_id = o.id);
         GET DIAGNOSTICS n_offers = ROW_COUNT;
-        UPDATE offers SET source_event_id = gen_random_uuid(), analytics_id = gen_random_uuid()
-          WHERE participant_id = target;
-        GET DIAGNOSTICS n_retained = ROW_COUNT;
+        IF NOT repeat THEN
+          UPDATE offers SET source_event_id = gen_random_uuid(), analytics_id = gen_random_uuid()
+            WHERE participant_id = target;
+        END IF;
+        SELECT count(*) INTO n_retained FROM offers WHERE participant_id = target;
         UPDATE participants SET analytics_enabled = false WHERE id = target AND analytics_enabled;
         INSERT INTO participant_erasures (participant_id) VALUES (target) ON CONFLICT DO NOTHING;
         PERFORM set_config('molterra.erasing_participant', '', true);
-        RETURN QUERY SELECT e.erased_at, n_contributions, n_offers, n_events, n_retained, sent
+        RETURN QUERY SELECT e.erased_at, n_contributions, n_offers, n_events, n_retained, ids
           FROM participant_erasures e WHERE e.participant_id = target;
       END;
       $$;
@@ -297,7 +325,8 @@ const governance: Migration = {
         END IF;
         RETURN QUERY SELECT c.offer_id, o.participant_id, c.category, c.delete_after
           FROM contributions c JOIN offers o ON o.id = c.offer_id
-          WHERE p_participant IS NULL OR o.participant_id = p_participant
+          WHERE (p_participant IS NULL OR o.participant_id = p_participant)
+            AND c.delete_after > statement_timestamp()
           ORDER BY c.delete_after, c.offer_id;
         GET DIAGNOSTICS n = ROW_COUNT;
         INSERT INTO contribution_access_log (login, active_role, purpose, participant_id, rows_returned)

@@ -58,18 +58,20 @@ const storeCode = (code: StoreError['code']) => (error: unknown) => error instan
 /** Seeds an accepted offer whose category fell due at `deleteAfter`, as a historical row. */
 async function seedDueContribution(participantId: string, deleteAfter: Date): Promise<string> {
   const id = randomUUID();
-  await owner.insertInto('participants').values({ id: participantId }).onConflict(c => c.column('id').doNothing()).execute();
-  await owner.insertInto('offers').values({
-    id, participant_id: participantId, source_event_id: randomUUID(), analytics_id: randomUUID(),
-    terms_version: 'purchase-category-v1', recipient: 'Molterra', purpose: 'First-party purchase category research',
-    permitted_field: 'purchase_category', retention_days: 30, reward_cents: 25, currency: 'USD',
-    created_at: new Date(0), expires_at: new Date(86_400_000),
-  }).execute();
-  await owner.insertInto('offer_decisions').values({ offer_id: id, decision: 'accept', decided_at: new Date(1000) }).execute();
-  await owner.insertInto('contributions').values({ offer_id: id, category: 'dining', delete_after: deleteAfter }).execute();
-  await owner.insertInto('reward_transfers').values({
-    offer_id: id, credit_participant_id: participantId, amount_cents: 25, currency: 'USD', recorded_at: new Date(1000),
-  }).execute();
+  await owner.transaction().execute(async tx => {
+    await tx.insertInto('participants').values({ id: participantId }).onConflict(c => c.column('id').doNothing()).execute();
+    await tx.insertInto('offers').values({
+      id, participant_id: participantId, source_event_id: randomUUID(), analytics_id: randomUUID(),
+      terms_version: 'purchase-category-v1', recipient: 'Molterra', purpose: 'First-party purchase category research',
+      permitted_field: 'purchase_category', retention_days: 30, reward_cents: 25, currency: 'USD',
+      created_at: new Date(0), expires_at: new Date(86_400_000),
+    }).execute();
+    await tx.insertInto('offer_decisions').values({ offer_id: id, decision: 'accept', decided_at: new Date(1000) }).execute();
+    await tx.insertInto('contributions').values({ offer_id: id, category: 'dining', delete_after: deleteAfter }).execute();
+    await tx.insertInto('reward_transfers').values({
+      offer_id: id, credit_participant_id: participantId, amount_cents: 25, currency: 'USD', recorded_at: new Date(1000),
+    }).execute();
+  });
   return id;
 }
 
@@ -161,6 +163,8 @@ test('the scheduled sweep deletes due fields, reports late deletions and alerts 
   assert.ok(before.oldestOverdueSeconds >= 5n * 3600n);
   assert.match(retentionAlerts(before, new Date()).join('\n'), /1 contribution field\(s\) overdue/);
   await assert.rejects(deletion.selectFrom('contributions').select('category').execute(), denied);
+  const readable = (await readContributions(reporting, 'security_investigation')).map(row => row.offerId);
+  assert.ok(readable.includes(kept.id) && !readable.includes(onTime) && !readable.includes(missed));
 
   const sweep = await sweepRetention(deletion);
   assert.equal(sweep.deleted, 2n);
@@ -178,6 +182,8 @@ test('the scheduled sweep deletes due fields, reports late deletions and alerts 
   assert.equal((await owner.selectFrom('reward_transfers').select('offer_id').where('offer_id', 'in', [onTime, missed]).execute()).length, 2);
   const runs = await reporting.selectFrom('retention_sweeps').select(['deleted', 'late']).orderBy('id').execute();
   assert.deepEqual(runs[0], { deleted: '2', late: '1' });
+  await assert.rejects(app.insertInto('contributions').values({ offer_id: onTime, category: 'dining', delete_after: new Date(now + hour) })
+    .execute(), /stored only with its acceptance/);
 });
 
 test('erasure removes the account except the balanced ledger and blocks further intake', async () => {
@@ -199,7 +205,7 @@ test('erasure removes the account except the balanced ledger and blocks further 
   const erased = await eraseParticipant(deletion, participantId);
   assert.deepEqual({ ...erased, erasedAt: undefined }, {
     erasedAt: undefined, contributionsDeleted: 1, offersDeleted: 2, analyticsEventsDeleted: 6, ledgerOffersRetained: 1,
-    sentAnalyticsIds: [paid.analyticsId],
+    analyticsIds: [paid.analyticsId, declined.analyticsId, pending.analyticsId].sort(),
   });
 
   const offers = await owner.selectFrom('offers').selectAll().where('participant_id', '=', participantId).execute();
@@ -221,8 +227,12 @@ test('erasure removes the account except the balanced ledger and blocks further 
 
   const again = await eraseParticipant(deletion, participantId);
   assert.equal(again.erasedAt.getTime(), erased.erasedAt.getTime());
-  assert.deepEqual([again.contributionsDeleted, again.offersDeleted, again.analyticsEventsDeleted, again.sentAnalyticsIds],
-    [0, 0, 0, []]);
+  assert.deepEqual([again.contributionsDeleted, again.offersDeleted, again.analyticsEventsDeleted, again.ledgerOffersRetained, again.analyticsIds],
+    [0, 0, 0, 1, []]);
+  assert.deepEqual(await owner.selectFrom('offers').select(['source_event_id', 'analytics_id']).where('id', '=', paid.id).execute(),
+    [{ source_event_id: kept.source_event_id, analytics_id: kept.analytics_id }]);
+  await assert.rejects(app.insertInto('contributions').values({ offer_id: paid.id, category: 'groceries', delete_after: new Date(Date.now() + 3_600_000) })
+    .execute(), /stored only with its acceptance/);
   await assert.rejects(createOffer(app, quote(participantId)), storeCode('not_found'));
   await assert.rejects(createOffer(app, paidInput), storeCode('not_found'));
   await assert.rejects(setAnalyticsConsent(app, participantId, true), storeCode('not_found'));
