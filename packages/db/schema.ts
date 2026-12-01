@@ -48,6 +48,18 @@ export interface Database {
     currency: 'USD';
     recorded_at: Instant;
   };
+  participant_identities: {
+    participant_id: string;
+    issuer: string;
+    subject: string;
+    linked_at: Instant;
+  };
+  consumer_sessions: {
+    token_hash: string;
+    participant_id: string;
+    created_at: Instant;
+    expires_at: Date;
+  };
   analytics_outbox: {
     id: string;
     participant_id: string;

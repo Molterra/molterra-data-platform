@@ -90,6 +90,32 @@ const foundation: Migration = {
   },
 };
 
+const participantIdentity: Migration = {
+  async up(db) {
+    await sql`
+      -- One Molterra Core account maps to one participant. The issuer is the Core
+      -- API origin that verified the sign-in, so separate deployments never merge.
+      CREATE TABLE participant_identities (
+        participant_id uuid PRIMARY KEY REFERENCES participants(id),
+        issuer text NOT NULL CHECK (issuer ~ '^https?://[^/]+$'),
+        subject uuid NOT NULL,
+        linked_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        UNIQUE (issuer, subject)
+      );
+      -- Only a SHA-256 digest of each bearer token is stored.
+      CREATE TABLE consumer_sessions (
+        token_hash text PRIMARY KEY CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+        participant_id uuid NOT NULL REFERENCES participants(id),
+        created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        expires_at timestamptz NOT NULL,
+        CHECK (expires_at > created_at)
+      );
+      CREATE INDEX consumer_sessions_expiry ON consumer_sessions (expires_at);
+      CREATE INDEX offers_participant_inbox ON offers (participant_id, created_at DESC);
+    `.execute(db);
+  },
+};
+
 // Group roles are cluster-wide and NOLOGIN. Operators grant them to dedicated logins;
 // the login that runs migrations owns the schema and is never used by the service.
 export const databaseRoles = {
@@ -114,7 +140,7 @@ const governance: Migration = {
         IF EXISTS (SELECT 1 FROM unnest(ARRAY[${names}]) AS wanted(name)
             WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = wanted.name))
           AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolcreaterole)) THEN
-          RAISE EXCEPTION 'Migration 002 creates the consumer database roles; run it once as a login with CREATEROLE'
+          RAISE EXCEPTION 'Migration 003 creates the consumer database roles; run it once as a login with CREATEROLE'
             USING ERRCODE = '42501', HINT = 'Locally: ALTER ROLE <you> CREATEROLE, or migrate as the cluster superuser.';
         END IF;
         FOREACH r IN ARRAY ARRAY[${names}] LOOP
@@ -270,6 +296,7 @@ const governance: Migration = {
 
       -- Whole-account erasure. Keeps only the accepted offers' terms, decisions and reward
       -- transfers that make up the balanced ledger, with merchant and analytics links replaced.
+      -- The Core sign-in link goes too, so a later sign-in starts a new participant.
       CREATE FUNCTION erase_participant(target uuid) RETURNS TABLE (
         erased_at timestamptz, contributions_deleted integer, offers_deleted integer,
         analytics_events_deleted integer, ledger_offers_retained integer, analytics_ids uuid[]
@@ -288,6 +315,8 @@ const governance: Migration = {
           SELECT coalesce(array_agg(analytics_id ORDER BY analytics_id), '{}') INTO ids
             FROM offers WHERE participant_id = target;
         END IF;
+        DELETE FROM consumer_sessions WHERE participant_id = target;
+        DELETE FROM participant_identities WHERE participant_id = target;
         DELETE FROM analytics_outbox WHERE participant_id = target;
         GET DIAGNOSTICS n_events = ROW_COUNT;
         DELETE FROM contributions c USING offers o WHERE c.offer_id = o.id AND o.participant_id = target;
@@ -342,7 +371,9 @@ const governance: Migration = {
 
       GRANT SELECT, INSERT ON participants, offers, offer_decisions TO ${app};
       GRANT UPDATE (analytics_enabled) ON participants TO ${app};
-      GRANT INSERT ON contributions, reward_transfers TO ${app};
+      GRANT INSERT ON contributions TO ${app};
+      GRANT SELECT, INSERT ON reward_transfers, participant_identities TO ${app};
+      GRANT SELECT, INSERT, DELETE ON consumer_sessions TO ${app};
       GRANT SELECT, INSERT, DELETE ON analytics_outbox TO ${app};
       GRANT UPDATE (sent_at, attempts, next_attempt_at) ON analytics_outbox TO ${app};
       GRANT SELECT ON participant_erasures TO ${app};
@@ -355,6 +386,7 @@ const governance: Migration = {
       GRANT EXECUTE ON FUNCTION read_contributions(text, uuid) TO ${reporting};
 
       GRANT SELECT ON retention_status TO ${deletion};
+      GRANT SELECT (expires_at), DELETE ON consumer_sessions TO ${deletion};
       GRANT EXECUTE ON FUNCTION run_retention_sweep(), erase_participant(uuid) TO ${deletion};
     `.execute(db);
   },
@@ -370,7 +402,8 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
     migrationTableSchema: target.schema,
     provider: { getMigrations: async () => ({
       '001_contributor_foundation': foundation,
-      '002_data_governance': governance,
+      '002_participant_identity': participantIdentity,
+      '003_data_governance': governance,
     }) },
   });
   const { error } = await migrator.migrateToLatest();

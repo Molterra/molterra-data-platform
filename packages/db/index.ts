@@ -7,6 +7,8 @@ import { sweepRetention } from './governance.ts';
 
 export { openDatabase } from './schema.ts';
 export { databaseRoles, migrate } from './migrations.ts';
+export { authenticateSession, closeSession, creditSummary, openSession, purgeExpiredSessions, resolveParticipant, sessionTtlMs } from './participants.ts';
+export type { ConsumerSession, CreditSummary, VerifiedIdentity } from './participants.ts';
 export type { AnalyticsEvent, ContributionAccessPurpose, Database, PurchaseCategory } from './schema.ts';
 export { eraseParticipant, readContributions, retentionAlerts, retentionStatus, sweepRetention } from './governance.ts';
 export type { Erasure, RetentionStatus, RetentionSweep } from './governance.ts';
@@ -107,6 +109,10 @@ async function present(db: Db, row: StoredOffer): Promise<Offer> {
     .select('offer_decisions.decision')
     .select(eb => eb('offers.expires_at', '<=', sql<Date>`statement_timestamp()`).as('expired'))
     .where('offers.id', '=', row.id).executeTakeFirstOrThrow();
+  return toOffer(row, decision, expired);
+}
+
+function toOffer(row: StoredOffer, decision: 'accept' | 'decline' | null, expired: unknown): Offer {
   let status: Offer['status'] = 'pending';
   if (decision === 'accept') status = 'accepted';
   else if (decision === 'decline') status = 'declined';
@@ -160,6 +166,21 @@ export async function getOffer(db: Db, participantId: string, offerId: string): 
     .where('participant_id', '=', uuid(participantId)).executeTakeFirst();
   if (!row) throw new StoreError('not_found', 'Offer unavailable');
   return present(db, row);
+}
+
+/** The participant's inbox: every pending offer (up to `pendingLimit`), then the most recent decided or expired ones. */
+export async function listOffers(db: Db, participantId: string, historyLimit = 50, pendingLimit = 100): Promise<Offer[]> {
+  const owned = db.selectFrom('offers')
+    .leftJoin('offer_decisions', 'offer_decisions.offer_id', 'offers.id')
+    .selectAll('offers').select('offer_decisions.decision')
+    .select(eb => eb('offers.expires_at', '<=', sql<Date>`statement_timestamp()`).as('expired'))
+    .where('offers.participant_id', '=', uuid(participantId));
+  const open = sql<boolean>`offer_decisions.decision IS NULL AND offers.expires_at > statement_timestamp()`;
+  const [pending, history] = await Promise.all([
+    owned.where(open).orderBy('offers.created_at', 'desc').orderBy('offers.id').limit(pendingLimit).execute(),
+    owned.where(sql<boolean>`NOT (${open})`).orderBy('offers.created_at', 'desc').orderBy('offers.id').limit(historyLimit).execute(),
+  ]);
+  return [...pending, ...history].map(({ decision, expired, ...row }) => toOffer(row, decision, expired));
 }
 
 export async function decideOffer(db: Db, input: OfferDecision): Promise<Offer> {

@@ -1,4 +1,10 @@
-import { eraseParticipant, migrate, openDatabase, retentionAlerts, retentionStatus, sweepRetention } from '../packages/db/index.ts';
+import { randomUUID } from 'node:crypto';
+import { demoRewardCents } from '../packages/contracts/demo.ts';
+import {
+  createOffer, eraseParticipant, migrate, openDatabase, purgeExpiredSessions, resolveParticipant, retentionAlerts, retentionStatus,
+  sweepRetention,
+} from '../packages/db/index.ts';
+import { coreApiOrigin } from '../apps/api/core-identity.ts';
 import { dispatchNext } from '../packages/analytics/dispatch.ts';
 import { posthogSender } from '../packages/analytics/transport.ts';
 
@@ -19,7 +25,8 @@ async function run() {
         // Exits non-zero on any alert, so the scheduler's failure notification is the alert.
         const sweep = await sweepRetention(db);
         const status = await retentionStatus(db);
-        console.log({ deleted: String(sweep.deleted), late: String(sweep.late), overdue: String(status.overdueRows) });
+        const sessions = await purgeExpiredSessions(db);
+        console.log({ deleted: String(sweep.deleted), late: String(sweep.late), overdue: String(status.overdueRows), expiredSessions: String(sessions) });
         const alerts = retentionAlerts(status, new Date(), sweep);
         for (const alert of alerts) console.error('Retention alert: ' + alert);
         if (alerts.length) process.exitCode = 1;
@@ -45,6 +52,17 @@ async function run() {
         if (result.analyticsIds.length) console.log('Delete in PostHog:', result.analyticsIds.join(' '));
         break;
       }
+      case 'synthetic-offer': {
+        // Development only: places one synthetic offer in a Core account's inbox.
+        const subject = process.argv[3];
+        if (!subject) throw new ConfigurationError('Pass the Core user ID that should receive the synthetic offer.');
+        const participantId = await resolveParticipant(db, { issuer: coreApiOrigin(process.env.CORE_API_URL), subject });
+        const offer = await createOffer(db, {
+          participantId, sourceEventId: randomUUID(), rewardCents: demoRewardCents, expiresAt: new Date(Date.now() + 86_400_000),
+        });
+        console.log('Synthetic offer created:', offer.id);
+        break;
+      }
       case 'dispatch': {
         const key = process.env.POSTHOG_CONSUMER_INGEST_KEY;
         if (!key?.startsWith('phc_')) throw new ConfigurationError('Set the dedicated PostHog project ingestion key.');
@@ -60,7 +78,7 @@ async function run() {
         break;
       }
       default:
-        throw new ConfigurationError('Expected migrate, retention, retention-status, erase or dispatch.');
+        throw new ConfigurationError('Expected migrate, retention, retention-status, erase, dispatch or synthetic-offer.');
     }
   } finally {
     await db.destroy();

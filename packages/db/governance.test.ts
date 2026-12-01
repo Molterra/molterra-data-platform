@@ -5,7 +5,7 @@ import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { dispatchNext } from '../analytics/dispatch.ts';
 import {
-  createOffer, databaseRoles, decideOffer, eraseParticipant, getOffer, migrate, openDatabase, readContributions,
+  createOffer, databaseRoles, decideOffer, eraseParticipant, getOffer, migrate, openDatabase, openSession, readContributions, resolveParticipant,
   retentionAlerts, retentionStatus, setAnalyticsConsent, StoreError, sweepRetention,
 } from './index.ts';
 import type { CreateOffer, Database } from './index.ts';
@@ -93,7 +93,6 @@ test('the service role runs the whole offer journey without reading categories o
   await setAnalyticsConsent(app, input.participantId, false);
 
   await assert.rejects(app.selectFrom('contributions').select('category').execute(), denied);
-  await assert.rejects(app.selectFrom('reward_transfers').selectAll().execute(), denied);
   await assert.rejects(app.deleteFrom('contributions').execute(), denied);
   await assert.rejects(app.updateTable('offers').set({ reward_cents: 1 }).execute(), denied);
   await assert.rejects(app.deleteFrom('offer_decisions').execute(), denied);
@@ -187,7 +186,9 @@ test('the scheduled sweep deletes due fields, reports late deletions and alerts 
 });
 
 test('erasure removes the account except the balanced ledger and blocks further intake', async () => {
-  const participantId = randomUUID();
+  const identity = { issuer: 'https://core.test', subject: randomUUID() };
+  const participantId = await resolveParticipant(app, identity);
+  await openSession(app, participantId);
   const bystander = quote();
   const bystanderOffer = await createOffer(owner, bystander);
   await decideOffer(owner, { participantId: bystander.participantId, offerId: bystanderOffer.id, decision: 'accept', category: 'dining' });
@@ -224,6 +225,10 @@ test('erasure removes the account except the balanced ledger and blocks further 
   assert.deepEqual(await owner.selectFrom('reward_transfers').selectAll().orderBy('offer_id').execute(), ledgerBefore);
   assert.equal((await owner.selectFrom('contributions').select('category').where('offer_id', '=', bystanderOffer.id)
     .executeTakeFirstOrThrow()).category, 'dining');
+
+  assert.deepEqual(await owner.selectFrom('participant_identities').select('subject').where('participant_id', '=', participantId).execute(), []);
+  assert.deepEqual(await owner.selectFrom('consumer_sessions').select('token_hash').where('participant_id', '=', participantId).execute(), []);
+  assert.notEqual(await resolveParticipant(app, identity), participantId);
 
   const again = await eraseParticipant(deletion, participantId);
   assert.equal(again.erasedAt.getTime(), erased.erasedAt.getTime());
@@ -272,7 +277,9 @@ const relationPolicies: Record<string, { app: string; reporting: string; deletio
   offers: { app: 'INSERT, SELECT', reporting: 'SELECT(no event links)', deletion: '', erasure: 'unpaid deleted; paid kept, links replaced' },
   offer_decisions: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'unpaid deleted; accept kept' },
   contributions: { app: 'INSERT', reporting: '', deletion: '', erasure: 'deleted' },
-  reward_transfers: { app: 'INSERT', reporting: 'SELECT', deletion: '', erasure: 'kept' },
+  reward_transfers: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept' },
+  participant_identities: { app: 'INSERT, SELECT', reporting: '', deletion: '', erasure: 'deleted' },
+  consumer_sessions: { app: 'DELETE, INSERT, SELECT', reporting: '', deletion: 'DELETE, SELECT(expires_at)', erasure: 'deleted' },
   analytics_outbox: { app: 'DELETE, INSERT, SELECT, UPDATE(delivery)', reporting: '', deletion: '', erasure: 'deleted' },
   participant_erasures: { app: 'SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept: blocks re-intake' },
   retention_sweeps: { app: '', reporting: 'SELECT', deletion: '', erasure: 'no participant data' },
