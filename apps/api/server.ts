@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import type { Kysely } from 'kysely';
 import {
-  authenticateSession, closeSession, creditSummary, decideOffer, getOffer, listOffers, migrate, openDatabase,
+  authenticateSession, closeSession, creditSummary, decideOffer, getOffer, listOffers, openDatabase,
   openSession, resolveParticipant, StoreError,
 } from '../../packages/db/index.ts';
 import type { Database, Offer, PurchaseCategory } from '../../packages/db/index.ts';
@@ -159,7 +159,6 @@ async function main(): Promise<void> {
   const port = Number(process.env.PORT || 4319);
   const db = openDatabase(url);
   try {
-    await migrate(db);
     const server = createConsumerServer({ db, verifyCore: coreVerifier(origin) });
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
