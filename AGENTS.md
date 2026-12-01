@@ -21,6 +21,10 @@ milestones there define the order of work.
 - **Analytics stays content-free.** Events carry only name, event ID, offer-scoped
   analytics ID and timestamp; analytics consent is optional and never gates payout.
 - **Rewards in TestFlight are simulated** (App Review §2.2).
+- **Foundry receives consented records only.** Postgres owns consent and money;
+  Foundry owns the ontology and analysis ([docs/foundry](docs/foundry/README.md)).
+  Sync only accepted fields with their grant, purpose and retention; erasure must
+  reach Foundry too. Foundry credentials stay server-side; the app never calls Foundry.
 
 ## Engineering rules
 
