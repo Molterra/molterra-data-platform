@@ -9,7 +9,7 @@ export DATABASE_URL=...                    # the consumer database
 export SQUARE_WEBHOOK_SIGNATURE_KEY=...    # from the webhook subscription
 export SQUARE_WEBHOOK_URL=https://...      # notification URL exactly as registered (part of the signature)
 export SQUARE_MERCHANT_ID=...              # the pilot merchant; other merchants are discarded
-export SOURCE_REFERENCE_KEY=...            # 32+ characters; keys the stored digests, rotate only with a re-link
+export SOURCE_REFERENCE_KEY=...            # 32+ characters; keys the stored digests, do not rotate (see below)
 npm run sources:api                        # POST /sources/square/webhook on SOURCE_INTAKE_HOST:SOURCE_INTAKE_PORT (127.0.0.1:4320)
 npm run sources:health                     # counts by outcome and reason, last-seen times, offer latency
 ```
@@ -24,6 +24,7 @@ npm run sources:health                     # counts by outcome and reason, last-
 | Not completed, no customer, other merchant, other event type, older than 24 hours | Discarded at the adapter (`ignored.*`) |
 | Customer not linked or disconnected | `ignored.unlinked`; only the delivery digest and a counter are kept |
 | `refund.*` `PENDING`/`COMPLETED` for a pending offer | Offer withdrawn and no longer acceptable (`accepted.offer_withdrawn`) |
+| Refund after the offer expired unanswered | `ignored.refund_after_expiry`; the offer stays expired |
 | Refund after the participant decided | `ignored.refund_after_decision`; the decision and its single credit stand |
 | Refund before the payment signal | Tombstone; a later payment signal is `ignored.refunded` |
 | Bad signature, malformed, oversized, created more than 5 minutes in the future | 401/400/413, `rejected.*`, nothing else stored |
@@ -37,3 +38,5 @@ Verified deliveries answer 200 so Square stops retrying. A store failure answers
 ## Retention
 
 Delivery digests exist for retry deduplication; `npm run db:purge` removes those older than 7 days. Purchase digests stay with their offer so a payment can never produce a second offer.
+
+`SOURCE_REFERENCE_KEY` cannot be rotated in place. A new key changes every digest. Refunds would then miss existing offers, links would stop matching, and later updates to an offered payment could create a second offer. Rotation needs a versioned key that is checked alongside the old one until the old offers and links age out. That is not built.
