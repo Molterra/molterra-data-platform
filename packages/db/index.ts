@@ -162,16 +162,19 @@ export async function getOffer(db: Db, participantId: string, offerId: string): 
   return present(db, row);
 }
 
-/** The participant's inbox: pending offers first, then the most recent decided or expired ones. */
-export async function listOffers(db: Db, participantId: string, limit = 50): Promise<Offer[]> {
-  const rows = await db.selectFrom('offers')
+/** The participant's inbox: every pending offer (up to `pendingLimit`), then the most recent decided or expired ones. */
+export async function listOffers(db: Db, participantId: string, historyLimit = 50, pendingLimit = 100): Promise<Offer[]> {
+  const owned = db.selectFrom('offers')
     .leftJoin('offer_decisions', 'offer_decisions.offer_id', 'offers.id')
     .selectAll('offers').select('offer_decisions.decision')
     .select(eb => eb('offers.expires_at', '<=', sql<Date>`statement_timestamp()`).as('expired'))
-    .where('offers.participant_id', '=', uuid(participantId))
-    .orderBy(sql`offer_decisions.decision IS NULL AND offers.expires_at > statement_timestamp()`, 'desc')
-    .orderBy('offers.created_at', 'desc').orderBy('offers.id').limit(limit).execute();
-  return rows.map(({ decision, expired, ...row }) => toOffer(row, decision, expired));
+    .where('offers.participant_id', '=', uuid(participantId));
+  const open = sql<boolean>`offer_decisions.decision IS NULL AND offers.expires_at > statement_timestamp()`;
+  const [pending, history] = await Promise.all([
+    owned.where(open).orderBy('offers.created_at', 'desc').orderBy('offers.id').limit(pendingLimit).execute(),
+    owned.where(sql<boolean>`NOT (${open})`).orderBy('offers.created_at', 'desc').orderBy('offers.id').limit(historyLimit).execute(),
+  ]);
+  return [...pending, ...history].map(({ decision, expired, ...row }) => toOffer(row, decision, expired));
 }
 
 export async function decideOffer(db: Db, input: OfferDecision): Promise<Offer> {

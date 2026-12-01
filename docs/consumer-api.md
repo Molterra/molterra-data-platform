@@ -23,7 +23,7 @@ All requests are from a native client. A request carrying `Origin` or `Sec-Fetch
 | --- | --- | --- |
 | `POST /v1/session` | `Bearer <Core accessToken>` | `201 {"token":"mcs_…","expiresAt":"…"}` |
 | `DELETE /v1/session` | `Bearer <consumer token>` | `204`; the token stops working |
-| `GET /v1/offers` | `Bearer <consumer token>` | `200 {"offers":[Offer…]}` pending offers first, then the most recent 50 others |
+| `GET /v1/offers` | `Bearer <consumer token>` | `200 {"offers":[Offer…]}` every pending offer (up to 100) first, then the 50 most recent decided or expired ones |
 | `GET /v1/offers/{offerId}` | `Bearer <consumer token>` | `200 Offer` |
 | `POST /v1/offers/{offerId}/decision` | `Bearer <consumer token>`, `Content-Type: application/json` | `200 Offer` with the recorded status |
 | `GET /v1/credits` | `Bearer <consumer token>` | `200 {"balanceCents":25,"currency":"USD","simulated":true,"credits":[{"offerId","amountCents","recordedAt"}]}` |

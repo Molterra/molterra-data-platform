@@ -6,7 +6,7 @@ import type { Server } from 'node:http';
 import { after, before, test } from 'node:test';
 import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
-import { createOffer, migrate, openDatabase, resolveParticipant } from '../../packages/db/index.ts';
+import { createOffer, decideOffer, listOffers, migrate, openDatabase, resolveParticipant } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
 import { coreApiOrigin, coreVerifier } from './core-identity.ts';
 import type { CoreVerification } from './core-identity.ts';
@@ -172,6 +172,20 @@ test('an approval credits the signed-in participant once, a decline stores nothi
   const inbox = await call('GET', '/v1/offers', { Authorization: 'Bearer ' + token });
   assert.equal(inbox.json.offers[0].offerId, pending.id);
   assert.deepEqual(new Set(inbox.json.offers.slice(1).map((offer: { status: string }) => offer.status)), new Set(['accepted', 'declined']));
+});
+
+test('pending offers do not crowd decided offers out of the inbox history', async () => {
+  const fay = randomUUID();
+  const participantId = await resolveParticipant(db, { issuer, subject: fay });
+  const pending = await offerFor(fay);
+  const decided = [];
+  for (let i = 0; i < 3; i++) {
+    const offer = await offerFor(fay);
+    await decideOffer(db, { participantId, offerId: offer.id, decision: 'decline' });
+    decided.push(offer.id);
+  }
+  const offers = await listOffers(db, participantId, 3, 1);
+  assert.deepEqual(offers.map(offer => offer.id), [pending.id, ...decided.reverse()]);
 });
 
 test('decision requests carry exactly the decision and permitted field', async () => {
