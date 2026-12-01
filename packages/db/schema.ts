@@ -5,6 +5,7 @@ import type { AnalyticsEvent } from '../contracts/analytics.ts';
 
 export type { AnalyticsEvent } from '../contracts/analytics.ts';
 export type PurchaseCategory = 'groceries' | 'transport' | 'dining' | 'other';
+export type ContributionAccessPurpose = 'participant_access_request' | 'pilot_research' | 'security_investigation';
 type Instant = ColumnType<Date, Date | undefined, never>;
 
 export interface Database {
@@ -56,6 +57,31 @@ export interface Database {
     sent_at: Date | null;
     attempts: Generated<number>;
     next_attempt_at: Generated<Date>;
+  };
+  participant_erasures: {
+    participant_id: string;
+    erased_at: Instant;
+  };
+  retention_sweeps: {
+    id: Generated<string>;
+    ran_at: Instant;
+    deleted: string;
+    late: string;
+    max_late_seconds: string;
+  };
+  contribution_access_log: {
+    id: Generated<string>;
+    accessed_at: Instant;
+    login: string;
+    active_role: string | null;
+    purpose: ContributionAccessPurpose;
+    participant_id: string | null;
+    rows_returned: number;
+  };
+  retention_status: {
+    overdue_rows: string;
+    oldest_overdue_seconds: string;
+    last_sweep_at: Date | null;
   };
 }
 

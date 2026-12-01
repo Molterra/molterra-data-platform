@@ -1,4 +1,4 @@
-import { migrate, openDatabase, purgeExpiredContributions } from '../packages/db/index.ts';
+import { eraseParticipant, migrate, openDatabase, retentionAlerts, retentionStatus, sweepRetention } from '../packages/db/index.ts';
 import { dispatchNext } from '../packages/analytics/dispatch.ts';
 import { posthogSender } from '../packages/analytics/transport.ts';
 
@@ -15,8 +15,36 @@ async function run() {
         console.log('Consumer database migrations applied.');
         break;
       case 'purge':
-        console.log('Expired contributions removed:', String(await purgeExpiredContributions(db)));
+      case 'retention': {
+        // Exits non-zero on any alert, so the scheduler's failure notification is the alert.
+        const sweep = await sweepRetention(db);
+        const status = await retentionStatus(db);
+        console.log({ deleted: String(sweep.deleted), late: String(sweep.late), overdue: String(status.overdueRows) });
+        const alerts = retentionAlerts(status, new Date(), sweep);
+        for (const alert of alerts) console.error('Retention alert: ' + alert);
+        if (alerts.length) process.exitCode = 1;
         break;
+      }
+      case 'retention-status': {
+        const alerts = retentionAlerts(await retentionStatus(db), new Date());
+        for (const alert of alerts) console.error('Retention alert: ' + alert);
+        if (alerts.length) process.exitCode = 1;
+        else console.log('Retention current.');
+        break;
+      }
+      case 'erase': {
+        const participantId = process.argv[3];
+        if (!participantId) throw new ConfigurationError('Pass the verified participant ID: erase <participant-uuid>.');
+        const result = await eraseParticipant(db, participantId);
+        console.log({
+          erasedAt: result.erasedAt.toISOString(), contributionsDeleted: result.contributionsDeleted,
+          offersDeleted: result.offersDeleted, analyticsEventsDeleted: result.analyticsEventsDeleted,
+          ledgerOffersRetained: result.ledgerOffersRetained,
+        });
+        // Offer-scoped IDs only. Request deletion of these distinct IDs in the consumer PostHog project.
+        if (result.sentAnalyticsIds.length) console.log('Delete in PostHog:', result.sentAnalyticsIds.join(' '));
+        break;
+      }
       case 'dispatch': {
         const key = process.env.POSTHOG_CONSUMER_INGEST_KEY;
         if (!key?.startsWith('phc_')) throw new ConfigurationError('Set the dedicated PostHog project ingestion key.');
@@ -32,7 +60,7 @@ async function run() {
         break;
       }
       default:
-        throw new ConfigurationError('Expected migrate, purge or dispatch.');
+        throw new ConfigurationError('Expected migrate, retention, retention-status, erase or dispatch.');
     }
   } finally {
     await db.destroy();
@@ -44,7 +72,7 @@ run().catch((error: unknown) => {
   // distinguish authentication, connectivity and schema failures without exposing values.
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
   const safeCode = typeof code === 'string' && /^[A-Z0-9_]{3,24}$/.test(code) ? code : 'UNKNOWN';
-  const operation = ['migrate', 'purge', 'dispatch'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
+  const operation = ['migrate', 'purge', 'retention', 'retention-status', 'erase', 'dispatch'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
   console.error(error instanceof ConfigurationError ? error.message : 'Consumer ' + operation + ' failed (' + safeCode + ').');
   process.exitCode = 1;
 });

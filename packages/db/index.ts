@@ -3,10 +3,13 @@ import { pilotTerms } from '../contracts/demo.ts';
 import { sql } from 'kysely';
 import type { Kysely, Selectable, Transaction } from 'kysely';
 import type { AnalyticsEvent, Database, PurchaseCategory } from './schema.ts';
+import { sweepRetention } from './governance.ts';
 
 export { openDatabase } from './schema.ts';
-export { migrate } from './migrations.ts';
-export type { AnalyticsEvent, Database, PurchaseCategory } from './schema.ts';
+export { databaseRoles, migrate } from './migrations.ts';
+export type { AnalyticsEvent, ContributionAccessPurpose, Database, PurchaseCategory } from './schema.ts';
+export { eraseParticipant, readContributions, retentionAlerts, retentionStatus, sweepRetention } from './governance.ts';
+export type { Erasure, RetentionStatus, RetentionSweep } from './governance.ts';
 
 export interface Offer {
   id: string;
@@ -74,6 +77,9 @@ async function lockParticipant(tx: Tx, id: string, create: boolean): Promise<boo
   const participant = await tx.selectFrom('participants').select('analytics_enabled')
     .where('id', '=', id).forUpdate().executeTakeFirst();
   if (!participant) throw new StoreError('not_found', 'Offer unavailable');
+  const erased = await tx.selectFrom('participant_erasures').select('participant_id')
+    .where('participant_id', '=', id).executeTakeFirst();
+  if (erased) throw new StoreError('not_found', 'Offer unavailable');
   return participant.analytics_enabled;
 }
 
@@ -169,7 +175,7 @@ export async function decideOffer(db: Db, input: OfferDecision): Promise<Offer> 
   return db.transaction().execute(async tx => {
     const analyticsEnabled = await lockParticipant(tx, participantId, false);
     const offer = await tx.selectFrom('offers').selectAll().where('id', '=', offerId)
-      .where('participant_id', '=', participantId).forUpdate().executeTakeFirst();
+      .where('participant_id', '=', participantId).executeTakeFirst();
     if (!offer) throw new StoreError('not_found', 'Offer unavailable');
 
     const prior = await tx.selectFrom('offer_decisions').select('decision')
@@ -177,10 +183,11 @@ export async function decideOffer(db: Db, input: OfferDecision): Promise<Offer> 
     if (prior) {
       if (prior.decision !== input.decision) throw new StoreError('conflict', 'Offer already decided');
       if (input.decision === 'accept') {
-        const contribution = await tx.selectFrom('contributions').select('category')
-          .where('offer_id', '=', offer.id).executeTakeFirst();
         // A retention purge is final. Replays can return the original credit but cannot recreate data.
-        if (contribution && contribution.category !== input.category) {
+        const { differs } = await tx.selectNoFrom(
+          sql<boolean>`accepted_category_differs(${offer.id}, ${input.category})`.as('differs'),
+        ).executeTakeFirstOrThrow();
+        if (differs) {
           throw new StoreError('conflict', 'Offer already accepted with a different category');
         }
       }
@@ -206,9 +213,7 @@ export async function decideOffer(db: Db, input: OfferDecision): Promise<Offer> 
   });
 }
 
-/** Run on a schedule in deployments. Removing expired payloads preserves the financial record. */
+/** Removing expired payloads preserves the financial record. Scheduled runs use `sweepRetention`. */
 export async function purgeExpiredContributions(db: Db): Promise<bigint> {
-  const result = await db.deleteFrom('contributions').where('delete_after', '<=', sql<Date>`clock_timestamp()`)
-    .executeTakeFirst();
-  return result.numDeletedRows;
+  return (await sweepRetention(db)).deleted;
 }

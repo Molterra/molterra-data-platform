@@ -1,0 +1,29 @@
+name: Consumer retention sweep
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: consumer-retention
+  cancel-in-progress: false
+jobs:
+  sweep:
+    name: Delete due contribution fields
+    # Enable by setting the repository variable once a hosted consumer database exists.
+    if: vars.CONSUMER_RETENTION_SWEEP == 'enabled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: consumer-retention
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --workspaces=false
+      # A login granted only molterra_consumer_deletion. A failed run is the overdue alert.
+      - run: npm run db:retention
+        env:
+          DATABASE_URL: ${{ secrets.CONSUMER_RETENTION_DATABASE_URL }}

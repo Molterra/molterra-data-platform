@@ -90,6 +90,247 @@ const foundation: Migration = {
   },
 };
 
+// Group roles are cluster-wide and NOLOGIN. Operators grant them to dedicated logins;
+// the login that runs migrations owns the schema and is never used by the service.
+export const databaseRoles = {
+  app: 'molterra_consumer_app',
+  reporting: 'molterra_consumer_reporting',
+  deletion: 'molterra_consumer_deletion',
+} as const;
+
+const governance: Migration = {
+  async up(db) {
+    const { schema } = await db.selectNoFrom(sql<string>`current_schema()`.as('schema')).executeTakeFirstOrThrow();
+    const path = sql`SET search_path = ${sql.id(schema)}, pg_temp`;
+    const s = sql.id(schema);
+    const app = sql.id(databaseRoles.app);
+    const reporting = sql.id(databaseRoles.reporting);
+    const deletion = sql.id(databaseRoles.deletion);
+    const names = sql.raw(Object.values(databaseRoles).map(name => `'${name}'`).join(', '));
+    await sql`
+      DO $roles$
+      DECLARE r text;
+      BEGIN
+        FOREACH r IN ARRAY ARRAY[${names}] LOOP
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+            BEGIN
+              EXECUTE format('CREATE ROLE %I NOLOGIN', r);
+            EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+            END;
+          END IF;
+          IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r
+              AND (rolsuper OR rolcanlogin OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication)) THEN
+            RAISE EXCEPTION 'Role % must be a NOLOGIN group role without administrative attributes', r;
+          END IF;
+        END LOOP;
+      END
+      $roles$;
+
+      CREATE TABLE participant_erasures (
+        participant_id uuid PRIMARY KEY REFERENCES participants(id),
+        erased_at timestamptz NOT NULL DEFAULT clock_timestamp()
+      );
+      CREATE TABLE retention_sweeps (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        ran_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        deleted bigint NOT NULL CHECK (deleted >= 0),
+        late bigint NOT NULL CHECK (late >= 0),
+        max_late_seconds bigint NOT NULL CHECK (max_late_seconds >= 0)
+      );
+      -- Records who read contribution values and why. It never stores the values.
+      CREATE TABLE contribution_access_log (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        accessed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        login text NOT NULL,
+        active_role text,
+        purpose text NOT NULL CHECK (purpose IN ('participant_access_request', 'pilot_research', 'security_investigation')),
+        participant_id uuid,
+        rows_returned integer NOT NULL CHECK (rows_returned >= 0)
+      );
+      CREATE FUNCTION reject_audit_edit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'erasure, retention and access records are append-only';
+      END;
+      $$;
+      CREATE TRIGGER erasures_append_only BEFORE UPDATE OR DELETE ON participant_erasures
+        FOR EACH ROW EXECUTE FUNCTION reject_audit_edit();
+      CREATE TRIGGER sweeps_append_only BEFORE UPDATE OR DELETE ON retention_sweeps
+        FOR EACH ROW EXECUTE FUNCTION reject_audit_edit();
+      CREATE TRIGGER access_log_append_only BEFORE UPDATE OR DELETE ON contribution_access_log
+        FOR EACH ROW EXECUTE FUNCTION reject_audit_edit();
+      CREATE TRIGGER erasures_no_truncate BEFORE TRUNCATE ON participant_erasures
+        FOR EACH STATEMENT EXECUTE FUNCTION reject_audit_edit();
+      CREATE TRIGGER sweeps_no_truncate BEFORE TRUNCATE ON retention_sweeps
+        FOR EACH STATEMENT EXECUTE FUNCTION reject_audit_edit();
+      CREATE TRIGGER access_log_no_truncate BEFORE TRUNCATE ON contribution_access_log
+        FOR EACH STATEMENT EXECUTE FUNCTION reject_audit_edit();
+
+      -- Offer history stays immutable except inside erase_participant, which may delete
+      -- the participant's unpaid offers and replace the merchant and analytics links on
+      -- offers that back a reward transfer. Only the schema owner holds those privileges.
+      CREATE FUNCTION guard_offer_history() RETURNS trigger LANGUAGE plpgsql ${path} AS $$
+      DECLARE erasing text := nullif(current_setting('molterra.erasing_participant', true), '');
+      BEGIN
+        IF erasing IS NOT NULL THEN
+          IF TG_TABLE_NAME = 'offers' THEN
+            IF OLD.participant_id::text = erasing THEN
+              IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+              IF (to_jsonb(NEW) - 'source_event_id' - 'analytics_id') = (to_jsonb(OLD) - 'source_event_id' - 'analytics_id') THEN
+                RETURN NEW;
+              END IF;
+            END IF;
+          ELSIF TG_OP = 'DELETE' THEN
+            IF EXISTS (SELECT 1 FROM offers WHERE id = OLD.offer_id AND participant_id::text = erasing) THEN
+              RETURN OLD;
+            END IF;
+          END IF;
+        END IF;
+        RAISE EXCEPTION 'issued terms, decisions, accepted fields and reward transfers are immutable';
+      END;
+      $$;
+      DROP TRIGGER offers_immutable ON offers;
+      CREATE TRIGGER offers_immutable BEFORE UPDATE OR DELETE ON offers
+        FOR EACH ROW EXECUTE FUNCTION guard_offer_history();
+      DROP TRIGGER decisions_immutable ON offer_decisions;
+      CREATE TRIGGER decisions_immutable BEFORE UPDATE OR DELETE ON offer_decisions
+        FOR EACH ROW EXECUTE FUNCTION guard_offer_history();
+
+      CREATE FUNCTION reject_erased_participant() RETURNS trigger LANGUAGE plpgsql ${path} AS $$
+      DECLARE subject uuid;
+      BEGIN
+        IF TG_TABLE_NAME = 'participants' THEN
+          IF NOT NEW.analytics_enabled THEN RETURN NEW; END IF;
+          subject := NEW.id;
+        ELSE
+          subject := NEW.participant_id;
+        END IF;
+        IF EXISTS (SELECT 1 FROM participant_erasures WHERE participant_id = subject) THEN
+          RAISE EXCEPTION 'participant account was erased' USING ERRCODE = 'MTE01';
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER participants_not_erased BEFORE UPDATE ON participants
+        FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
+      CREATE TRIGGER offers_not_erased BEFORE INSERT ON offers
+        FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
+      CREATE TRIGGER analytics_not_erased BEFORE INSERT ON analytics_outbox
+        FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
+
+      -- Lets the service detect a conflicting replay without holding read access to categories.
+      CREATE FUNCTION accepted_category_differs(p_offer uuid, p_category text) RETURNS boolean
+        LANGUAGE sql STABLE SECURITY DEFINER ${path} AS $$
+        SELECT EXISTS (SELECT 1 FROM contributions WHERE offer_id = p_offer AND category <> p_category)
+      $$;
+
+      -- Fields more than two hours past due count as overdue: an hourly sweep missed twice.
+      CREATE FUNCTION run_retention_sweep() RETURNS retention_sweeps
+        LANGUAGE plpgsql SECURITY DEFINER ${path} AS $$
+      DECLARE result retention_sweeps;
+      BEGIN
+        WITH removed AS (
+          DELETE FROM contributions WHERE delete_after <= statement_timestamp() RETURNING delete_after
+        )
+        INSERT INTO retention_sweeps (deleted, late, max_late_seconds)
+        SELECT count(*),
+          count(*) FILTER (WHERE delete_after <= statement_timestamp() - interval '2 hours'),
+          coalesce(floor(extract(epoch FROM statement_timestamp() - min(delete_after))), 0)
+        FROM removed
+        RETURNING * INTO result;
+        RETURN result;
+      END;
+      $$;
+      CREATE VIEW retention_status AS
+        SELECT overdue.overdue_rows, overdue.oldest_overdue_seconds, sweeps.last_sweep_at
+        FROM (
+          SELECT count(*) AS overdue_rows,
+            coalesce(floor(extract(epoch FROM statement_timestamp() - min(delete_after))), 0)::bigint AS oldest_overdue_seconds
+          FROM contributions WHERE delete_after <= statement_timestamp() - interval '2 hours'
+        ) overdue, (SELECT max(ran_at) AS last_sweep_at FROM retention_sweeps) sweeps;
+
+      -- Whole-account erasure. Keeps only the accepted offers' terms, decisions and reward
+      -- transfers that make up the balanced ledger, with merchant and analytics links replaced.
+      CREATE FUNCTION erase_participant(target uuid) RETURNS TABLE (
+        erased_at timestamptz, contributions_deleted integer, offers_deleted integer,
+        analytics_events_deleted integer, ledger_offers_retained integer, sent_analytics_ids uuid[]
+      ) LANGUAGE plpgsql SECURITY DEFINER ${path} AS $$
+      DECLARE
+        n_contributions integer; n_offers integer; n_events integer; n_retained integer; sent uuid[];
+      BEGIN
+        PERFORM 1 FROM participants WHERE id = target FOR UPDATE;
+        IF NOT FOUND THEN RAISE EXCEPTION 'participant not found' USING ERRCODE = 'P0002'; END IF;
+        PERFORM set_config('molterra.erasing_participant', target::text, true);
+        SELECT coalesce(array_agg(DISTINCT analytics_id ORDER BY analytics_id), '{}') INTO sent
+          FROM analytics_outbox WHERE participant_id = target AND sent_at IS NOT NULL;
+        DELETE FROM analytics_outbox WHERE participant_id = target;
+        GET DIAGNOSTICS n_events = ROW_COUNT;
+        DELETE FROM contributions c USING offers o WHERE c.offer_id = o.id AND o.participant_id = target;
+        GET DIAGNOSTICS n_contributions = ROW_COUNT;
+        DELETE FROM offer_decisions d USING offers o WHERE d.offer_id = o.id AND o.participant_id = target
+          AND NOT EXISTS (SELECT 1 FROM reward_transfers t WHERE t.offer_id = o.id);
+        DELETE FROM offers o WHERE o.participant_id = target
+          AND NOT EXISTS (SELECT 1 FROM reward_transfers t WHERE t.offer_id = o.id);
+        GET DIAGNOSTICS n_offers = ROW_COUNT;
+        UPDATE offers SET source_event_id = gen_random_uuid(), analytics_id = gen_random_uuid()
+          WHERE participant_id = target;
+        GET DIAGNOSTICS n_retained = ROW_COUNT;
+        UPDATE participants SET analytics_enabled = false WHERE id = target AND analytics_enabled;
+        INSERT INTO participant_erasures (participant_id) VALUES (target) ON CONFLICT DO NOTHING;
+        PERFORM set_config('molterra.erasing_participant', '', true);
+        RETURN QUERY SELECT e.erased_at, n_contributions, n_offers, n_events, n_retained, sent
+          FROM participant_erasures e WHERE e.participant_id = target;
+      END;
+      $$;
+
+      -- The only read path for contribution values outside the write path. The table row is
+      -- the queryable record; the server log line also survives a rolled-back transaction.
+      CREATE FUNCTION read_contributions(p_purpose text, p_participant uuid DEFAULT NULL)
+        RETURNS TABLE (offer_id uuid, participant_id uuid, category text, delete_after timestamptz)
+        LANGUAGE plpgsql SECURITY DEFINER ${path} AS $$
+      DECLARE n integer; active text := nullif(current_setting('role'), 'none');
+      BEGIN
+        IF p_purpose IS NULL OR p_purpose NOT IN ('participant_access_request', 'pilot_research', 'security_investigation') THEN
+          RAISE EXCEPTION 'unknown contribution access purpose' USING ERRCODE = '22023';
+        END IF;
+        IF p_purpose = 'participant_access_request' AND p_participant IS NULL THEN
+          RAISE EXCEPTION 'an access request names one participant' USING ERRCODE = '22023';
+        END IF;
+        RETURN QUERY SELECT c.offer_id, o.participant_id, c.category, c.delete_after
+          FROM contributions c JOIN offers o ON o.id = c.offer_id
+          WHERE p_participant IS NULL OR o.participant_id = p_participant
+          ORDER BY c.delete_after, c.offer_id;
+        GET DIAGNOSTICS n = ROW_COUNT;
+        INSERT INTO contribution_access_log (login, active_role, purpose, participant_id, rows_returned)
+          VALUES (session_user, active, p_purpose, p_participant, n);
+        RAISE LOG 'contribution access: login=% role=% purpose=% participant=% rows=%',
+          session_user, coalesce(active, '-'), p_purpose, coalesce(p_participant::text, 'all'), n;
+      END;
+      $$;
+
+      REVOKE ALL ON FUNCTION accepted_category_differs(uuid, text), run_retention_sweep(),
+        erase_participant(uuid), read_contributions(text, uuid) FROM PUBLIC;
+      GRANT USAGE ON SCHEMA ${s} TO ${app}, ${reporting}, ${deletion};
+
+      GRANT SELECT, INSERT ON participants, offers, offer_decisions TO ${app};
+      GRANT UPDATE (analytics_enabled) ON participants TO ${app};
+      GRANT INSERT ON contributions, reward_transfers TO ${app};
+      GRANT SELECT, INSERT, DELETE ON analytics_outbox TO ${app};
+      GRANT UPDATE (sent_at, attempts, next_attempt_at) ON analytics_outbox TO ${app};
+      GRANT SELECT ON participant_erasures TO ${app};
+      GRANT EXECUTE ON FUNCTION accepted_category_differs(uuid, text) TO ${app};
+
+      GRANT SELECT (id, participant_id, terms_version, recipient, purpose, permitted_field, retention_days,
+        reward_cents, currency, expires_at, created_at) ON offers TO ${reporting};
+      GRANT SELECT ON offer_decisions, reward_transfers, participant_erasures, retention_sweeps,
+        contribution_access_log, retention_status TO ${reporting};
+      GRANT EXECUTE ON FUNCTION read_contributions(text, uuid) TO ${reporting};
+
+      GRANT SELECT ON retention_status TO ${deletion};
+      GRANT EXECUTE ON FUNCTION run_retention_sweep(), erase_participant(uuid) TO ${deletion};
+    `.execute(db);
+  },
+};
+
 export async function migrate(db: Kysely<Database>): Promise<void> {
   // Kysely introspects all PostgreSQL schemas. Scope its history and lock to
   // the same schema that will own the application tables.
@@ -98,7 +339,10 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
   const migrator = new Migrator({
     db,
     migrationTableSchema: target.schema,
-    provider: { getMigrations: async () => ({ '001_contributor_foundation': foundation }) },
+    provider: { getMigrations: async () => ({
+      '001_contributor_foundation': foundation,
+      '002_data_governance': governance,
+    }) },
   });
   const { error } = await migrator.migrateToLatest();
   if (error) throw error;

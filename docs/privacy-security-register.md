@@ -1,6 +1,6 @@
 # Privacy and security register
 
-Last reviewed November 22, 2026. The current iPhone prototype offers a simulated USD 0.25 credit for one synthetic purchase category for Molterra’s own research. The quoted 30-day retention period applies to the accepted category. Consent receipts, account identifiers, analytics records and ledger entries need their own retention decisions. [Offer terms](../packages/contracts/demo.ts) · [Database schema](../packages/db/migrations.ts)
+Last reviewed November 30, 2026. The current iPhone prototype offers a simulated USD 0.25 credit for one synthetic purchase category for Molterra’s own research. The quoted 30-day retention period applies to the accepted category. Consent receipts, account identifiers, analytics records and ledger entries need their own retention decisions. [Offer terms](../packages/contracts/demo.ts) · [Database schema](../packages/db/migrations.ts)
 
 Update the relevant row when a source, field, recipient, purpose, reward, vendor or retention period changes. Keep its ID stable so issues and pull requests can reference it. The owner roles below are proposed. When work starts, add the responsible person and issue link. When it closes, record the date, scope and a test, drill or reviewed decision. Use synthetic examples and redacted evidence links here. Keep credentials, participant records and confidential agreements in their respective restricted systems.
 
@@ -19,16 +19,34 @@ Update the relevant row when a source, field, recipient, purpose, reward, vendor
 | --- | --- |
 | A participant decides on the exact offer shown. | The local API checks the reviewed offer ID. The store scopes decisions to the participant, rejects expired offers and records a decline without a category or credit. [API tests](../apps/api/dev.test.ts) · [Store tests](../packages/db/store.test.ts) |
 | An accepted contribution earns one internal credit. | The decision, category and transfer commit together. Concurrent retries produce one transfer, and a failed credit rolls back the acceptance. [HTTP-to-PostgreSQL test](../apps/api/intake.test.ts) · [Rollback and concurrency tests](../packages/db/store.test.ts) |
-| Expired category values can be deleted. | The purge removes due fields and preserves the credit. Replaying an approval after purge cannot restore the field. Scheduled enforcement and account deletion are tracked in OPEN-03. [Retention test](../packages/db/store.test.ts) |
+| Expired category values are deleted on a schedule, and overdue rows alert. | The sweep removes due fields, preserves the credit and records each run. It fails if a field is over two hours past due, was deleted late, or no sweep ran in two hours. Replaying an approval after purge cannot restore the field. The hourly workflow is off until the hosted database exists. [Sweep and alert test](../packages/db/governance.test.ts) · [Retention test](../packages/db/store.test.ts) · [Schedule](../.github/workflows/retention.yml) |
+| A participant's whole account can be erased. | Erasure deletes categories, analytics rows and unpaid offers and decisions. It replaces merchant and analytics links on paid offers and blocks new intake for the ID. The ledger is unchanged. It does not reach backups, PostHog or the Core sign-in link. [Erasure test](../packages/db/governance.test.ts) · [What erasure keeps](#what-erasure-keeps) |
+| Database access is least-privilege. | Separate group roles for the service, the deletion jobs and reporting. Migrations run as a non-superuser schema owner. Tests drive the full offer journey as the service role and verify each denied read and write. A test fails on any table without a declared grant and erasure decision. [Role tests](../packages/db/governance.test.ts) · [Role setup](development.md#database-roles) |
+| Reads of contributed categories are logged. | Reporting reads categories only through a function that appends login, role, purpose, participant filter and row count, never the value, to an append-only table and the server log. The service role cannot read categories. [Access log test](../packages/db/governance.test.ts) |
 | Analytics is optional and off by default. | Revocation removes unsent events. The publisher uses an offer-scoped ID and an allowlist that excludes the category, participant ID and reward amount. Previously sent events have a separate lifecycle in OPEN-04. [Dispatcher tests](../packages/analytics/dispatch.test.ts) · [Payload test](../packages/analytics/transport.test.ts) |
+
+### What erasure keeps
+
+These rows survive `erase_participant`. They carry no category, merchant reference or analytics link. Finance and privacy counsel set their retention period under OPEN-07. Until then they are kept.
+
+| Kept | Why |
+| --- | --- |
+| `participants` row: ID, analytics off | The ledger's credit account. The erasure record references it. |
+| Paid `offers`: terms, amount, currency, times. New random merchant and analytics IDs | Shows what each credit was for and the terms the participant accepted |
+| `accept` decisions on paid offers | Each transfer's foreign key requires the decision behind it |
+| `reward_transfers` | Balanced ledger entries. Needed for payout reconciliation and accounting |
+| `participant_erasures` | Proves when erasure happened and blocks re-intake for the ID |
+| `contribution_access_log` rows naming the participant | Security record of who read their data. No values |
+
+Outside this database, erasure does not reach backups (OPEN-03 restore drill), PostHog events already sent (the command lists their IDs; OPEN-04), or the Core sign-in link owned by participant accounts.
 
 ## Open work
 
 | ID and milestone | Proposed owner | Evidence needed to close |
 | --- | --- | --- |
 | OPEN-01 · First merchant event | Partnerships + backend | Record rights for the exact fields and purpose. Test source-link opt-in, signed events, duplicate and canceled purchases, disconnect and an unregistered shopper. Set an expiry for references on unanswered offers. Inspect a synthetic trace to verify the pre-approval payload. |
-| OPEN-02 · Network-accessible pilot | Backend + security | Bind inbox reads and decisions to the authenticated participant. Test cross-account denial. Verify least-privilege database and operator access, encryption in transit and at rest, secret rotation, and access logs that omit contributed values. The current API is loopback-only. [Simulator API](../apps/api/dev.ts) |
-| OPEN-03 · First real participant | Research operations + backend | Schedule the field purge and alert on overdue rows. Exercise a verified access and deletion request, including backups and a restore drill. Document which identifiers and financial records must survive, why, and for how long. [Operations plan](development.md#operations-before-live-use) |
+| OPEN-02 · Network-accessible pilot | Backend + security | Bind inbox reads and decisions to the authenticated participant. Test cross-account denial. Database roles and the contribution access log are tested in the schema. Create the hosted logins, then verify operator access, encryption in transit and at rest, secret rotation and access-log retention. The current API is loopback-only. [Simulator API](../apps/api/dev.ts) · [Role setup](development.md#database-roles) |
+| OPEN-03 · First real participant | Research operations + backend | The sweep, overdue alert and erasure are tested. Remaining: enable the hourly workflow against the hosted database and route its failure alert to a named responder. Verify the identity behind an access or deletion request and extend erasure to the account link. Run a restore drill that reapplies erasures to restored backups. Set how long the retained ledger rows, erasure records and access log are kept. [Operations plan](development.md#operations-before-live-use) |
 | OPEN-04 · Hosted database and analytics | Platform + product operations | Verify the dedicated Neon development database after provisioning. When a PostHog project slot opens, verify project access, payloads, retention and deletion for sent events. Set a cleanup period for delivered outbox rows. [Hosted setup](development.md#hosted-development-database) · [Analytics setup](analytics.md#provision-the-dashboard) |
 | OPEN-05 · Physical-device pilot | Mobile + product | Verify generic lock-screen copy, token removal on disconnect, stale offers and inbox access with notifications denied. Demonstrate equal reward eligibility with push and optional analytics disabled. [Phone pilot plan](ios-sources.md#from-prototype-to-a-merchant-pilot) |
 | OPEN-06 · Live incident readiness | Security + operations | Name the responder. Run a tabletop exercise for a compromised merchant credential or purchase information appearing in logs. Record how to stop intake, revoke access, establish scope, and decide who must be notified. |
