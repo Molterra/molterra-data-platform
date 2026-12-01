@@ -44,6 +44,7 @@ A decision body is exactly `{"decision":"accept","category":"groceries|transport
 
 ```sh
 export DATABASE_URL=postgres://dev:local_ci@127.0.0.1:55433/consumer_test
+npm run db:migrate                            # as the schema owner; the API does not migrate
 npm run api                                   # 127.0.0.1:4319; HOST and PORT override
 npm run offer:synthetic -- <core-user-uuid>   # development only: one synthetic offer for that account
 ```

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import {
   authenticateSession, closeSession, creditSummary, decideOffer, getOffer, listOffers, openDatabase,
@@ -159,6 +160,13 @@ async function main(): Promise<void> {
   const port = Number(process.env.PORT || 4319);
   const db = openDatabase(url);
   try {
+    await sql`SELECT 1 FROM participant_erasures, consumer_sessions LIMIT 0`.execute(db).catch((error: unknown) => {
+      // 42P01: a relation from the latest migration is missing.
+      if (error && typeof error === 'object' && 'code' in error && error.code === '42P01') {
+        throw Object.assign(new Error('Consumer schema is not current'), { code: 'SCHEMA_NOT_MIGRATED' });
+      }
+      throw error;
+    });
     const server = createConsumerServer({ db, verifyCore: coreVerifier(origin) });
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
@@ -179,7 +187,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // Driver messages can carry connection details; report only a short code.
     const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
     const safeCode = typeof code === 'string' && /^[A-Z0-9_]{3,24}$/.test(code) ? code : 'UNKNOWN';
-    console.error('Consumer API startup failed (' + safeCode + '). Check DATABASE_URL, CORE_API_URL and the port.');
+    console.error(safeCode === 'SCHEMA_NOT_MIGRATED'
+      ? 'Consumer API startup failed: run npm run db:migrate as the schema owner first.'
+      : 'Consumer API startup failed (' + safeCode + '). Check DATABASE_URL, CORE_API_URL and the port.');
     process.exitCode = 1;
   });
 }
