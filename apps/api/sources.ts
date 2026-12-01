@@ -47,7 +47,7 @@ async function readBody(req: IncomingMessage): Promise<Buffer | null> {
 export function createSourceServer(db: Kysely<Database>, options: IntakeOptions) {
   const now = options.now ?? (() => new Date());
   return createServer({ maxHeaderSize: 16_384, requestTimeout: 10_000, headersTimeout: 10_000 }, async (req, res) => {
-    if (req.method !== 'POST' || req.url !== squareWebhookPath) {
+    if (req.method !== 'POST' || req.url?.split('?')[0] !== squareWebhookPath) {
       reply(res, 404, { error: 'not_found' });
       return;
     }

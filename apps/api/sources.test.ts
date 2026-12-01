@@ -7,7 +7,7 @@ import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { decideOffer, getOffer, migrate, openDatabase, StoreError } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
-import { linkSource, purgeSourceDeliveries, sourceHealth, unlinkSource } from '../../packages/db/sources.ts';
+import { linkSource, purgeSourceDeliveries, recordPurchase, recordRefund, sourceHealth, unlinkSource } from '../../packages/db/sources.ts';
 import { fixtureConfig, fixtureSentinels, signFixture, squareFixture } from '../../packages/sources/fixtures/index.ts';
 import type { FixtureChange } from '../../packages/sources/fixtures/index.ts';
 import { squareSignatureHeader, squareSubjectRef } from '../../packages/sources/square.ts';
@@ -47,11 +47,11 @@ after(async () => {
 
 interface Reply { status: number; body: { outcome?: string; reason?: string; error?: string } }
 
-function deliver(body: Buffer, signature: string | null = signFixture(body)): Promise<Reply> {
+function deliver(body: Buffer, signature: string | null = signFixture(body), path = squareWebhookPath): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (signature !== null) headers[squareSignatureHeader] = signature;
-    const req = request({ hostname: '127.0.0.1', port, path: squareWebhookPath, method: 'POST', headers }, res => {
+    const req = request({ hostname: '127.0.0.1', port, path, method: 'POST', headers }, res => {
       let text = '';
       res.setEncoding('utf8').on('data', chunk => { text += chunk; });
       res.once('end', () => {
@@ -155,6 +155,28 @@ test('a refund withdraws a pending offer, which then cannot be accepted or credi
   assert.equal(outcome(await deliver(purchase(paymentId, { customerId }))), '200 duplicate:purchase');
   assert.deepEqual(await transfersFor(participantId), []);
   await assert.rejects(db.deleteFrom('offer_withdrawals').where('offer_id', '=', offer.id).execute(), /immutable/);
+});
+
+test('a webhook URL registered with a query string still reaches intake', async () => {
+  const { participantId, customerId } = await enrolled();
+  const body = purchase('PAY' + randomUUID().replaceAll('-', ''), { customerId });
+  assert.equal(outcome(await deliver(body, signFixture(body), squareWebhookPath + '?pilot=1')), '200 accepted:offer_created');
+  assert.equal((await offersFor(participantId)).length, 1);
+});
+
+test('a refund after an offer expired unanswered leaves it expired', async () => {
+  const { participantId, customerId } = await enrolled();
+  const purchaseRef = randomUUID();
+  const created = await recordPurchase(db, {
+    source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef: squareSubjectRef(fixtureConfig, customerId),
+    occurredAt: new Date(), rewardCents: 25, offerTtlMs: 200,
+  });
+  assert.ok(created.outcome === 'accepted');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const refunded = await recordRefund(db, { source: 'square', deliveryRef: randomUUID(), purchaseRef });
+  assert.equal(refunded.outcome + ':' + refunded.reason, 'ignored:refund_after_expiry');
+  assert.equal((await getOffer(db, participantId, created.offerId)).status, 'expired');
+  assert.deepEqual(await db.selectFrom('offer_withdrawals').selectAll().where('offer_id', '=', created.offerId).execute(), []);
 });
 
 test('a refund that arrives before its payment signal prevents the offer', async () => {
