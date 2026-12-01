@@ -5,7 +5,7 @@ import { demoCategory, previewQuote, type Decision, type DemoQuote } from '../..
 import { requestQuote, useSimulatorApi } from './simulator';
 
 const money = (cents: number) => '$' + (cents / 100).toFixed(2);
-const label = { pending: 'Ready to review', accepted: 'Approved', declined: 'Declined', expired: 'Expired' };
+const label = { pending: 'Ready to review', accepted: 'Approved', declined: 'Declined', expired: 'Expired', withdrawn: 'Withdrawn' };
 const loadingMessage = 'Loading the simulator offer…';
 const errorMessage = 'Couldn’t confirm the current offer.';
 const changedMessage = 'The previous offer changed. Review the current offer before deciding.';
@@ -124,6 +124,7 @@ function OfferInbox() {
               : status === 'accepted' ? (useSimulatorApi ? 'You approved the sample category. Your demo credit is recorded.'
                 : 'You approved the sample category and earned ' + money(quote.rewardCents) + ' in this preview.')
               : status === 'declined' ? 'You declined this offer. The category was withheld.'
+              : status === 'withdrawn' ? 'The purchase was refunded, so this offer was withdrawn.'
               : 'The offer expired before a decision was recorded.'}</Text>
             {offerChanged && status === 'pending' && <Text accessibilityLiveRegion="polite" style={s.intro}>{changedMessage}</Text>}
             {status === 'pending' && <Action title="Review offer" onPress={() => {

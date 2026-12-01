@@ -1,4 +1,5 @@
 import { migrate, openDatabase, purgeExpiredContributions } from '../packages/db/index.ts';
+import { purgeSourceDeliveries, sourceHealth } from '../packages/db/sources.ts';
 import { dispatchNext } from '../packages/analytics/dispatch.ts';
 import { posthogSender } from '../packages/analytics/transport.ts';
 
@@ -16,6 +17,10 @@ async function run() {
         break;
       case 'purge':
         console.log('Expired contributions removed:', String(await purgeExpiredContributions(db)));
+        console.log('Source delivery digests removed:', String(await purgeSourceDeliveries(db)));
+        break;
+      case 'health':
+        console.log(JSON.stringify(await sourceHealth(db, 'square'), null, 2));
         break;
       case 'dispatch': {
         const key = process.env.POSTHOG_CONSUMER_INGEST_KEY;
@@ -32,7 +37,7 @@ async function run() {
         break;
       }
       default:
-        throw new ConfigurationError('Expected migrate, purge or dispatch.');
+        throw new ConfigurationError('Expected migrate, purge, dispatch or health.');
     }
   } finally {
     await db.destroy();
@@ -44,7 +49,7 @@ run().catch((error: unknown) => {
   // distinguish authentication, connectivity and schema failures without exposing values.
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
   const safeCode = typeof code === 'string' && /^[A-Z0-9_]{3,24}$/.test(code) ? code : 'UNKNOWN';
-  const operation = ['migrate', 'purge', 'dispatch'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
+  const operation = ['migrate', 'purge', 'dispatch', 'health'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
   console.error(error instanceof ConfigurationError ? error.message : 'Consumer ' + operation + ' failed (' + safeCode + ').');
   process.exitCode = 1;
 });
