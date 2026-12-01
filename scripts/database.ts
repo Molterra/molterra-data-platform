@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { demoRewardCents } from '../packages/contracts/demo.ts';
 import {
-  createOffer, eraseParticipant, migrate, openDatabase, purgeExpiredSessions, resolveParticipant, retentionAlerts, retentionStatus,
-  sweepRetention,
+  createOffer, eraseParticipant, migrate, openDatabase, resolveParticipant, retentionAlerts, retentionStatus,
+  sweepExpiredSessions, sweepRetention,
 } from '../packages/db/index.ts';
 import { coreApiOrigin } from '../apps/api/core-identity.ts';
 import { dispatchNext } from '../packages/analytics/dispatch.ts';
@@ -25,7 +25,7 @@ async function run() {
         // Exits non-zero on any alert, so the scheduler's failure notification is the alert.
         const sweep = await sweepRetention(db);
         const status = await retentionStatus(db);
-        const sessions = await purgeExpiredSessions(db);
+        const sessions = await sweepExpiredSessions(db);
         console.log({ deleted: String(sweep.deleted), late: String(sweep.late), overdue: String(status.overdueRows), expiredSessions: String(sessions) });
         const alerts = retentionAlerts(status, new Date(), sweep);
         for (const alert of alerts) console.error('Retention alert: ' + alert);

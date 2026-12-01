@@ -44,6 +44,12 @@ export async function sweepRetention(db: Db): Promise<RetentionSweep> {
   return { ranAt: row.ran_at, deleted: BigInt(row.deleted), late: BigInt(row.late), maxLateSeconds: BigInt(row.max_late_seconds) };
 }
 
+/** Deletes expired consumer sessions; the deletion role cannot touch live ones. */
+export async function sweepExpiredSessions(db: Db): Promise<bigint> {
+  const { rows: [row] } = await sql<{ n: string }>`SELECT purge_expired_sessions() AS n`.execute(db);
+  return BigInt(row?.n ?? 0);
+}
+
 export async function retentionStatus(db: Db): Promise<RetentionStatus> {
   const row = await db.selectFrom('retention_status').selectAll().executeTakeFirstOrThrow();
   return {

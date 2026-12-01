@@ -5,7 +5,7 @@ import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { dispatchNext } from '../analytics/dispatch.ts';
 import {
-  createOffer, databaseRoles, decideOffer, eraseParticipant, getOffer, migrate, openDatabase, openSession, readContributions, resolveParticipant,
+  createOffer, databaseRoles, decideOffer, eraseParticipant, getOffer, migrate, openDatabase, openSession, readContributions, resolveParticipant, sweepExpiredSessions, authenticateSession,
   retentionAlerts, retentionStatus, setAnalyticsConsent, StoreError, sweepRetention,
 } from './index.ts';
 import type { CreateOffer, Database } from './index.ts';
@@ -229,6 +229,7 @@ test('erasure removes the account except the balanced ledger and blocks further 
   assert.deepEqual(await owner.selectFrom('participant_identities').select('subject').where('participant_id', '=', participantId).execute(), []);
   assert.deepEqual(await owner.selectFrom('consumer_sessions').select('token_hash').where('participant_id', '=', participantId).execute(), []);
   assert.notEqual(await resolveParticipant(app, identity), participantId);
+  await assert.rejects(openSession(app, participantId), /erased/);
 
   const again = await eraseParticipant(deletion, participantId);
   assert.equal(again.erasedAt.getTime(), erased.erasedAt.getTime());
@@ -249,6 +250,26 @@ test('erasure removes the account except the balanced ledger and blocks further 
     /participant account was erased/);
   await assert.rejects(owner.deleteFrom('participant_erasures').execute(), /append-only/);
   await assert.rejects(eraseParticipant(deletion, randomUUID()), /participant not found/);
+});
+
+test('a session opened while erasure runs is refused, and the deletion role purges only expired sessions', async () => {
+  const participantId = await resolveParticipant(app, { issuer: 'https://core.test', subject: randomUUID() });
+  const live = await openSession(app, participantId);
+  await owner.insertInto('consumer_sessions').values({ token_hash: 'e'.repeat(64), participant_id: participantId,
+    created_at: sql<Date>`clock_timestamp() - interval '2 hours'`, expires_at: sql<Date>`clock_timestamp() - interval '1 hour'` }).execute();
+  await assert.rejects(deletion.deleteFrom('consumer_sessions').execute(), denied);
+  assert.ok(await sweepExpiredSessions(deletion) >= 1n);
+  assert.equal((await owner.selectFrom('consumer_sessions').select('token_hash').where('participant_id', '=', participantId).execute()).length, 1);
+  assert.equal(await authenticateSession(app, live.token), participantId);
+
+  let racing: Promise<unknown> | undefined;
+  await owner.transaction().execute(async tx => {
+    await sql`SELECT 1 FROM participants WHERE id = ${participantId} FOR UPDATE`.execute(tx);
+    await tx.insertInto('participant_erasures').values({ participant_id: participantId }).execute();
+    racing = openSession(app, participantId).then(() => 'opened', error => error);
+    await new Promise(resolve => setTimeout(resolve, 200));
+  });
+  assert.match(String(await racing), /erased/);
 });
 
 test('migrations run as a schema owner without superuser rights', async () => {
@@ -279,7 +300,7 @@ const relationPolicies: Record<string, { app: string; reporting: string; deletio
   contributions: { app: 'INSERT', reporting: '', deletion: '', erasure: 'deleted' },
   reward_transfers: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept' },
   participant_identities: { app: 'INSERT, SELECT', reporting: '', deletion: '', erasure: 'deleted' },
-  consumer_sessions: { app: 'DELETE, INSERT, SELECT', reporting: '', deletion: 'DELETE, SELECT(expires_at)', erasure: 'deleted' },
+  consumer_sessions: { app: 'DELETE, INSERT, SELECT', reporting: '', deletion: '', erasure: 'deleted' },
   analytics_outbox: { app: 'DELETE, INSERT, SELECT, UPDATE(delivery)', reporting: '', deletion: '', erasure: 'deleted' },
   participant_erasures: { app: 'SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept: blocks re-intake' },
   retention_sweeps: { app: '', reporting: 'SELECT', deletion: '', erasure: 'no participant data' },

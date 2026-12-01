@@ -235,6 +235,8 @@ const governance: Migration = {
           subject := NEW.id;
         ELSE
           subject := NEW.participant_id;
+          -- Waits out an erasure in progress, which holds the row FOR UPDATE.
+          PERFORM 1 FROM participants WHERE id = subject FOR KEY SHARE;
         END IF;
         IF EXISTS (SELECT 1 FROM participant_erasures WHERE participant_id = subject) THEN
           RAISE EXCEPTION 'participant account was erased' USING ERRCODE = 'MTE01';
@@ -248,6 +250,17 @@ const governance: Migration = {
         FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
       CREATE TRIGGER analytics_not_erased BEFORE INSERT ON analytics_outbox
         FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
+      CREATE TRIGGER identities_not_erased BEFORE INSERT ON participant_identities
+        FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
+      CREATE TRIGGER sessions_not_erased BEFORE INSERT ON consumer_sessions
+        FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
+
+      -- The deletion job removes only expired sessions, never live ones.
+      CREATE FUNCTION purge_expired_sessions() RETURNS bigint
+        LANGUAGE sql VOLATILE SECURITY DEFINER ${path} AS $$
+        WITH gone AS (DELETE FROM consumer_sessions WHERE expires_at <= clock_timestamp() RETURNING 1)
+        SELECT count(*) FROM gone
+      $$;
 
       -- A category is written only in the transaction that records its acceptance, so it
       -- cannot be restored after a retention sweep or an erasure.
@@ -366,7 +379,7 @@ const governance: Migration = {
       $$;
 
       REVOKE ALL ON FUNCTION accepted_category_differs(uuid, text), run_retention_sweep(),
-        erase_participant(uuid), read_contributions(text, uuid) FROM PUBLIC;
+        purge_expired_sessions(), erase_participant(uuid), read_contributions(text, uuid) FROM PUBLIC;
       GRANT USAGE ON SCHEMA ${s} TO ${app}, ${reporting}, ${deletion};
 
       GRANT SELECT, INSERT ON participants, offers, offer_decisions TO ${app};
@@ -386,8 +399,7 @@ const governance: Migration = {
       GRANT EXECUTE ON FUNCTION read_contributions(text, uuid) TO ${reporting};
 
       GRANT SELECT ON retention_status TO ${deletion};
-      GRANT SELECT (expires_at), DELETE ON consumer_sessions TO ${deletion};
-      GRANT EXECUTE ON FUNCTION run_retention_sweep(), erase_participant(uuid) TO ${deletion};
+      GRANT EXECUTE ON FUNCTION run_retention_sweep(), purge_expired_sessions(), erase_participant(uuid) TO ${deletion};
     `.execute(db);
   },
 };
