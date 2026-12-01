@@ -169,10 +169,10 @@ test('a refund after an offer expired unanswered leaves it expired', async () =>
   const purchaseRef = randomUUID();
   const created = await recordPurchase(db, {
     source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef: squareSubjectRef(fixtureConfig, customerId),
-    occurredAt: new Date(), rewardCents: 25, offerTtlMs: 200,
+    occurredAt: new Date(), rewardCents: 25, offerTtlMs: 1_000,
   });
   assert.ok(created.outcome === 'accepted');
-  await new Promise(resolve => setTimeout(resolve, 300));
+  await new Promise(resolve => setTimeout(resolve, 1_200));
   const refunded = await recordRefund(db, { source: 'square', deliveryRef: randomUUID(), purchaseRef });
   assert.equal(refunded.outcome + ':' + refunded.reason, 'ignored:refund_after_expiry');
   assert.equal((await getOffer(db, participantId, created.offerId)).status, 'expired');
