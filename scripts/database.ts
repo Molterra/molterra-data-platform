@@ -1,4 +1,7 @@
-import { migrate, openDatabase, purgeExpiredContributions } from '../packages/db/index.ts';
+import { randomUUID } from 'node:crypto';
+import { demoRewardCents } from '../packages/contracts/demo.ts';
+import { createOffer, migrate, openDatabase, purgeExpiredContributions, purgeExpiredSessions, resolveParticipant } from '../packages/db/index.ts';
+import { coreApiOrigin } from '../apps/api/core-identity.ts';
 import { purgeSourceDeliveries, sourceHealth } from '../packages/db/sources.ts';
 import { dispatchNext } from '../packages/analytics/dispatch.ts';
 import { posthogSender } from '../packages/analytics/transport.ts';
@@ -17,11 +20,23 @@ async function run() {
         break;
       case 'purge':
         console.log('Expired contributions removed:', String(await purgeExpiredContributions(db)));
+        console.log('Expired sessions removed:', String(await purgeExpiredSessions(db)));
         console.log('Source delivery digests removed:', String(await purgeSourceDeliveries(db)));
         break;
       case 'health':
         console.log(JSON.stringify(await sourceHealth(db, 'square'), null, 2));
         break;
+      case 'synthetic-offer': {
+        // Development only: places one synthetic offer in a Core account's inbox.
+        const subject = process.argv[3];
+        if (!subject) throw new ConfigurationError('Pass the Core user ID that should receive the synthetic offer.');
+        const participantId = await resolveParticipant(db, { issuer: coreApiOrigin(process.env.CORE_API_URL), subject });
+        const offer = await createOffer(db, {
+          participantId, sourceEventId: randomUUID(), rewardCents: demoRewardCents, expiresAt: new Date(Date.now() + 86_400_000),
+        });
+        console.log('Synthetic offer created:', offer.id);
+        break;
+      }
       case 'dispatch': {
         const key = process.env.POSTHOG_CONSUMER_INGEST_KEY;
         if (!key?.startsWith('phc_')) throw new ConfigurationError('Set the dedicated PostHog project ingestion key.');
@@ -37,7 +52,7 @@ async function run() {
         break;
       }
       default:
-        throw new ConfigurationError('Expected migrate, purge, dispatch or health.');
+        throw new ConfigurationError('Expected migrate, purge, dispatch, synthetic-offer or health.');
     }
   } finally {
     await db.destroy();

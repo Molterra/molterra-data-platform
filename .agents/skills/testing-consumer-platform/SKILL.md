@@ -1,6 +1,6 @@
 ---
 name: testing-consumer-platform
-description: Run the molterra-data-platform checks (typecheck, Postgres tests, iOS bundle export) and drive the loopback demo API end to end. Use before pushing any change in this repo.
+description: Run the molterra-data-platform checks (typecheck, Postgres tests, iOS bundle export) and drive the participant API end to end. Use before pushing any change in this repo.
 ---
 
 # Testing the consumer data platform
@@ -18,16 +18,17 @@ npm test                      # DB tests create and drop private schemas
 CI=1 EXPO_NO_TELEMETRY=1 npm exec --workspace apps/mobile -- expo export --platform ios
 ```
 
-## Demo API (loopback only, port 4319)
+## Participant API (port 4319)
 
-`npm run demo:api` seeds one synthetic offer per process; restart it for a fresh offer.
-The server rejects requests with `Origin`/`Sec-Fetch-Site` headers or a non-loopback `Host`.
+`npm run api` verifies Core sign-ins against `CORE_API_URL` (default `https://api.molterra.co`; `http://127.0.0.1:<port>`
+is allowed for a local stand-in that answers `GET /me` with `{"user":{"id":"<uuid>"}}`). Contract: `docs/consumer-api.md`.
 
 ```sh
-ID=$(curl -s http://127.0.0.1:4319/demo/current | sed -E 's/.*"offerId":"([^"]+)".*/\1/')
-curl -s -X POST -H 'content-type: application/json' -H "if-match: \"$ID\"" \
-  -d '{"decision":"accept"}' http://127.0.0.1:4319/demo/current/decision
+npm run offer:synthetic -- <core-user-uuid>      # same CORE_API_URL as the server
+T=$(curl -s -X POST -H "authorization: Bearer $CORE_ACCESS_TOKEN" http://127.0.0.1:4319/v1/session | sed -E 's/.*"token":"([^"]+)".*/\1/')
+curl -s -H "authorization: Bearer $T" http://127.0.0.1:4319/v1/offers
+curl -s -X POST -H "authorization: Bearer $T" -H 'content-type: application/json' \
+  -d '{"decision":"accept","category":"groceries"}' http://127.0.0.1:4319/v1/offers/<offerId>/decision
 ```
 
-`If-Match` must be the quoted offer ID: unquoted returns `offer_changed`, missing returns
-428 `offer_reference_required`. The body must be exactly `{"decision":"accept"|"decline"}`.
+Requests with `Origin`/`Sec-Fetch-Site` get 403. API tests replace Core with an in-process verifier.

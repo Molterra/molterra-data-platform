@@ -5,7 +5,7 @@ import { request } from 'node:http';
 import { after, before, test } from 'node:test';
 import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
-import { decideOffer, getOffer, migrate, openDatabase, StoreError } from '../../packages/db/index.ts';
+import { decideOffer, getOffer, listOffers, migrate, openDatabase, StoreError } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
 import { linkSource, purgeSourceDeliveries, recordPurchase, recordRefund, sourceHealth, unlinkSource } from '../../packages/db/sources.ts';
 import { fixtureConfig, fixtureSentinels, signFixture, squareFixture } from '../../packages/sources/fixtures/index.ts';
@@ -150,6 +150,7 @@ test('a refund withdraws a pending offer, which then cannot be accepted or credi
   const [offer] = await offersFor(participantId);
   assert.ok(offer);
   assert.equal((await getOffer(db, participantId, offer.id)).status, 'withdrawn');
+  assert.deepEqual((await listOffers(db, participantId)).map(o => o.status), ['withdrawn']);
   await assert.rejects(decideOffer(db, { participantId, offerId: offer.id, decision: 'accept', category: 'dining' }),
     (error: unknown) => error instanceof StoreError && error.code === 'withdrawn');
   assert.equal(outcome(await deliver(purchase(paymentId, { customerId }))), '200 duplicate:purchase');

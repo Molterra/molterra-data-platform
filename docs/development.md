@@ -15,7 +15,7 @@ npm run typecheck
 npm test
 ```
 
-Database tests create private schemas, run the actual migrations and remove those schemas after the assertions. A missing connection fails the suite. The simulator API accepts a local PostgreSQL host or absolute Unix socket directory. For a fresh fixture, restart the simulator API. Each process creates a fresh synthetic offer. No real account or payout credential is required.
+Database tests create private schemas, run the actual migrations and remove those schemas after the assertions. A missing connection fails the suite. API tests stand in for Core with a local verifier. `npm run offer:synthetic -- <core-user-uuid>` places a synthetic offer in a local account's inbox. No real account or payout credential is required.
 
 ## Hosted development database
 

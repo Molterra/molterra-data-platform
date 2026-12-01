@@ -90,6 +90,32 @@ const foundation: Migration = {
   },
 };
 
+const participantIdentity: Migration = {
+  async up(db) {
+    await sql`
+      -- One Molterra Core account maps to one participant. The issuer is the Core
+      -- API origin that verified the sign-in, so separate deployments never merge.
+      CREATE TABLE participant_identities (
+        participant_id uuid PRIMARY KEY REFERENCES participants(id),
+        issuer text NOT NULL CHECK (issuer ~ '^https?://[^/]+$'),
+        subject uuid NOT NULL,
+        linked_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        UNIQUE (issuer, subject)
+      );
+      -- Only a SHA-256 digest of each bearer token is stored.
+      CREATE TABLE consumer_sessions (
+        token_hash text PRIMARY KEY CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+        participant_id uuid NOT NULL REFERENCES participants(id),
+        created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        expires_at timestamptz NOT NULL,
+        CHECK (expires_at > created_at)
+      );
+      CREATE INDEX consumer_sessions_expiry ON consumer_sessions (expires_at);
+      CREATE INDEX offers_participant_inbox ON offers (participant_id, created_at DESC);
+    `.execute(db);
+  },
+};
+
 // Square intake keeps keyed digests of source identifiers only. Payment IDs,
 // customer IDs, merchant IDs, amounts and receipts never reach these tables.
 const sourceIntake: Migration = {
@@ -153,7 +179,8 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
     migrationTableSchema: target.schema,
     provider: { getMigrations: async () => ({
       '001_contributor_foundation': foundation,
-      '002_square_source_intake': sourceIntake,
+      '002_participant_identity': participantIdentity,
+      '003_square_source_intake': sourceIntake,
     }) },
   });
   const { error } = await migrator.migrateToLatest();
