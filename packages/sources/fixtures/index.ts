@@ -12,8 +12,16 @@ export const fixtureConfig: SquareConfig = {
 
 export const fixtureSentinels = [
   'MLSANDBOXMERCHANT', 'PAYSANDBOXRECEIPT01', 'CUSTSANDBOXENROLLED', 'CUSTSANDBOXOTHER', 'LSANDBOXLOCATION',
-  'ORDERSANDBOX01', 'REFSANDBOX01', 'Corner Grocer Sentinel', 'Returned groceries', '4217', 'squareupsandbox.com',
+  'ORDERSANDBOX01', 'REFSANDBOX01', 'Corner Grocer Sentinel', 'Returned groceries', 'squareupsandbox.com',
 ];
+
+/** The fixture amount, matched only as a JSON value: as a bare substring it also occurs in random UUIDs. */
+const amountValue = /[:[,]"?4217"?[,\]}]/;
+
+/** The first fixture sentinel found in serialized output, if any. */
+export function findSentinel(serialized: string): string | undefined {
+  return fixtureSentinels.find(sentinel => serialized.includes(sentinel)) ?? (amountValue.test(serialized) ? '4217' : undefined);
+}
 
 type Fixture = 'square-payment-completed' | 'square-payment-approved' | 'square-refund-completed' | 'square-refund-failed';
 

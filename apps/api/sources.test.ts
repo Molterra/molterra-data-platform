@@ -8,7 +8,7 @@ import type { Kysely } from 'kysely';
 import { decideOffer, getOffer, listOffers, migrate, openDatabase, StoreError } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
 import { linkSource, purgeSourceDeliveries, recordPurchase, recordRefund, sourceHealth, unlinkSource } from '../../packages/db/sources.ts';
-import { fixtureConfig, fixtureSentinels, signFixture, squareFixture } from '../../packages/sources/fixtures/index.ts';
+import { fixtureConfig, findSentinel, signFixture, squareFixture } from '../../packages/sources/fixtures/index.ts';
 import type { FixtureChange } from '../../packages/sources/fixtures/index.ts';
 import { squareSignatureHeader, squareSubjectRef } from '../../packages/sources/square.ts';
 import { createSourceServer, squareWebhookPath } from './sources.ts';
@@ -276,7 +276,7 @@ test('no stored row carries a Square identifier, amount, receipt or merchant det
     const rows = await sql`select * from ${sql.id(table_name)}`.execute(db);
     dump += JSON.stringify(rows.rows);
   }
-  for (const sentinel of fixtureSentinels) assert.ok(!dump.includes(sentinel), 'stored ' + sentinel);
+  assert.equal(findSentinel(dump), undefined);
   assert.ok(!dump.includes('"amount"') && !dump.includes('"receipt'), 'stored a Square payload field');
   const deliveries = (await db.selectFrom('source_deliveries').selectAll().execute()).length;
   assert.ok(deliveries > 0);

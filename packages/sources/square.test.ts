@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fixtureConfig as config, fixtureSentinels, signFixture, squareFixture } from './fixtures/index.ts';
+import { fixtureConfig as config, findSentinel, signFixture, squareFixture } from './fixtures/index.ts';
 import { readSquareEvent, signSquareBody, squareConfigFromEnv, squareSubjectRef } from './square.ts';
 
 const now = new Date('2026-11-30T15:00:05.000Z');
@@ -28,7 +28,7 @@ test('adapter emits only keyed references for a receipt-ready purchase of an enr
   assert.equal(signal.subjectRef, squareSubjectRef(config, 'CUSTSANDBOXENROLLED'));
   assert.equal(signal.occurredAt.toISOString(), '2026-11-30T15:00:00.000Z');
   const serialized = JSON.stringify(signal);
-  for (const sentinel of fixtureSentinels) assert.ok(!serialized.includes(sentinel), sentinel);
+  assert.equal(findSentinel(serialized), undefined);
   // The same payment under a new delivery keeps its purchase reference; a different key changes every reference.
   const again = squareFixture('square-payment-completed', { eventId: 'another-delivery' });
   const replay = readSquareEvent(config, again, signFixture(again), now);
