@@ -8,9 +8,6 @@ export const pilotTerms = {
 
 export const demoRewardCents = 25;
 export const demoCategory = 'groceries';
-export const demoHttpHost = '127.0.0.1';
-export const demoHttpPort = 4319;
-export const demoCurrentUrl = `http://${demoHttpHost}:${demoHttpPort}/demo/current`;
 export type Decision = 'accept' | 'decline';
 export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'expired';
 

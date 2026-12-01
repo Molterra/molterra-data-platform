@@ -6,6 +6,8 @@ import type { AnalyticsEvent, Database, PurchaseCategory } from './schema.ts';
 
 export { openDatabase } from './schema.ts';
 export { migrate } from './migrations.ts';
+export { authenticateSession, closeSession, creditSummary, openSession, purgeExpiredSessions, resolveParticipant, sessionTtlMs } from './participants.ts';
+export type { ConsumerSession, CreditSummary, VerifiedIdentity } from './participants.ts';
 export type { AnalyticsEvent, Database, PurchaseCategory } from './schema.ts';
 
 export interface Offer {
@@ -101,6 +103,10 @@ async function present(db: Db, row: StoredOffer): Promise<Offer> {
     .select('offer_decisions.decision')
     .select(eb => eb('offers.expires_at', '<=', sql<Date>`statement_timestamp()`).as('expired'))
     .where('offers.id', '=', row.id).executeTakeFirstOrThrow();
+  return toOffer(row, decision, expired);
+}
+
+function toOffer(row: StoredOffer, decision: 'accept' | 'decline' | null, expired: unknown): Offer {
   let status: Offer['status'] = 'pending';
   if (decision === 'accept') status = 'accepted';
   else if (decision === 'decline') status = 'declined';
@@ -154,6 +160,18 @@ export async function getOffer(db: Db, participantId: string, offerId: string): 
     .where('participant_id', '=', uuid(participantId)).executeTakeFirst();
   if (!row) throw new StoreError('not_found', 'Offer unavailable');
   return present(db, row);
+}
+
+/** The participant's inbox: pending offers first, then the most recent decided or expired ones. */
+export async function listOffers(db: Db, participantId: string, limit = 50): Promise<Offer[]> {
+  const rows = await db.selectFrom('offers')
+    .leftJoin('offer_decisions', 'offer_decisions.offer_id', 'offers.id')
+    .selectAll('offers').select('offer_decisions.decision')
+    .select(eb => eb('offers.expires_at', '<=', sql<Date>`statement_timestamp()`).as('expired'))
+    .where('offers.participant_id', '=', uuid(participantId))
+    .orderBy(sql`offer_decisions.decision IS NULL AND offers.expires_at > statement_timestamp()`, 'desc')
+    .orderBy('offers.created_at', 'desc').orderBy('offers.id').limit(limit).execute();
+  return rows.map(({ decision, expired, ...row }) => toOffer(row, decision, expired));
 }
 
 export async function decideOffer(db: Db, input: OfferDecision): Promise<Offer> {
