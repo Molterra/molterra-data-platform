@@ -10,6 +10,9 @@
 /apps/api/                     @akmathur1
 /packages/contracts/           @akmathur1
 
+# Source intake
+/packages/sources/             @akmathur1
+
 # Foundry and ontology
 /docs/foundry/                 @akmathur1
 
