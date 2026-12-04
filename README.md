@@ -2,7 +2,9 @@
 
 This repository contains the TypeScript foundation for Molterra's consumer contribution app. The first pilot asks for one purchase category for Molterra's own research. A participant sees the field, recipient, purpose, retention, expiry and reward before approving. The current phone and database demos use synthetic offers and simulated USD credits.
 
-Start with the [privacy and security register](docs/privacy-security-register.md) for source restrictions, tested controls, open work before live use, and the Vanta and Rhymetec evaluation.
+New to the team? Start with the [documentation map](docs/README.md): product overview, system overview, how we use Palantir Foundry and AIP, decision records, team ownership and onboarding.
+
+For privacy, read the [privacy and security register](docs/privacy-security-register.md) for source restrictions, tested controls, open work before live use, and the Vanta and Rhymetec evaluation.
 
 ## Work on the native iPhone app
 
@@ -31,5 +33,7 @@ Open the offline preview on an iOS simulator with the Expo client matching the a
 | `packages/analytics` | Closed event schema, optional PostHog delivery and dashboard provisioning |
 | `scripts/database.ts` | Migration, retention and delivery commands |
 | `.github/workflows/foundation.yml` | Type checking, real PostgreSQL tests and iOS bundle export |
+| `docs/foundry` | Planned Palantir Foundry ontology, data flow, access and AIP design |
+| `docs/adr` | Architecture decision records |
 
 Use the architecture and source research to decide which integrations to build next. The local demos exercise the receipt-ready offer journey. Real merchant events, APNs delivery, external payouts and buyer data access are later milestones. [Architecture and pilot decisions](docs/architecture.md) · [iPhone data sources](docs/ios-sources.md) · [Analytics](docs/analytics.md)
