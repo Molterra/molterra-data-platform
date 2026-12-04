@@ -1,0 +1,25 @@
+name: Task or feature
+description: Work for one area of the consumer product
+labels: ["task"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [iPhone app, Consumer API, Source intake, Foundry / ontology, AIP, Privacy / governance / platform, Product]
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What is true when this is done, and how we will check it.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data and consent impact
+      description: New fields, logs, Foundry records or purposes. Write "none" if none.
+    validations:
+      required: true

@@ -1,0 +1,27 @@
+# Each area's owner reviews its paths. Replace @akmathur1 with the area owner as people join.
+# Areas and responsibilities: docs/team.md
+
+*                              @akmathur1
+
+# iPhone app
+/ios/                          @akmathur1
+
+# Consumer API and shared contracts
+/apps/api/                     @akmathur1
+/packages/contracts/           @akmathur1
+
+# Source intake
+/packages/sources/             @akmathur1
+
+# Foundry and ontology
+/docs/foundry/                 @akmathur1
+
+# Privacy, governance and platform
+/packages/db/                  @akmathur1
+/docs/privacy-security-register.md @akmathur1
+/.github/                      @akmathur1
+/AGENTS.md                     @akmathur1
+
+# Product and decisions
+/docs/product/                 @akmathur1
+/docs/adr/                     @akmathur1
