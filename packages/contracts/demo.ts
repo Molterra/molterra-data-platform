@@ -6,13 +6,11 @@ export const pilotTerms = {
   fields: ['purchase_category'] as ['purchase_category'],
 };
 
-export const demoRewardCents = 25;
+export const pilotRewardCents = 25;
+export const demoRewardCents = pilotRewardCents;
 export const demoCategory = 'groceries';
-export const demoHttpHost = '127.0.0.1';
-export const demoHttpPort = 4319;
-export const demoCurrentUrl = `http://${demoHttpHost}:${demoHttpPort}/demo/current`;
 export type Decision = 'accept' | 'decline';
-export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'expired';
+export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'withdrawn';
 
 export interface DemoQuote {
   offerId: string;
@@ -34,7 +32,7 @@ export function isDemoQuote(value: unknown): value is DemoQuote {
   if (!value || typeof value !== 'object') return false;
   const quote = value as Partial<DemoQuote>;
   return typeof quote.offerId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(quote.offerId) &&
-    ['pending', 'accepted', 'declined', 'expired'].includes(quote.status ?? '') &&
+    ['pending', 'accepted', 'declined', 'expired', 'withdrawn'].includes(quote.status ?? '') &&
     quote.currency === 'USD' && quote.rewardCents === demoRewardCents &&
     typeof quote.expiresAt === 'string' && Number.isFinite(Date.parse(quote.expiresAt)) &&
     quote.terms?.version === pilotTerms.version && quote.terms.recipient === pilotTerms.recipient &&

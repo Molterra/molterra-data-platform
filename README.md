@@ -19,7 +19,7 @@ npm ci
 npm run mobile
 ```
 
-Open the offline preview on an iOS simulator with the Expo client matching the app's SDK. The offer inbox works independently of push permission. For a database-backed run, start `npm run demo:api` with a disposable local `DATABASE_URL`. In a second terminal run `EXPO_PUBLIC_DEMO_MODE=database npm run mobile -- --localhost` and open the iOS simulator. The review screen reads its terms from the API and reloads the recorded decision after a reconnect. [Development setup](docs/development.md)
+Open the offline preview on an iOS simulator with the Expo client matching the app's SDK. The offer inbox works independently of push permission. The Expo preview is offline only. The participant API that the iPhone app calls with a Core sign-in is described in [Consumer API](docs/consumer-api.md). [Development setup](docs/development.md)
 
 ## Repository map
 
@@ -27,8 +27,9 @@ Open the offline preview on an iOS simulator with the Expo client matching the a
 | --- | --- |
 | `ios` | Native SwiftUI iPhone app, XcodeGen project and tests |
 | `apps/mobile` | Expo prototype for the consumer offer and consent flow |
-| `apps/api` | Loopback HTTP API for the synthetic simulator |
+| `apps/api` | Participant API (Core sign-in verification, offer inbox, decisions and credits) and the Square webhook intake service |
 | `packages/db` | PostgreSQL migrations, consent decisions, accepted fields and balanced reward credits |
+| `packages/sources` | Source adapters: Square signature check, completed-purchase filter and keyed references ([intake](docs/square-intake.md)) |
 | `packages/analytics` | Closed event schema, optional PostHog delivery and dashboard provisioning |
 | `scripts/database.ts` | Migration, retention and delivery commands |
 | `.github/workflows/foundation.yml` | Type checking, real PostgreSQL tests and iOS bundle export |

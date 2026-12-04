@@ -34,7 +34,12 @@ milestones there define the order of work.
 - DB tests need a real PostgreSQL 16 via `DATABASE_URL`; a missing connection fails
   the suite. Say which database a reported test run used.
 - Secrets come from the environment only. Mobile bundles hold public settings only.
-  Never use the Molterra Core database or credentials here.
+- **One app, one TypeScript backend.** Consumer screens ship inside the existing
+  Molterra iPhone app (`ios/`, SwiftUI); the Expo app is a prototype. All consumer
+  server code (offers, consent, credits, source intake, retention) lives in this
+  repo's TypeScript service and its own PostgreSQL. Participants sign in through
+  Core's API; this service verifies that sign-in and never reads Core's database
+  or holds Core's server secrets.
 - CI (`.github/workflows/foundation.yml`) runs typecheck, migrate, tests and the iOS
   bundle export; run the same locally before pushing (see the
   `testing-consumer-platform` skill).
