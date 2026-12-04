@@ -142,7 +142,7 @@ export function createConsumerServer({ db, verifyCore }: ConsumerApi) {
       reply(res, 200, publicOffer(await decideOffer(db, { participantId, offerId, ...body })));
     } catch (error) {
       if (error instanceof StoreError) {
-        const statuses = { not_found: 404, invalid_input: 400, conflict: 409, expired: 410 };
+        const statuses = { not_found: 404, invalid_input: 400, conflict: 409, expired: 410, withdrawn: 410 };
         reply(res, statuses[error.code], { error: error.code });
         return;
       }

@@ -14,7 +14,7 @@ export interface Offer {
   id: string;
   participantId: string;
   analyticsId: string;
-  status: 'pending' | 'accepted' | 'declined' | 'expired';
+  status: 'pending' | 'accepted' | 'declined' | 'expired' | 'withdrawn';
   rewardCents: number;
   currency: 'USD';
   expiresAt: Date;
@@ -40,7 +40,7 @@ export type OfferDecision = { participantId: string; offerId: string } & (
 );
 
 export class StoreError extends Error {
-  readonly code: 'invalid_input' | 'not_found' | 'conflict' | 'expired';
+  readonly code: 'invalid_input' | 'not_found' | 'conflict' | 'expired' | 'withdrawn';
 
   constructor(code: StoreError['code'], message: string) {
     super(message);
@@ -59,7 +59,7 @@ function uuid(value: string): string {
   return value.toLowerCase();
 }
 
-type Tx = Transaction<Database>;
+export type Tx = Transaction<Database>;
 type Db = Kysely<Database>;
 type StoredOffer = Selectable<Database['offers']>;
 
@@ -68,7 +68,7 @@ async function now(db: Db): Promise<Date> {
   return instant;
 }
 
-async function lockParticipant(tx: Tx, id: string, create: boolean): Promise<boolean> {
+export async function lockParticipant(tx: Tx, id: string, create: boolean): Promise<boolean> {
   if (create) {
     await tx.insertInto('participants').values({ id })
       .onConflict(conflict => conflict.column('id').doNothing()).execute();
@@ -98,18 +98,20 @@ async function enqueue(tx: Tx, offer: StoredOffer, events: AnalyticsEvent[]): Pr
 }
 
 async function present(db: Db, row: StoredOffer): Promise<Offer> {
-  const { decision, expired } = await db.selectFrom('offers')
+  const { decision, withdrawn, expired } = await db.selectFrom('offers')
     .leftJoin('offer_decisions', 'offer_decisions.offer_id', 'offers.id')
-    .select('offer_decisions.decision')
+    .leftJoin('offer_withdrawals', 'offer_withdrawals.offer_id', 'offers.id')
+    .select(['offer_decisions.decision', 'offer_withdrawals.withdrawn_at as withdrawn'])
     .select(eb => eb('offers.expires_at', '<=', sql<Date>`statement_timestamp()`).as('expired'))
     .where('offers.id', '=', row.id).executeTakeFirstOrThrow();
-  return toOffer(row, decision, expired);
+  return toOffer(row, decision, withdrawn, expired);
 }
 
-function toOffer(row: StoredOffer, decision: 'accept' | 'decline' | null, expired: unknown): Offer {
+function toOffer(row: StoredOffer, decision: 'accept' | 'decline' | null, withdrawn: unknown, expired: unknown): Offer {
   let status: Offer['status'] = 'pending';
   if (decision === 'accept') status = 'accepted';
   else if (decision === 'decline') status = 'declined';
+  else if (withdrawn) status = 'withdrawn';
   else if (expired) status = 'expired';
   return {
     id: row.id, participantId: row.participant_id, analyticsId: row.analytics_id,
@@ -121,7 +123,7 @@ function toOffer(row: StoredOffer, decision: 'accept' | 'decline' | null, expire
   };
 }
 
-export async function createOffer(db: Db, input: CreateOffer): Promise<Offer> {
+function validateQuote(input: CreateOffer): { participantId: string; sourceEventId: string } {
   const participantId = uuid(input.participantId);
   const sourceEventId = uuid(input.sourceEventId);
   if (Object.keys(input).some(key => !['participantId', 'sourceEventId', 'rewardCents', 'expiresAt'].includes(key))) {
@@ -131,28 +133,37 @@ export async function createOffer(db: Db, input: CreateOffer): Promise<Offer> {
       || !(input.expiresAt instanceof Date) || !Number.isFinite(input.expiresAt.getTime())) {
     throw new StoreError('invalid_input', 'Invalid reward or offer expiry');
   }
-  return db.transaction().execute(async tx => {
-    const analyticsEnabled = await lockParticipant(tx, participantId, true);
-    const inserted = await tx.insertInto('offers').values({
-      id: randomUUID(), participant_id: participantId, source_event_id: sourceEventId, analytics_id: randomUUID(),
-      terms_version: pilotTerms.version, recipient: pilotTerms.recipient, purpose: pilotTerms.purpose,
-      permitted_field: pilotTerms.fields[0], retention_days: pilotTerms.retentionDays, reward_cents: input.rewardCents,
-      currency: 'USD', expires_at: input.expiresAt,
-    }).onConflict(conflict => conflict.column('source_event_id').doNothing()).returningAll().executeTakeFirst();
+  return { participantId, sourceEventId };
+}
 
-    if (inserted) {
-      if (inserted.expires_at <= await now(tx)) throw new StoreError('expired', 'Offer has already expired');
-      if (analyticsEnabled) await enqueue(tx, inserted, ['offer_created']);
-      return present(tx, inserted);
-    }
-    const existing = await tx.selectFrom('offers').selectAll().where('participant_id', '=', participantId)
-      .where('source_event_id', '=', sourceEventId).executeTakeFirst();
-    if (!existing) throw new StoreError('not_found', 'Source event unavailable');
-    if (existing.reward_cents !== input.rewardCents || existing.expires_at.getTime() !== input.expiresAt.getTime()) {
-      throw new StoreError('conflict', 'Source event already has a different quote');
-    }
-    return present(tx, existing);
-  });
+export async function createOffer(db: Db, input: CreateOffer): Promise<Offer> {
+  validateQuote(input);
+  return db.transaction().execute(tx => issueOffer(tx, input));
+}
+
+/** Issue or recover the quote for one source event inside the caller's transaction. */
+export async function issueOffer(tx: Tx, input: CreateOffer): Promise<Offer> {
+  const { participantId, sourceEventId } = validateQuote(input);
+  const analyticsEnabled = await lockParticipant(tx, participantId, true);
+  const inserted = await tx.insertInto('offers').values({
+    id: randomUUID(), participant_id: participantId, source_event_id: sourceEventId, analytics_id: randomUUID(),
+    terms_version: pilotTerms.version, recipient: pilotTerms.recipient, purpose: pilotTerms.purpose,
+    permitted_field: pilotTerms.fields[0], retention_days: pilotTerms.retentionDays, reward_cents: input.rewardCents,
+    currency: 'USD', expires_at: input.expiresAt,
+  }).onConflict(conflict => conflict.column('source_event_id').doNothing()).returningAll().executeTakeFirst();
+
+  if (inserted) {
+    if (inserted.expires_at <= await now(tx)) throw new StoreError('expired', 'Offer has already expired');
+    if (analyticsEnabled) await enqueue(tx, inserted, ['offer_created']);
+    return present(tx, inserted);
+  }
+  const existing = await tx.selectFrom('offers').selectAll().where('participant_id', '=', participantId)
+    .where('source_event_id', '=', sourceEventId).executeTakeFirst();
+  if (!existing) throw new StoreError('not_found', 'Source event unavailable');
+  if (existing.reward_cents !== input.rewardCents || existing.expires_at.getTime() !== input.expiresAt.getTime()) {
+    throw new StoreError('conflict', 'Source event already has a different quote');
+  }
+  return present(tx, existing);
 }
 
 export async function getOffer(db: Db, participantId: string, offerId: string): Promise<Offer> {
@@ -162,19 +173,20 @@ export async function getOffer(db: Db, participantId: string, offerId: string): 
   return present(db, row);
 }
 
-/** The participant's inbox: every pending offer (up to `pendingLimit`), then the most recent decided or expired ones. */
+/** The participant's inbox: every pending offer (up to `pendingLimit`), then the most recent decided, expired or withdrawn ones. */
 export async function listOffers(db: Db, participantId: string, historyLimit = 50, pendingLimit = 100): Promise<Offer[]> {
   const owned = db.selectFrom('offers')
     .leftJoin('offer_decisions', 'offer_decisions.offer_id', 'offers.id')
-    .selectAll('offers').select('offer_decisions.decision')
+    .leftJoin('offer_withdrawals', 'offer_withdrawals.offer_id', 'offers.id')
+    .selectAll('offers').select(['offer_decisions.decision', 'offer_withdrawals.withdrawn_at as withdrawn'])
     .select(eb => eb('offers.expires_at', '<=', sql<Date>`statement_timestamp()`).as('expired'))
     .where('offers.participant_id', '=', uuid(participantId));
-  const open = sql<boolean>`offer_decisions.decision IS NULL AND offers.expires_at > statement_timestamp()`;
+  const open = sql<boolean>`offer_decisions.decision IS NULL AND offer_withdrawals.offer_id IS NULL AND offers.expires_at > statement_timestamp()`;
   const [pending, history] = await Promise.all([
     owned.where(open).orderBy('offers.created_at', 'desc').orderBy('offers.id').limit(pendingLimit).execute(),
     owned.where(sql<boolean>`NOT (${open})`).orderBy('offers.created_at', 'desc').orderBy('offers.id').limit(historyLimit).execute(),
   ]);
-  return [...pending, ...history].map(({ decision, expired, ...row }) => toOffer(row, decision, expired));
+  return [...pending, ...history].map(({ decision, withdrawn, expired, ...row }) => toOffer(row, decision, withdrawn, expired));
 }
 
 export async function decideOffer(db: Db, input: OfferDecision): Promise<Offer> {
@@ -208,6 +220,9 @@ export async function decideOffer(db: Db, input: OfferDecision): Promise<Offer> 
       return present(tx, offer);
     }
 
+    const withdrawal = await tx.selectFrom('offer_withdrawals').select('offer_id')
+      .where('offer_id', '=', offer.id).executeTakeFirst();
+    if (withdrawal) throw new StoreError('withdrawn', 'Offer withdrawn');
     const decidedAt = await now(tx);
     if (offer.expires_at <= decidedAt) throw new StoreError('expired', 'Offer expired');
     await tx.insertInto('offer_decisions').values({

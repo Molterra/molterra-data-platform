@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { demoRewardCents } from '../packages/contracts/demo.ts';
 import { createOffer, migrate, openDatabase, purgeExpiredContributions, purgeExpiredSessions, resolveParticipant } from '../packages/db/index.ts';
 import { coreApiOrigin } from '../apps/api/core-identity.ts';
+import { purgeSourceDeliveries, sourceHealth } from '../packages/db/sources.ts';
 import { dispatchNext } from '../packages/analytics/dispatch.ts';
 import { posthogSender } from '../packages/analytics/transport.ts';
 
@@ -20,6 +21,10 @@ async function run() {
       case 'purge':
         console.log('Expired contributions removed:', String(await purgeExpiredContributions(db)));
         console.log('Expired sessions removed:', String(await purgeExpiredSessions(db)));
+        console.log('Source delivery digests removed:', String(await purgeSourceDeliveries(db)));
+        break;
+      case 'health':
+        console.log(JSON.stringify(await sourceHealth(db, 'square'), null, 2));
         break;
       case 'synthetic-offer': {
         // Development only: places one synthetic offer in a Core account's inbox.
@@ -47,7 +52,7 @@ async function run() {
         break;
       }
       default:
-        throw new ConfigurationError('Expected migrate, purge, dispatch or synthetic-offer.');
+        throw new ConfigurationError('Expected migrate, purge, dispatch, synthetic-offer or health.');
     }
   } finally {
     await db.destroy();
@@ -59,7 +64,7 @@ run().catch((error: unknown) => {
   // distinguish authentication, connectivity and schema failures without exposing values.
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
   const safeCode = typeof code === 'string' && /^[A-Z0-9_]{3,24}$/.test(code) ? code : 'UNKNOWN';
-  const operation = ['migrate', 'purge', 'dispatch'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
+  const operation = ['migrate', 'purge', 'dispatch', 'health'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
   console.error(error instanceof ConfigurationError ? error.message : 'Consumer ' + operation + ' failed (' + safeCode + ').');
   process.exitCode = 1;
 });

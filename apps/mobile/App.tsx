@@ -4,7 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { demoCategory, previewQuote, type Decision, type DemoQuote } from '../../packages/contracts/demo';
 
 const money = (cents: number) => '$' + (cents / 100).toFixed(2);
-const label = { pending: 'Ready to review', accepted: 'Approved', declined: 'Declined', expired: 'Expired' };
+const label = { pending: 'Ready to review', accepted: 'Approved', declined: 'Declined', expired: 'Expired', withdrawn: 'Withdrawn' };
 
 function Action({ title, onPress, quiet = false, disabled = false }: {
   title: string; onPress: () => void; quiet?: boolean; disabled?: boolean;
@@ -84,6 +84,7 @@ function OfferInbox() {
               ? 'Molterra offers ' + money(quote.rewardCents) + ' for one sample category.'
               : status === 'accepted' ? 'You approved the sample category and earned ' + money(quote.rewardCents) + ' in this preview.'
               : status === 'declined' ? 'You declined this offer. The category was withheld.'
+              : status === 'withdrawn' ? 'The purchase was refunded, so this offer was withdrawn.'
               : 'The offer expired before a decision was recorded.'}</Text>
             {status === 'pending' && <Action title="Review offer" onPress={() => setReviewing(true)} />}
           </View>
