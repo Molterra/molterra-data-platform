@@ -383,6 +383,8 @@ const governance: Migration = {
         n_contributions integer; n_offers integer; n_events integer; n_retained integer; ids uuid[] := '{}';
         repeat boolean;
       BEGIN
+        -- Square intake locks a purchase before its participant; take them in the same order.
+        PERFORM 1 FROM source_purchases p JOIN offers o ON o.id = p.offer_id WHERE o.participant_id = target FOR UPDATE OF p;
         PERFORM 1 FROM participants WHERE id = target FOR UPDATE;
         IF NOT FOUND THEN RAISE EXCEPTION 'participant not found' USING ERRCODE = 'P0002'; END IF;
         repeat := EXISTS (SELECT 1 FROM participant_erasures WHERE participant_id = target);

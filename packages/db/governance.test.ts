@@ -293,6 +293,30 @@ test('a session opened while erasure runs is refused, and the deletion role purg
   assert.match(String(await racing), /erased/);
 });
 
+test('erasure waits for a Square refund holding the purchase instead of deadlocking', async () => {
+  const participantId = await resolveParticipant(app, { issuer: 'https://core.test', subject: randomUUID() });
+  const subjectRef = randomUUID();
+  const purchaseRef = randomUUID();
+  await linkSource(app, { participantId, source: 'square', subjectRef });
+  const offered = await recordPurchase(app, {
+    source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef, occurredAt: new Date(), rewardCents: 25, offerTtlMs: 3_600_000,
+  });
+  assert.equal(offered.reason, 'offer_created');
+  const { purchase_ref: storedRef } = await owner.selectFrom('source_purchases').select('purchase_ref')
+    .where('offer_id', '=', 'offerId' in offered ? offered.offerId : '').executeTakeFirstOrThrow();
+
+  let erasing: Promise<unknown> | undefined;
+  await owner.transaction().execute(async tx => {
+    // The lock order of recordRefund: the purchase row, then its participant.
+    await sql`SELECT 1 FROM source_purchases WHERE purchase_ref = ${storedRef} FOR UPDATE`.execute(tx);
+    erasing = eraseParticipant(deletion, participantId);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    await sql`SELECT 1 FROM participants WHERE id = ${participantId} FOR UPDATE`.execute(tx);
+  });
+  assert.equal((await erasing as { offersDeleted: number }).offersDeleted, 1);
+  assert.deepEqual(await owner.selectFrom('source_purchases').select('purchase_ref').where('purchase_ref', '=', storedRef).execute(), []);
+});
+
 test('migrations run as a schema owner without superuser rights', async () => {
   const migrator = 'migrator_test_' + randomUUID().replaceAll('-', '').slice(0, 12);
   const schema = migrator + '_schema';
