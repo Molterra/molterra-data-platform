@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { demoRewardCents } from '../packages/contracts/demo.ts';
 import {
   createOffer, eraseParticipant, migrate, openDatabase, resolveParticipant, retentionAlerts, retentionStatus,
-  sweepExpiredSessions, sweepRetention,
+  sweepExpiredSessions, sweepRetention, sweepSourceDeliveries,
 } from '../packages/db/index.ts';
 import { coreApiOrigin } from '../apps/api/core-identity.ts';
+import { sourceHealth } from '../packages/db/sources.ts';
 import { dispatchNext } from '../packages/analytics/dispatch.ts';
 import { posthogSender } from '../packages/analytics/transport.ts';
 
@@ -26,12 +27,16 @@ async function run() {
         const sweep = await sweepRetention(db);
         const status = await retentionStatus(db);
         const sessions = await sweepExpiredSessions(db);
-        console.log({ deleted: String(sweep.deleted), late: String(sweep.late), overdue: String(status.overdueRows), expiredSessions: String(sessions) });
+        const deliveries = await sweepSourceDeliveries(db);
+        console.log({ deleted: String(sweep.deleted), late: String(sweep.late), overdue: String(status.overdueRows), expiredSessions: String(sessions), sourceDeliveries: String(deliveries) });
         const alerts = retentionAlerts(status, new Date(), sweep);
         for (const alert of alerts) console.error('Retention alert: ' + alert);
         if (alerts.length) process.exitCode = 1;
         break;
       }
+      case 'health':
+        console.log(JSON.stringify(await sourceHealth(db, 'square'), null, 2));
+        break;
       case 'retention-status': {
         const alerts = retentionAlerts(await retentionStatus(db), new Date());
         for (const alert of alerts) console.error('Retention alert: ' + alert);
@@ -78,7 +83,7 @@ async function run() {
         break;
       }
       default:
-        throw new ConfigurationError('Expected migrate, retention, retention-status, erase, dispatch or synthetic-offer.');
+        throw new ConfigurationError('Expected migrate, retention, retention-status, erase, dispatch, synthetic-offer or health.');
     }
   } finally {
     await db.destroy();
@@ -90,7 +95,7 @@ run().catch((error: unknown) => {
   // distinguish authentication, connectivity and schema failures without exposing values.
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
   const safeCode = typeof code === 'string' && /^[A-Z0-9_]{3,24}$/.test(code) ? code : 'UNKNOWN';
-  const operation = ['migrate', 'purge', 'retention', 'retention-status', 'erase', 'dispatch'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
+  const operation = ['migrate', 'purge', 'retention', 'retention-status', 'erase', 'dispatch', 'health'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
   console.error(error instanceof ConfigurationError ? error.message : 'Consumer ' + operation + ' failed (' + safeCode + ').');
   process.exitCode = 1;
 });

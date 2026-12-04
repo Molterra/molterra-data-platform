@@ -9,6 +9,8 @@
     "mobile": "npm run start --workspace apps/mobile --",
     "api": "node apps/api/server.ts",
     "offer:synthetic": "node scripts/database.ts synthetic-offer",
+    "sources:api": "node apps/api/sources.ts",
+    "sources:health": "node scripts/database.ts health",
     "db:migrate": "node scripts/database.ts migrate",
     "db:purge": "node scripts/database.ts retention",
     "db:retention": "node scripts/database.ts retention",
@@ -17,7 +19,7 @@
     "analytics:dispatch": "node scripts/database.ts dispatch",
     "analytics:dashboard": "node packages/analytics/provision.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/mobile/tsconfig.json",
-    "test": "node --test packages/analytics/*.test.ts packages/db/*.test.ts apps/api/*.test.ts"
+    "test": "node --test packages/analytics/*.test.ts packages/db/*.test.ts packages/sources/*.test.ts apps/api/*.test.ts"
   },
   "dependencies": {
     "kysely": "~0.28.8",

@@ -116,6 +116,59 @@ const participantIdentity: Migration = {
   },
 };
 
+// Square intake keeps keyed digests of source identifiers only. Payment IDs,
+// customer IDs, merchant IDs, amounts and receipts never reach these tables.
+const sourceIntake: Migration = {
+  async up(db) {
+    await sql`
+      CREATE TABLE source_links (
+        id uuid PRIMARY KEY,
+        participant_id uuid NOT NULL REFERENCES participants(id),
+        source text NOT NULL CHECK (source = 'square'),
+        subject_ref uuid NOT NULL,
+        linked_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        unlinked_at timestamptz,
+        CHECK (unlinked_at IS NULL OR unlinked_at >= linked_at)
+      );
+      CREATE UNIQUE INDEX source_links_active_subject ON source_links (source, subject_ref) WHERE unlinked_at IS NULL;
+      CREATE INDEX source_links_participant ON source_links (participant_id);
+      CREATE TABLE source_deliveries (
+        source text NOT NULL CHECK (source = 'square'),
+        delivery_ref uuid NOT NULL,
+        received_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        PRIMARY KEY (source, delivery_ref)
+      );
+      CREATE INDEX source_deliveries_received ON source_deliveries (received_at);
+      CREATE TABLE source_purchases (
+        source text NOT NULL CHECK (source = 'square'),
+        purchase_ref uuid NOT NULL,
+        offer_id uuid UNIQUE REFERENCES offers(id),
+        source_occurred_at timestamptz,
+        received_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        offered_at timestamptz,
+        refunded_at timestamptz,
+        PRIMARY KEY (source, purchase_ref),
+        CHECK ((offer_id IS NULL) = (offered_at IS NULL))
+      );
+      CREATE TABLE offer_withdrawals (
+        offer_id uuid PRIMARY KEY REFERENCES offers(id),
+        reason text NOT NULL CHECK (reason = 'purchase_refunded'),
+        withdrawn_at timestamptz NOT NULL DEFAULT clock_timestamp()
+      );
+      CREATE TRIGGER withdrawals_immutable BEFORE UPDATE OR DELETE ON offer_withdrawals
+        FOR EACH ROW EXECUTE FUNCTION reject_foundation_history_edit();
+      CREATE TABLE source_health_counts (
+        source text NOT NULL CHECK (source = 'square'),
+        outcome text NOT NULL CHECK (outcome IN ('accepted', 'duplicate', 'ignored', 'rejected')),
+        reason text NOT NULL CHECK (reason ~ '^[a-z_]{1,32}$'),
+        count bigint NOT NULL DEFAULT 0 CHECK (count >= 0),
+        last_at timestamptz NOT NULL,
+        PRIMARY KEY (source, outcome, reason)
+      );
+    `.execute(db);
+  },
+};
+
 // Group roles are cluster-wide and NOLOGIN. Operators grant them to dedicated logins;
 // the login that runs migrations owns the schema and is never used by the service.
 export const databaseRoles = {
@@ -140,7 +193,7 @@ const governance: Migration = {
         IF EXISTS (SELECT 1 FROM unnest(ARRAY[${names}]) AS wanted(name)
             WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = wanted.name))
           AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolcreaterole)) THEN
-          RAISE EXCEPTION 'Migration 003 creates the consumer database roles; run it once as a login with CREATEROLE'
+          RAISE EXCEPTION 'Migration 004 creates the consumer database roles; run it once as a login with CREATEROLE'
             USING ERRCODE = '42501', HINT = 'Locally: ALTER ROLE <you> CREATEROLE, or migrate as the cluster superuser.';
         END IF;
         FOREACH r IN ARRAY ARRAY[${names}] LOOP
@@ -226,6 +279,9 @@ const governance: Migration = {
       DROP TRIGGER decisions_immutable ON offer_decisions;
       CREATE TRIGGER decisions_immutable BEFORE UPDATE OR DELETE ON offer_decisions
         FOR EACH ROW EXECUTE FUNCTION guard_offer_history();
+      DROP TRIGGER withdrawals_immutable ON offer_withdrawals;
+      CREATE TRIGGER withdrawals_immutable BEFORE UPDATE OR DELETE ON offer_withdrawals
+        FOR EACH ROW EXECUTE FUNCTION guard_offer_history();
 
       CREATE FUNCTION reject_erased_participant() RETURNS trigger LANGUAGE plpgsql ${path} AS $$
       DECLARE subject uuid;
@@ -254,6 +310,15 @@ const governance: Migration = {
         FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
       CREATE TRIGGER sessions_not_erased BEFORE INSERT ON consumer_sessions
         FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
+      CREATE TRIGGER source_links_not_erased BEFORE INSERT ON source_links
+        FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
+
+      -- Delivery digests back only retry deduplication; the deletion job removes week-old ones.
+      CREATE FUNCTION purge_source_deliveries() RETURNS bigint
+        LANGUAGE sql VOLATILE SECURITY DEFINER ${path} AS $$
+        WITH gone AS (DELETE FROM source_deliveries WHERE received_at < clock_timestamp() - interval '7 days' RETURNING 1)
+        SELECT count(*) FROM gone
+      $$;
 
       -- The deletion job removes only expired sessions, never live ones.
       CREATE FUNCTION purge_expired_sessions() RETURNS bigint
@@ -330,6 +395,9 @@ const governance: Migration = {
         END IF;
         DELETE FROM consumer_sessions WHERE participant_id = target;
         DELETE FROM participant_identities WHERE participant_id = target;
+        DELETE FROM source_links WHERE participant_id = target;
+        DELETE FROM source_purchases p USING offers o WHERE p.offer_id = o.id AND o.participant_id = target;
+        DELETE FROM offer_withdrawals w USING offers o WHERE w.offer_id = o.id AND o.participant_id = target;
         DELETE FROM analytics_outbox WHERE participant_id = target;
         GET DIAGNOSTICS n_events = ROW_COUNT;
         DELETE FROM contributions c USING offers o WHERE c.offer_id = o.id AND o.participant_id = target;
@@ -379,7 +447,7 @@ const governance: Migration = {
       $$;
 
       REVOKE ALL ON FUNCTION accepted_category_differs(uuid, text), run_retention_sweep(),
-        purge_expired_sessions(), erase_participant(uuid), read_contributions(text, uuid) FROM PUBLIC;
+        purge_expired_sessions(), purge_source_deliveries(), erase_participant(uuid), read_contributions(text, uuid) FROM PUBLIC;
       GRANT USAGE ON SCHEMA ${s} TO ${app}, ${reporting}, ${deletion};
 
       GRANT SELECT, INSERT ON participants, offers, offer_decisions TO ${app};
@@ -387,6 +455,10 @@ const governance: Migration = {
       GRANT INSERT ON contributions TO ${app};
       GRANT SELECT, INSERT ON reward_transfers, participant_identities TO ${app};
       GRANT SELECT, INSERT, DELETE ON consumer_sessions TO ${app};
+      GRANT SELECT, INSERT ON source_deliveries, offer_withdrawals TO ${app};
+      GRANT SELECT, INSERT, UPDATE (unlinked_at) ON source_links TO ${app};
+      GRANT SELECT, INSERT, UPDATE (offer_id, offered_at, refunded_at) ON source_purchases TO ${app};
+      GRANT SELECT, INSERT, UPDATE (count, last_at) ON source_health_counts TO ${app};
       GRANT SELECT, INSERT, DELETE ON analytics_outbox TO ${app};
       GRANT UPDATE (sent_at, attempts, next_attempt_at) ON analytics_outbox TO ${app};
       GRANT SELECT ON participant_erasures TO ${app};
@@ -399,7 +471,10 @@ const governance: Migration = {
       GRANT EXECUTE ON FUNCTION read_contributions(text, uuid) TO ${reporting};
 
       GRANT SELECT ON retention_status TO ${deletion};
-      GRANT EXECUTE ON FUNCTION run_retention_sweep(), purge_expired_sessions(), erase_participant(uuid) TO ${deletion};
+      GRANT EXECUTE ON FUNCTION run_retention_sweep(), purge_expired_sessions(), purge_source_deliveries(),
+        erase_participant(uuid) TO ${deletion};
+      GRANT SELECT ON source_health_counts, offer_withdrawals TO ${reporting};
+      GRANT SELECT (source, source_occurred_at, offered_at) ON source_purchases TO ${reporting};
     `.execute(db);
   },
 };
@@ -415,7 +490,8 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
     provider: { getMigrations: async () => ({
       '001_contributor_foundation': foundation,
       '002_participant_identity': participantIdentity,
-      '003_data_governance': governance,
+      '003_square_source_intake': sourceIntake,
+      '004_data_governance': governance,
     }) },
   });
   const { error } = await migrator.migrateToLatest();

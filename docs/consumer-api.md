@@ -23,12 +23,12 @@ All requests are from a native client. A request carrying `Origin` or `Sec-Fetch
 | --- | --- | --- |
 | `POST /v1/session` | `Bearer <Core accessToken>` | `201 {"token":"mcs_…","expiresAt":"…"}` |
 | `DELETE /v1/session` | `Bearer <consumer token>` | `204`; the token stops working |
-| `GET /v1/offers` | `Bearer <consumer token>` | `200 {"offers":[Offer…]}` every pending offer (up to 100) first, then the 50 most recent decided or expired ones |
+| `GET /v1/offers` | `Bearer <consumer token>` | `200 {"offers":[Offer…]}` every pending offer (up to 100) first, then the 50 most recent decided, expired or withdrawn ones |
 | `GET /v1/offers/{offerId}` | `Bearer <consumer token>` | `200 Offer` |
 | `POST /v1/offers/{offerId}/decision` | `Bearer <consumer token>`, `Content-Type: application/json` | `200 Offer` with the recorded status |
 | `GET /v1/credits` | `Bearer <consumer token>` | `200 {"balanceCents":25,"currency":"USD","simulated":true,"credits":[{"offerId","amountCents","recordedAt"}]}` |
 
-`Offer` is `{"offerId","status":"pending|accepted|declined|expired","rewardCents","currency":"USD","simulated":true,"expiresAt","terms":{"version","recipient","purpose","retentionDays","fields":["purchase_category"]}}`. Participant and analytics IDs never leave the server.
+`Offer` is `{"offerId","status":"pending|accepted|declined|expired|withdrawn","rewardCents","currency":"USD","simulated":true,"expiresAt","terms":{"version","recipient","purpose","retentionDays","fields":["purchase_category"]}}`. Participant and analytics IDs never leave the server.
 
 A decision body is exactly `{"decision":"accept","category":"groceries|transport|dining|other"}` or `{"decision":"decline"}`, at most 256 bytes. Any other key, a duplicate key or a category on a decline returns `400 invalid_input`.
 
@@ -38,6 +38,7 @@ A decision body is exactly `{"decision":"accept","category":"groceries|transport
 | `404 not_found` | The offer does not exist or belongs to another participant. The two cases are indistinguishable. |
 | `409 conflict` | A different decision is already recorded. Repeating the same decision returns `200` and never issues a second credit. |
 | `410 expired` | The offer expired before the decision. |
+| `410 withdrawn` | The purchase was refunded before the decision. |
 | `415 json_required` | Missing JSON content type on a decision. |
 
 ## Running locally

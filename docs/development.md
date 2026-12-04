@@ -15,7 +15,7 @@ npm run typecheck
 npm test
 ```
 
-Migration `003_data_governance` creates cluster-wide group roles, so the first migration on a cluster needs a login with `CREATEROLE` (the default local superuser has it). Otherwise it stops with a hint.
+Migration `004_data_governance` creates cluster-wide group roles, so the first migration on a cluster needs a login with `CREATEROLE` (the default local superuser has it). Otherwise it stops with a hint.
 
 Database tests create private schemas, run the actual migrations and remove those schemas after the assertions. A missing connection fails the suite. API tests stand in for Core with a local verifier. `npm run offer:synthetic -- <core-user-uuid>` places a synthetic offer in a local account's inbox. No real account or payout credential is required.
 
@@ -48,9 +48,9 @@ Migration `002_data_governance` creates three `NOLOGIN` group roles without admi
 | Login | Role | May do |
 | --- | --- | --- |
 | Migrations | Owns the schema; `CREATEROLE`, not superuser | Run `npm run db:migrate` during deploys only; the API does not migrate at startup |
-| API and analytics dispatcher | `molterra_consumer_app` | Link Core sign-ins, open and close sessions, create offers, decisions, categories and credits, read credits, and deliver or revoke analytics. It cannot read categories, rewrite history, delete fields or run DDL. |
-| Retention sweep and erasure | `molterra_consumer_deletion` | Run the sweep, delete expired sessions, run erasure and read the overdue status |
-| Reporting and access requests | `molterra_consumer_reporting` | Read offer terms without merchant or analytics links, decisions, the ledger, sweeps, erasures and the access log; read categories only through `read_contributions` |
+| API, Square intake and analytics dispatcher | `molterra_consumer_app` | Link Core sign-ins and Square subjects, open and close sessions, record source deliveries, purchases, refunds and health counts, create offers, decisions, categories and credits, read credits, and deliver or revoke analytics. It cannot read categories, rewrite history, delete fields or run DDL. |
+| Retention sweep and erasure | `molterra_consumer_deletion` | Run the sweep, delete expired sessions and week-old delivery digests, run erasure and read the overdue status |
+| Reporting and access requests | `molterra_consumer_reporting` | Read offer terms without merchant or analytics links, decisions, withdrawals, the ledger, sweeps, erasures, source health and purchase timing, and the access log; read categories only through `read_contributions` |
 
 ```sql
 CREATE ROLE consumer_api LOGIN PASSWORD '…' IN ROLE molterra_consumer_app;
@@ -66,7 +66,7 @@ The workflow `.github/workflows/retention.yml` runs it hourly. To enable it, cre
 
 ### Whole-account erasure
 
-After the participant's identity and request are verified, run `npm run db:erase -- <participant-id>` as the deletion login. It is idempotent and serializes with offers and decisions for that participant. It deletes the Core sign-in link, sessions, every category, every analytics outbox row and every unpaid offer and decision. A later sign-in with the same Core account starts a new participant. It replaces the merchant event reference and analytics ID on paid offers and turns analytics off. It then records the erasure, which blocks new offers, decisions and analytics for that participant ID. The first run prints every original offer-scoped analytics ID, since an event can reach PostHog without being marked sent. Delete those distinct IDs in the consumer PostHog project; unknown IDs are harmless. A repeat run changes nothing and prints none. What stays and why is listed in the [register](privacy-security-register.md#what-erasure-keeps).
+After the participant's identity and request are verified, run `npm run db:erase -- <participant-id>` as the deletion login. It is idempotent and serializes with offers and decisions for that participant. It deletes the Core sign-in link, sessions, Square links, Square purchase digests and refund withdrawals for its offers, every category, every analytics outbox row and every unpaid offer and decision. A later sign-in with the same Core account starts a new participant. It replaces the merchant event reference and analytics ID on paid offers and turns analytics off. It then records the erasure, which blocks new offers, decisions, analytics, sessions and source links for that participant ID. The first run prints every original offer-scoped analytics ID, since an event can reach PostHog without being marked sent. Delete those distinct IDs in the consumer PostHog project; unknown IDs are harmless. A repeat run changes nothing and prints none. What stays and why is listed in the [register](privacy-security-register.md#what-erasure-keeps).
 
 ### Contribution access log
 

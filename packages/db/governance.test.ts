@@ -8,6 +8,7 @@ import {
   createOffer, databaseRoles, decideOffer, eraseParticipant, getOffer, migrate, openDatabase, openSession, readContributions, resolveParticipant, sweepExpiredSessions, authenticateSession,
   retentionAlerts, retentionStatus, setAnalyticsConsent, StoreError, sweepRetention,
 } from './index.ts';
+import { linkSource, recordPurchase, recordRefund, sourceHealth } from './sources.ts';
 import type { CreateOffer, Database } from './index.ts';
 
 const connectionString = process.env.DATABASE_URL;
@@ -189,6 +190,19 @@ test('erasure removes the account except the balanced ledger and blocks further 
   const identity = { issuer: 'https://core.test', subject: randomUUID() };
   const participantId = await resolveParticipant(app, identity);
   await openSession(app, participantId);
+  const subjectRef = randomUUID();
+  await linkSource(app, { participantId, source: 'square', subjectRef });
+  const purchase = (purchaseRef: string) => recordPurchase(app, {
+    source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef, occurredAt: new Date(), rewardCents: 25, offerTtlMs: 3_600_000,
+  });
+  const refundedRef = randomUUID();
+  const refunded = await purchase(refundedRef);
+  assert.equal(refunded.outcome, 'accepted');
+  assert.equal((await recordRefund(app, { source: 'square', deliveryRef: randomUUID(), purchaseRef: refundedRef })).reason, 'offer_withdrawn');
+  assert.equal((await sourceHealth(reporting, 'square')).offerLatencyMs.samples >= 1, true);
+  const refundedOffer = 'offerId' in refunded ? refunded.offerId : '';
+  const { analytics_id: refundedAnalyticsId } = await owner.selectFrom('offers').select('analytics_id')
+    .where('id', '=', refundedOffer).executeTakeFirstOrThrow();
   const bystander = quote();
   const bystanderOffer = await createOffer(owner, bystander);
   await decideOffer(owner, { participantId: bystander.participantId, offerId: bystanderOffer.id, decision: 'accept', category: 'dining' });
@@ -205,8 +219,8 @@ test('erasure removes the account except the balanced ledger and blocks further 
 
   const erased = await eraseParticipant(deletion, participantId);
   assert.deepEqual({ ...erased, erasedAt: undefined }, {
-    erasedAt: undefined, contributionsDeleted: 1, offersDeleted: 2, analyticsEventsDeleted: 6, ledgerOffersRetained: 1,
-    analyticsIds: [paid.analyticsId, declined.analyticsId, pending.analyticsId].sort(),
+    erasedAt: undefined, contributionsDeleted: 1, offersDeleted: 3, analyticsEventsDeleted: 6, ledgerOffersRetained: 1,
+    analyticsIds: [paid.analyticsId, declined.analyticsId, pending.analyticsId, refundedAnalyticsId].sort(),
   });
 
   const offers = await owner.selectFrom('offers').selectAll().where('participant_id', '=', participantId).execute();
@@ -230,6 +244,13 @@ test('erasure removes the account except the balanced ledger and blocks further 
   assert.deepEqual(await owner.selectFrom('consumer_sessions').select('token_hash').where('participant_id', '=', participantId).execute(), []);
   assert.notEqual(await resolveParticipant(app, identity), participantId);
   await assert.rejects(openSession(app, participantId), /erased/);
+  assert.deepEqual(await owner.selectFrom('source_links').select('id').where('participant_id', '=', participantId).execute(), []);
+  assert.deepEqual(await owner.selectFrom('source_purchases').select('purchase_ref').where('purchase_ref', '=', refundedRef).execute(), []);
+  assert.deepEqual(await owner.selectFrom('offer_withdrawals').select('offer_id').where('offer_id', '=', refundedOffer).execute(), []);
+  assert.equal((await purchase(randomUUID())).reason, 'unlinked');
+  await assert.rejects(linkSource(app, { participantId, source: 'square', subjectRef }), storeCode('not_found'));
+  await assert.rejects(owner.insertInto('source_links').values({ id: randomUUID(), participant_id: participantId, source: 'square', subject_ref: randomUUID() })
+    .execute(), /participant account was erased/);
 
   const again = await eraseParticipant(deletion, participantId);
   assert.equal(again.erasedAt.getTime(), erased.erasedAt.getTime());
@@ -300,6 +321,11 @@ const relationPolicies: Record<string, { app: string; reporting: string; deletio
   contributions: { app: 'INSERT', reporting: '', deletion: '', erasure: 'deleted' },
   reward_transfers: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept' },
   participant_identities: { app: 'INSERT, SELECT', reporting: '', deletion: '', erasure: 'deleted' },
+  source_links: { app: 'INSERT, SELECT, UPDATE(unlinked_at)', reporting: '', deletion: '', erasure: 'deleted' },
+  source_deliveries: { app: 'INSERT, SELECT', reporting: '', deletion: '', erasure: 'no participant data; purged after 7 days' },
+  source_purchases: { app: 'INSERT, SELECT, UPDATE(offer_id)', reporting: 'SELECT(timing only)', deletion: '', erasure: 'deleted' },
+  offer_withdrawals: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'deleted with the unpaid offer' },
+  source_health_counts: { app: 'INSERT, SELECT, UPDATE(count)', reporting: 'SELECT', deletion: '', erasure: 'no participant data' },
   consumer_sessions: { app: 'DELETE, INSERT, SELECT', reporting: '', deletion: '', erasure: 'deleted' },
   analytics_outbox: { app: 'DELETE, INSERT, SELECT, UPDATE(delivery)', reporting: '', deletion: '', erasure: 'deleted' },
   participant_erasures: { app: 'SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept: blocks re-intake' },

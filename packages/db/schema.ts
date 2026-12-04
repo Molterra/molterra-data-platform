@@ -95,6 +95,40 @@ export interface Database {
     oldest_overdue_seconds: string;
     last_sweep_at: Date | null;
   };
+  source_links: {
+    id: string;
+    participant_id: string;
+    source: 'square';
+    subject_ref: string;
+    linked_at: Instant;
+    unlinked_at: Date | null;
+  };
+  source_deliveries: {
+    source: 'square';
+    delivery_ref: string;
+    received_at: Instant;
+  };
+  source_purchases: {
+    source: 'square';
+    purchase_ref: string;
+    offer_id: string | null;
+    source_occurred_at: Date | null;
+    received_at: Instant;
+    offered_at: Date | null;
+    refunded_at: Date | null;
+  };
+  offer_withdrawals: {
+    offer_id: string;
+    reason: 'purchase_refunded';
+    withdrawn_at: Instant;
+  };
+  source_health_counts: {
+    source: 'square';
+    outcome: 'accepted' | 'duplicate' | 'ignored' | 'rejected';
+    reason: string;
+    count: Generated<string>;
+    last_at: Date;
+  };
 }
 
 export function openDatabase(connectionString: string): Kysely<Database> {

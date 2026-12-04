@@ -50,6 +50,12 @@ export async function sweepExpiredSessions(db: Db): Promise<bigint> {
   return BigInt(row?.n ?? 0);
 }
 
+/** Deletes source delivery digests older than seven days. */
+export async function sweepSourceDeliveries(db: Db): Promise<bigint> {
+  const { rows: [row] } = await sql<{ n: string }>`SELECT purge_source_deliveries() AS n`.execute(db);
+  return BigInt(row?.n ?? 0);
+}
+
 export async function retentionStatus(db: Db): Promise<RetentionStatus> {
   const row = await db.selectFrom('retention_status').selectAll().executeTakeFirstOrThrow();
   return {
