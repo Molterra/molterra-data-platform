@@ -35,6 +35,7 @@ Founding-materials files live in the founding team's shared folder, not in this 
 | [EC-21](#ec-21) | Does the 24-hour expiry favour people who check their phone often? | Sampling | Open |
 | [EC-22](#ec-22) | Is "kept 30 days" true everywhere the data lives? | Privacy | Open |
 | [EC-24](#ec-24) | Does a study link one person's records across settings, or not? | Product | Open |
+| [EC-26](#ec-26) | Will people change how they shop to trigger more paid offers? | Fraud | Open |
 
 The concerns under [Needs more research](#needs-more-research) (EC-10, 11, 13, 14, 20, 23 and 25) are still real concerns, but need more research before they become full entries.
 
@@ -421,6 +422,31 @@ The concerns under [Needs more research](#needs-more-research) (EC-10, 11, 13, 1
 - Decide explicitly, and record it in an ADR. One option: no cross-study joins by default, with a separate "link my studies" grant.
 - Or make memory a participant-directed product, kept apart from research licensing.
 - Exclude in-home video until there is a bystander and child policy.
+
+**Decision.** None yet.
+
+---
+
+<a id="ec-26"></a>
+## EC-26 · Will people change how they shop to trigger more paid offers?
+
+**Example.** A participant learns that each completed checkout at the enrolled store produces an offer. Instead of one $40 grocery run a week, they make four $10 trips, or buy a $1 item every morning, and get four or seven offers instead of one. Others move purchases from their usual store to the enrolled one. Every one of these purchases is real and correctly signed, so nothing looks wrong.
+
+**Why it matters.** This is deliberate gaming, not fraud. Unlike EC-06, where the reward nudges a borderline purchase, the participant changes their routine *in order to* earn. It inflates reward costs, and it corrupts the very thing buyers pay for: how often, where and how much people buy. A study of shopping frequency built on gamed participants measures the reward scheme, not the shopper. Incentives such as streaks make it worse (see [incentives](product/incentives.md)).
+
+**What we know**
+- Each completed Square payment with a linked customer produces one offer. Nothing in [square-intake.md](square-intake.md) limits offers per participant per day or week.
+- Duplicate events and retries never create a second offer or credit, but separate real purchases do. ([square-intake.md](square-intake.md); AGENTS.md "Money is a ledger")
+- Paying only for a particular answer encourages people to "buy something they would otherwise skip"; the proposed fix is equal rewards for every eligible answer. (*Consumer exploitation*)
+- Related: EC-06 (the reward nudges a purchase), EC-17 (refund-after-accept abuse).
+
+**Candidate workarounds**
+- **Pay per occasion, not per transaction.** Merge purchases at the same merchant within a window (for example 24 hours) into one offer, and cap paid offers per participant per week.
+- **Pay for the study, not the checkout.** A fixed reward for a weekly check-in ("what did you buy this week, if anything?") removes the reason to split baskets.
+- **Set a minimum.** The adapter already sees the amount: it could pass on only a boolean "above $X", so tiny purchases produce no offer and no amount is stored.
+- **Measure it.** Compare each participant's purchase frequency at the enrolled merchant in the weeks after enrolment against their history, or against similar non-enrolled shoppers using the merchant's aggregate data. Flag sharp jumps.
+- **Disclose it to buyers.** Report enrolled shoppers' frequency with a warning, and exclude early weeks or flagged participants from frequency studies.
+- **Don't reward volume.** Streaks and other incentives should count reporting, including "I didn't buy anything", never the number of purchases.
 
 **Decision.** None yet.
 
