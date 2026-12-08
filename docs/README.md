@@ -24,4 +24,5 @@ Start here if you are new. Read in this order:
 | Foundry projects, markings and access | [foundry/access.md](foundry/access.md) |
 | How we will use AIP | [foundry/aip.md](foundry/aip.md) |
 | Sequence of work | [roadmap.md](roadmap.md) |
+| Open problems, edge cases and workarounds | [edge-cases.md](edge-cases.md) |
 | How to contribute | [../CONTRIBUTING.md](../CONTRIBUTING.md) |
