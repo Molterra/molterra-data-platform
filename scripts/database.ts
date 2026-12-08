@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { demoRewardCents } from '../packages/contracts/demo.ts';
-import { createOffer, migrate, openDatabase, purgeExpiredContributions, purgeExpiredSessions, resolveParticipant } from '../packages/db/index.ts';
+import {
+  createOffer, eraseParticipant, migrate, openDatabase, resolveParticipant, retentionAlerts, retentionStatus,
+  sweepExpiredSessions, sweepRetention, sweepSourceDeliveries,
+} from '../packages/db/index.ts';
 import { coreApiOrigin } from '../apps/api/core-identity.ts';
-import { purgeSourceDeliveries, sourceHealth } from '../packages/db/sources.ts';
+import { sourceHealth } from '../packages/db/sources.ts';
 import { dispatchNext } from '../packages/analytics/dispatch.ts';
 import { posthogSender } from '../packages/analytics/transport.ts';
 
@@ -19,13 +22,41 @@ async function run() {
         console.log('Consumer database migrations applied.');
         break;
       case 'purge':
-        console.log('Expired contributions removed:', String(await purgeExpiredContributions(db)));
-        console.log('Expired sessions removed:', String(await purgeExpiredSessions(db)));
-        console.log('Source delivery digests removed:', String(await purgeSourceDeliveries(db)));
+      case 'retention': {
+        // Exits non-zero on any alert, so the scheduler's failure notification is the alert.
+        const sweep = await sweepRetention(db);
+        const status = await retentionStatus(db);
+        const sessions = await sweepExpiredSessions(db);
+        const deliveries = await sweepSourceDeliveries(db);
+        console.log({ deleted: String(sweep.deleted), late: String(sweep.late), overdue: String(status.overdueRows), expiredSessions: String(sessions), sourceDeliveries: String(deliveries) });
+        const alerts = retentionAlerts(status, new Date(), sweep);
+        for (const alert of alerts) console.error('Retention alert: ' + alert);
+        if (alerts.length) process.exitCode = 1;
         break;
+      }
       case 'health':
         console.log(JSON.stringify(await sourceHealth(db, 'square'), null, 2));
         break;
+      case 'retention-status': {
+        const alerts = retentionAlerts(await retentionStatus(db), new Date());
+        for (const alert of alerts) console.error('Retention alert: ' + alert);
+        if (alerts.length) process.exitCode = 1;
+        else console.log('Retention current.');
+        break;
+      }
+      case 'erase': {
+        const participantId = process.argv[3];
+        if (!participantId) throw new ConfigurationError('Pass the verified participant ID: erase <participant-uuid>.');
+        const result = await eraseParticipant(db, participantId);
+        console.log({
+          erasedAt: result.erasedAt.toISOString(), contributionsDeleted: result.contributionsDeleted,
+          offersDeleted: result.offersDeleted, analyticsEventsDeleted: result.analyticsEventsDeleted,
+          ledgerOffersRetained: result.ledgerOffersRetained,
+        });
+        // Every original offer-scoped ID. Request deletion of these distinct IDs in the consumer PostHog project.
+        if (result.analyticsIds.length) console.log('Delete in PostHog:', result.analyticsIds.join(' '));
+        break;
+      }
       case 'synthetic-offer': {
         // Development only: places one synthetic offer in a Core account's inbox.
         const subject = process.argv[3];
@@ -52,7 +83,7 @@ async function run() {
         break;
       }
       default:
-        throw new ConfigurationError('Expected migrate, purge, dispatch, synthetic-offer or health.');
+        throw new ConfigurationError('Expected migrate, retention, retention-status, erase, dispatch, synthetic-offer or health.');
     }
   } finally {
     await db.destroy();
@@ -64,7 +95,7 @@ run().catch((error: unknown) => {
   // distinguish authentication, connectivity and schema failures without exposing values.
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
   const safeCode = typeof code === 'string' && /^[A-Z0-9_]{3,24}$/.test(code) ? code : 'UNKNOWN';
-  const operation = ['migrate', 'purge', 'dispatch', 'health'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
+  const operation = ['migrate', 'purge', 'retention', 'retention-status', 'erase', 'dispatch', 'health'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
   console.error(error instanceof ConfigurationError ? error.message : 'Consumer ' + operation + ' failed (' + safeCode + ').');
   process.exitCode = 1;
 });

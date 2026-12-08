@@ -128,12 +128,12 @@ export async function recordRefund(db: Db, signal: RefundSignal): Promise<Intake
       .where('source', '=', source).where('purchase_ref', '=', purchaseRef).execute();
     if (!purchase.offer_id) return finish(tx, source, { outcome: 'ignored', reason: 'refund_without_offer' });
 
-    // Lock in the same order as a decision (participant, then offer) so the two serialize.
+    // The participant lock serializes this with a decision on the same offer.
     const owner = await tx.selectFrom('offers').select('participant_id').where('id', '=', purchase.offer_id).executeTakeFirstOrThrow();
     await lockParticipant(tx, owner.participant_id, false);
     const { expired } = await tx.selectFrom('offers')
       .select(eb => eb('expires_at', '<=', sql<Date>`statement_timestamp()`).as('expired'))
-      .where('id', '=', purchase.offer_id).forUpdate().executeTakeFirstOrThrow();
+      .where('id', '=', purchase.offer_id).executeTakeFirstOrThrow();
     const decided = await tx.selectFrom('offer_decisions').select('decision')
       .where('offer_id', '=', purchase.offer_id).executeTakeFirst();
     if (decided) return finish(tx, source, { outcome: 'ignored', reason: 'refund_after_decision' });

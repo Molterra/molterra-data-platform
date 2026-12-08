@@ -1,9 +1,10 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { pilotRewardCents } from '../../packages/contracts/demo.ts';
-import { migrate, openDatabase } from '../../packages/db/index.ts';
+import { openDatabase } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
 import { recordIgnored, recordPurchase, recordRefund, recordRejected } from '../../packages/db/sources.ts';
 import type { IntakeResult } from '../../packages/db/sources.ts';
@@ -95,7 +96,12 @@ async function main(): Promise<void> {
   const host = process.env.SOURCE_INTAKE_HOST ?? '127.0.0.1';
   const db = openDatabase(url);
   try {
-    await migrate(db);
+    await sql`SELECT 1 FROM participant_erasures, source_links LIMIT 0`.execute(db).catch((error: unknown) => {
+      if (error && typeof error === 'object' && 'code' in error && error.code === '42P01') {
+        throw new SourceConfigError('Consumer schema is not current; run npm run db:migrate as the schema owner first.');
+      }
+      throw error;
+    });
     const server = createSourceServer(db, { square, rewardCents: pilotRewardCents, offerTtlMs: 24 * 3_600_000 });
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);

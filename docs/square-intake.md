@@ -10,6 +10,7 @@ export SQUARE_WEBHOOK_SIGNATURE_KEY=...    # from the webhook subscription
 export SQUARE_WEBHOOK_URL=https://...      # notification URL exactly as registered (part of the signature)
 export SQUARE_MERCHANT_ID=...              # the pilot merchant; other merchants are discarded
 export SOURCE_REFERENCE_KEY=...            # 32+ characters; keys the stored digests, do not rotate (see below)
+npm run db:migrate                         # as the schema owner; the intake server does not migrate
 npm run sources:api                        # POST /sources/square/webhook on SOURCE_INTAKE_HOST:SOURCE_INTAKE_PORT (127.0.0.1:4320)
 npm run sources:health                     # counts by outcome and reason, last-seen times, offer latency
 ```
@@ -37,6 +38,6 @@ Verified deliveries answer 200 so Square stops retrying. A store failure answers
 
 ## Retention
 
-Delivery digests exist for retry deduplication; `npm run db:purge` removes those older than 7 days. Purchase digests stay with their offer so a payment can never produce a second offer.
+Delivery digests exist for retry deduplication; `npm run db:purge` removes those older than 7 days. Purchase digests stay with their offer so a payment can never produce a second offer, until the participant's account is erased.
 
 `SOURCE_REFERENCE_KEY` cannot be rotated in place. A new key changes every digest. Refunds would then miss existing offers, links would stop matching, and later updates to an offered payment could create a second offer. Rotation needs a versioned key that is checked alongside the old one until the old offers and links age out. That is not built.
