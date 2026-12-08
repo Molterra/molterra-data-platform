@@ -8,6 +8,7 @@
   "scripts": {
     "mobile": "npm run start --workspace apps/mobile --",
     "api": "node apps/api/server.ts",
+    "demo": "node apps/demo/server.ts",
     "offer:synthetic": "node scripts/database.ts synthetic-offer",
     "sources:api": "node apps/api/sources.ts",
     "sources:health": "node scripts/database.ts health",
