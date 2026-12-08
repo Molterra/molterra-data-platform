@@ -25,4 +25,5 @@ Start here if you are new. Read in this order:
 | How we will use AIP | [foundry/aip.md](foundry/aip.md) |
 | Sequence of work | [roadmap.md](roadmap.md) |
 | Open problems, edge cases and workarounds | [edge-cases.md](edge-cases.md) |
+| Incentives beyond money and their effect on the data | [product/incentives.md](product/incentives.md) |
 | How to contribute | [../CONTRIBUTING.md](../CONTRIBUTING.md) |
