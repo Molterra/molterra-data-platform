@@ -33,7 +33,7 @@ Open the offline preview on an iOS simulator with the Expo client matching the a
 | `packages/analytics` | Closed event schema, optional PostHog delivery and dashboard provisioning |
 | `scripts/database.ts` | Migration, retention and delivery commands |
 | `.github/workflows/foundation.yml` | Type checking, real PostgreSQL tests and iOS bundle export |
-| `docs/foundry` | Planned Palantir Foundry ontology, data flow, access and AIP design |
+| `docs/foundry` | Planned Palantir Foundry and AIP integration, with a [worked submission-to-answer example](docs/foundry/submission-to-answer.md) and [development runbook](docs/foundry/pilot-runbook.md) |
 | `docs/adr` | Architecture decision records |
 
 Use the architecture and source research to decide which integrations to build next. The local demos exercise the receipt-ready offer journey. Real merchant events, APNs delivery, external payouts and buyer data access are later milestones. [Architecture and pilot decisions](docs/architecture.md) · [iPhone data sources](docs/ios-sources.md) · [Analytics](docs/analytics.md)

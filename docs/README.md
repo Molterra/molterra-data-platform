@@ -19,6 +19,8 @@ Start here if you are new. Read in this order:
 | Consumer API contract | [consumer-api.md](consumer-api.md) |
 | Square intake | [square-intake.md](square-intake.md) |
 | Native iPhone app and TestFlight | [../ios/README.md](../ios/README.md) |
+| Worked example from participant submission through a stored AIP answer | [foundry/submission-to-answer.md](foundry/submission-to-answer.md) |
+| Foundry development setup and verification | [foundry/pilot-runbook.md](foundry/pilot-runbook.md) |
 | Foundry ontology design | [foundry/ontology.md](foundry/ontology.md) |
 | Postgres to Foundry data flow, consent and erasure | [foundry/data-flow.md](foundry/data-flow.md) |
 | Foundry projects, markings and access | [foundry/access.md](foundry/access.md) |
