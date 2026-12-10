@@ -31,6 +31,10 @@ These are Molterra’s design coordinates, measured from the top-left of its 390
 | Details and actions | An 8-unit full-width divider at y=412 introduces the purchase study. Rows explain the simulated reward, connected sources and study permissions. On decision screens, the primary button is 350 × 52 with a dark fill and an explicit verb. |
 | Navigation | **Services · Inbox · History · Privacy** occupy four equal-width tabs in an 86-unit bottom band starting at y=758. A 28 × 3 marker, stronger text weight and darker glyph identify the selected tab. |
 
+## Mobile Safari check
+
+On an iPhone 16e simulator running iOS 26.3, the local prototype loaded its six illustrations and purchase-study rows in Safari. Tapping **Find offers** from an unlinked participant’s account opened the empty inbox with **No open offers** and **Connect a source**. With Safari’s address bar expanded, all four tabs remained visible above it while the study rows scrolled. Each tab offered an 86-point-high touch target. Tapping **History** opened **Your history**. The participant was a local Molterra fixture. [Interactive prototype](../../design/participant-mvp/prototype.html)
+
 ## What still needs hands-on testing
 
 The public images establish a visual hierarchy. They cannot establish the timing of permission prompts, the receipt after a real ride, or the treatment of an order that filled. For follow-up research, use an authorized rider account for Uber’s personalized Services and completed-trip receipt, an eligible Kalshi demo account for a simulated submission and portfolio, a supported device and issuer for Wallet’s connected-card path, and an authorized Airbnb test account for native saving and Trips. Record the device, app version, country and account state for each result.

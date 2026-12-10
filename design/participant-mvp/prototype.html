@@ -148,6 +148,13 @@ button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible 
  .heading-group h1 {display:none}
  .stage {order:1;padding:0;background:#fff}
  .device {width:min(100%,390px);border-radius:0;box-shadow:none}
+ .device.with-mobile-tabs {display:flex;flex-direction:column;height:min(100svh,216.41vw,844px)}
+ .phone-content {flex:1;min-height:0;overflow-y:auto}
+ .phone-content > svg,.phone-tabs > svg {display:block;width:100%;height:auto}
+ .phone-tabs {position:relative;flex:none}
+ .phone-tab-buttons {position:absolute;inset:0;display:flex}
+ .phone-tab-buttons button {flex:1;min-width:0;min-height:44px;border:0;background:transparent}
+ .phone-tab-buttons button:focus-visible {outline-offset:-4px}
  .inspector {order:3;padding:0 20px 20px;border:0}
  .inspector summary {display:list-item;font-size:14px;font-weight:650;padding:12px 0}
  .inspector h2 {margin-top:13px}
@@ -474,17 +481,62 @@ const controls=document.querySelector('.inspector');
 const smallScreen=matchMedia('(max-width:700px)');
 function layoutControls(){controls.open=!smallScreen.matches}
 layoutControls();
-smallScreen.addEventListener('change',layoutControls);
+smallScreen.addEventListener('change',()=>{
+  layoutControls();
+  show(active);
+});
+
+// Keep the original art at full phone width. Only the screen content scrolls
+// when Safari's visible viewport is shorter than the design frame.
+function pinPhoneTabs(svg) {
+  const group=svg.querySelector('g[aria-label="Main navigation"]');
+  if(!group)return;
+  const tabTop=group.querySelector('rect').y.baseVal.value;
+  const tabHeight=K.H-tabTop;
+  const bar=document.createElement('nav');
+  bar.className='phone-tabs';
+  bar.setAttribute('aria-label','Participant navigation');
+  const buttons=document.createElement('div');
+  buttons.className='phone-tab-buttons';
+  const selectedTab=({receipt:'history',reminders:'privacy'})[active]||active;
+  for(const target of group.querySelectorAll('[data-action]')){
+    const button=document.createElement('button');
+    button.type='button';
+    button.dataset.action=target.dataset.action;
+    button.setAttribute('aria-label',target.getAttribute('aria-label'));
+    if(button.dataset.action==='go:'+selectedTab)button.setAttribute('aria-current','page');
+    buttons.append(button);
+    target.remove();
+  }
+  const art=svg.cloneNode(false);
+  art.setAttribute('height',String(tabHeight));
+  art.setAttribute('viewBox','0 '+tabTop+' '+K.W+' '+tabHeight);
+  art.setAttribute('aria-hidden','true');
+  art.removeAttribute('aria-label');
+  art.append(group);
+  bar.append(art,buttons);
+  svg.setAttribute('height',String(tabTop));
+  svg.setAttribute('viewBox','0 0 '+K.W+' '+tabTop);
+  const scroller=document.createElement('div');
+  scroller.className='phone-content';
+  scroller.append(svg);
+  phone.classList.add('with-mobile-tabs');
+  phone.replaceChildren(scroller,bar);
+}
 function show(key,notice=''){
   const restoreFocus=phone.contains(document.activeElement);
+  const pageChanged=key!==active;
   active=key;
+  phone.classList.remove('with-mobile-tabs');
   phone.innerHTML=K.svg(key,state,true);
+  if(smallScreen.matches)pinPhoneTabs(phone.firstElementChild);
   statusNote.textContent=[K.names[key],notice].filter(Boolean).join('. ');
   document.querySelectorAll('#steps button').forEach(button=>{
     if(button.dataset.key===key)button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
   });
   if(restoreFocus)phone.focus({preventScroll:true});
+  if(pageChanged&&smallScreen.matches&&window.scrollY>0)phone.scrollIntoView({block:'start'});
 }
 function reset(key='start'){state=K.initial();show(key)}
 function act(k){
@@ -520,7 +572,7 @@ for(const key of K.order){
  const li=document.createElement('li'),button=document.createElement('button');button.dataset.key=key;button.textContent=K.names[key];button.onclick=()=>jump(key);li.append(button);document.querySelector('#steps').append(li);
 }
 phone.addEventListener('click',e=>{const target=e.target.closest('[data-action]');if(target)act(target.dataset.action)});
-phone.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset.action){e.preventDefault();act(e.target.dataset.action)}});
+phone.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset.action&&e.target instanceof SVGElement){e.preventDefault();act(e.target.dataset.action)}});
 document.querySelector('#restart').onclick=()=>{document.querySelector('#case').value='';reset();focusPreview()};
 document.querySelector('#case').onchange=e=>{
  const id=e.target.value;if(!id)return;state=K.initial();state.linked=id!=='fresh';state.offerIssued=state.linked;
