@@ -21,3 +21,14 @@
 ## Testing
 
 <!-- Commands run and on which database. -->
+
+## Human sign-off
+
+Request two independent human reviewers with write access. Each reviewer submits their own **Approve** review on the latest commit using these two lines.
+
+```text
+Reviewed <the behavior, change or risk you inspected>
+Verified <the test result, manual check or evidence you examined>
+```
+
+Re-request both reviews after pushing another commit. Resolve review conversations and check CI before merging. [Merge policy](https://github.com/Molterra/molterra-data-platform/blob/main/CONTRIBUTING.md#human-merge-sign-off)

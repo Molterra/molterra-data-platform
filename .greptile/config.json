@@ -1,6 +1,4 @@
 {
-  "autoReview": ["open", "push", "rebase"],
-  "triggerOnDrafts": true,
   "effort": "base",
   "statusCheck": true,
   "autoApprove": { "enabled": false },
