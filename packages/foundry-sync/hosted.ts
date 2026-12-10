@@ -59,7 +59,7 @@ export function createHostedPilot(
       where: activeOnly
         ? { type: 'and', value: [recordFilter, { type: 'eq', field: 'purchaseCategory', value: 'groceries' }] }
         : recordFilter,
-      select: ['recordId', 'studyId', 'lastAttempt', 'deleted', 'tombstoned', 'purchaseCategory'],
+      select: ['recordId', 'studyId', 'lastAttempt', 'lastDeleteAttempt', 'deleted', 'tombstoned', 'purchaseCategory'],
       pageSize: 2,
     };
     const response = await post(objects, payload, signal);
@@ -73,11 +73,13 @@ export function createHostedPilot(
     if (row === undefined) return null;
     if (!isObject(row) || row.__primaryKey !== event.recordId || row.recordId !== event.recordId ||
         row.studyId !== event.studyId || typeof row.lastAttempt !== 'number' ||
-        !Number.isSafeInteger(row.lastAttempt) || row.lastAttempt < 0 || typeof row.deleted !== 'boolean' ||
+        !Number.isSafeInteger(row.lastAttempt) || row.lastAttempt < 0 ||
+        typeof row.lastDeleteAttempt !== 'number' || !Number.isSafeInteger(row.lastDeleteAttempt) || row.lastDeleteAttempt < 0 ||
+        typeof row.deleted !== 'boolean' ||
         typeof row.tombstoned !== 'boolean') {
       throw new Error('Foundry returned an invalid pilot projection.');
     }
-    return { lastAttempt: row.lastAttempt, deleted: row.deleted, tombstoned: row.tombstoned, category: row.purchaseCategory };
+    return { lastAttempt: row.lastAttempt, lastDeleteAttempt: row.lastDeleteAttempt, deleted: row.deleted, tombstoned: row.tombstoned, category: row.purchaseCategory };
   }
 
   return {
@@ -94,8 +96,11 @@ export function createHostedPilot(
       const signal = AbortSignal.timeout(polling.timeoutMs);
       do {
         const receipt = await read(event, false, signal);
-        if (receipt && receipt.lastAttempt > attempt) throw new Error('Foundry advanced past this delivery.');
-        if (receipt?.lastAttempt === attempt) {
+        // Deletion is terminal even if an earlier publish never arrived. An upsert (including
+        // the deliberate stale replay) still needs its own contiguous delivery acknowledgement.
+        const observed = event.operation === 'delete' ? receipt?.lastDeleteAttempt : receipt?.lastAttempt;
+        if (observed !== undefined && observed > attempt) throw new Error('Foundry advanced past this delivery.');
+        if (receipt && observed === attempt) {
           if (receipt.deleted !== (expected === null) || receipt.tombstoned !== (expected === null) ||
               (receipt.category ?? null) !== expected) {
             throw new Error('Foundry acknowledged the delivery with the wrong category or deletion state.');

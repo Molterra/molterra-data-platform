@@ -1,11 +1,16 @@
 import { createHostedPilot } from '../packages/foundry-sync/hosted.ts';
-import { runPilot, withPilotSchema } from '../packages/foundry-sync/rehearsal.ts';
+import { recoverPilotDeletion, runPilot, withPilotSchema } from '../packages/foundry-sync/rehearsal.ts';
 import { hostedPilotLogicFromEnv } from '../packages/foundry-sync/summary.ts';
 
 async function main() {
   const args = process.argv.slice(2);
+  if (args.length === 3 && args[0] === '--recover-delete') {
+    await recoverPilotDeletion(createHostedPilot(), args[1], Number(args[2]));
+    console.log('Foundry confirmed the terminal delete and zero active groceries records for this fixture.');
+    return;
+  }
   if (args.length > 1 || (args.length === 1 && args[0] !== '--hosted')) {
-    throw new Error('Usage: npm run foundry:pilot [-- --hosted]');
+    throw new Error('Usage: npm run foundry:pilot [-- --hosted | -- --recover-delete <recordId> <cleanupAttempt>]');
   }
   const hosted = args[0] === '--hosted'
     ? { ...createHostedPilot(), logic: hostedPilotLogicFromEnv() }

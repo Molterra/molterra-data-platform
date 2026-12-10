@@ -2,13 +2,27 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sql, type Kysely } from 'kysely';
 import { decideOffer, eraseParticipant, migrate, openDatabase, type Database } from '../db/index.ts';
-import { applyPilotEvent, createPilotOffer, createPilotTables, readPilotCounts, readPilotEvent, type PilotEvent } from './pilot.ts';
+import { applyPilotEvent, assertPilotEvent, createPilotOffer, createPilotTables, pilotStudyId, readPilotCounts, readPilotEvent, type PilotEvent } from './pilot.ts';
 import { summarizeSyntheticPilot, type PilotLogic } from './summary.ts';
 
 export interface HostedRehearsal {
   deliver: (event: PilotEvent, attempt: number) => Promise<void>;
   checkpoint: (event: PilotEvent, attempt: number, expected: 'groceries' | null) => Promise<0 | 1>;
   logic: PilotLogic;
+}
+
+/** A terminal delete can be retried after the disposable source schema has been removed. */
+export async function recoverPilotDeletion(hosted: Pick<HostedRehearsal, 'deliver' | 'checkpoint'>, recordId: string, attempt: number) {
+  const tombstone = { operation: 'delete', studyId: pilotStudyId, recordId } as const;
+  assertPilotEvent(tombstone);
+  if (!Number.isSafeInteger(attempt) || attempt < 1) throw new Error('Invalid cleanup delivery ordinal.');
+  try {
+    await hosted.deliver(tombstone, attempt);
+  } catch {
+    // Both replies can be lost after commit. The indexed receipt determines the outcome.
+    await hosted.deliver(tombstone, attempt).catch(() => {});
+  }
+  assert.equal(await hosted.checkpoint(tombstone, attempt, null), 0, 'Cleanup still has an active category.');
 }
 
 // No caller-supplied schema or participant can enter the rehearsal.
@@ -47,8 +61,6 @@ export async function runPilot(db: Kysely<Database>, hosted?: HostedRehearsal) {
   assert(accepted?.operation === 'upsert', 'The accepted fixture did not produce a category.');
   const tombstone = { studyId: accepted.studyId, recordId, operation: 'delete' } as const;
   let attempt = 0;
-  let attemptedEvent: PilotEvent | undefined;
-  let acknowledgedAttempt = 0;
   let verifiedDeleted = false;
 
   async function deliver(event: PilotEvent, expected: 'groceries' | null) {
@@ -57,12 +69,10 @@ export async function runPilot(db: Kysely<Database>, hosted?: HostedRehearsal) {
     assert.deepEqual(counts, expected ? [{ purchase_category: expected, count: 1 }] : [], 'Unexpected local projection.');
     const count = counts[0]?.count ?? 0;
     if (!hosted) return count;
-    attemptedEvent = event;
     attempt++;
     await hosted.deliver(event, attempt);
     const observed = await hosted.checkpoint(event, attempt, expected);
     assert.equal(observed, count, 'The hosted and local projections disagree.');
-    acknowledgedAttempt = attempt;
     verifiedDeleted = expected === null;
     return observed;
   }
@@ -92,18 +102,12 @@ export async function runPilot(db: Kysely<Database>, hosted?: HostedRehearsal) {
       summaries: { accepted: summary, afterReplay, individual },
     };
   } catch (error) {
-    // The network may fail after a publish commits. Re-send the identical ordinal before the terminal delete.
-    if (hosted && attemptedEvent && !verifiedDeleted) {
+    if (hosted && attempt > 0 && !verifiedDeleted) {
+      const cleanupAttempt = attempt + 1;
       try {
-        if (acknowledgedAttempt < attempt) {
-          // Even if filling a receipt gap fails, send the delete. It takes effect across gaps.
-          await hosted.deliver(attemptedEvent, attempt).catch(() => {});
-        }
-        await hosted.deliver(tombstone, attempt + 1);
-        const remaining = await hosted.checkpoint(tombstone, attempt + 1, null);
-        assert.equal(remaining, 0);
+        await recoverPilotDeletion(hosted, recordId, cleanupAttempt);
       } catch {
-        throw new Error(`Hosted cleanup unverified for synthetic record ${recordId} after attempt ${attempt}. Inspect its receipt and finish deletion.`, { cause: error });
+        throw new Error(`Hosted cleanup unverified. Retry with npm run foundry:pilot -- --recover-delete ${recordId} ${cleanupAttempt}`, { cause: error });
       }
     }
     throw error;

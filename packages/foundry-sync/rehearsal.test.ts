@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runPilot, withPilotSchema } from './rehearsal.ts';
+import { recoverPilotDeletion, runPilot, withPilotSchema } from './rehearsal.ts';
 import type { PilotEvent } from './pilot.ts';
 
 const url = process.env.DATABASE_URL;
@@ -30,7 +30,7 @@ test('a failed hosted summary triggers a verified terminal delete without republ
   assert.deepEqual(checked, [1, 2]);
 });
 
-test('an uncertain publish retries the original ordinal and still sends the terminal delete when the retry fails', async () => {
+test('a missing first publish is cleaned up using only the terminal delete', async () => {
   const sent: [PilotEvent, number][] = [];
   await assert.rejects(withPilotSchema(databaseUrl, db => runPilot(db, {
     async deliver(event, ordinal) {
@@ -44,6 +44,38 @@ test('an uncertain publish retries the original ordinal and still sends the term
     },
     async logic() { throw new Error('unexpected query'); },
   })), /publish status unknown/);
-  assert.deepEqual(sent.map(([event, ordinal]) => [event.operation, ordinal]), [['upsert', 1], ['upsert', 1], ['delete', 2]]);
-  assert.deepEqual(sent[0], sent[1]);
+  assert.deepEqual(sent.map(([event, ordinal]) => [event.operation, ordinal]), [['upsert', 1], ['delete', 2]]);
+  assert.deepEqual(Object.keys(sent[1][0]).sort(), ['operation', 'recordId', 'studyId']);
+});
+
+test('failed cleanup prints a retry command sufficient after the source schema is dropped', async () => {
+  const attempts: [PilotEvent, number][] = [];
+  let acknowledge = false;
+  const hosted = {
+    async deliver(event: PilotEvent, ordinal: number) {
+      attempts.push([event, ordinal]);
+      throw new Error('delivery reply lost');
+    },
+    async checkpoint(event: PilotEvent, ordinal: number, expected: 'groceries' | null): Promise<0> {
+      assert.equal(event.operation, 'delete');
+      assert.equal(ordinal, 2);
+      assert.equal(expected, null);
+      if (!acknowledge) throw new Error('index unavailable');
+      return 0;
+    },
+    async logic(): Promise<string> { throw new Error('unexpected query'); },
+  };
+  const result = await withPilotSchema(databaseUrl, db => runPilot(db, hosted)).catch((error: unknown) => error);
+  assert.ok(result instanceof Error);
+  const command = /npm run foundry:pilot -- --recover-delete ([0-9a-f-]{36}) ([0-9]+)$/.exec(result.message);
+  const [original, cleanup, retry] = attempts;
+  assert.equal(original[0].operation, 'upsert');
+  assert.equal(cleanup[0].operation, 'delete');
+  assert.deepEqual(retry, cleanup);
+  assert.ok(command);
+  const [, recordId, ordinal] = command;
+  assert.equal(recordId, original[0].recordId);
+  acknowledge = true;
+  await recoverPilotDeletion(hosted, recordId, Number(ordinal));
+  assert.deepEqual(attempts.slice(3), [cleanup, cleanup]);
 });

@@ -17,8 +17,8 @@ const upsert: PilotEvent = {
 };
 const tombstone: PilotEvent = { ...key, operation: 'delete' };
 
-function row(lastAttempt: number, deleted: boolean) {
-  return { ...key, __primaryKey: key.recordId, lastAttempt, deleted, tombstoned: deleted, purchaseCategory: deleted ? null : 'groceries' };
+function row(lastAttempt: number, deleted: boolean, lastDeleteAttempt = deleted ? lastAttempt : 0) {
+  return { ...key, __primaryKey: key.recordId, lastAttempt, lastDeleteAttempt, deleted, tombstoned: deleted, purchaseCategory: deleted ? null : 'groceries' };
 }
 
 test('publishes only validated synthetic events and the ordinal to the configured stream', async () => {
@@ -84,4 +84,28 @@ test('stale receipt, nonredacted tombstone, malformed page or failed search cann
     const hosted = createHostedPilot(env, async () => answer(), { timeoutMs: 25, intervalMs: 2 });
     await assert.rejects(hosted.checkpoint(upsert, 4, null), error);
   }
+});
+
+test('cleanup proves its own delete across a delivery gap and checks absence in the active index', async () => {
+  let activeReads = 0;
+  let receipt = row(0, true, 2);
+  let active: ReturnType<typeof row>[] = [];
+  const hosted = createHostedPilot(env, async (_url, init) => {
+    const payload = JSON.parse(String(init?.body));
+    if (payload.where.type === 'eq') return Response.json({ data: [receipt] });
+    activeReads++;
+    return Response.json({ data: active });
+  }, { timeoutMs: 25, intervalMs: 2 });
+  assert.equal(await hosted.checkpoint(tombstone, 2, null), 0);
+  assert.equal(activeReads, 1);
+  await assert.rejects(hosted.checkpoint(upsert, 3, null), /timeout/);
+  receipt = row(0, true, 1);
+  await assert.rejects(hosted.checkpoint(tombstone, 2, null), /timeout/);
+  receipt = row(0, true, 3);
+  await assert.rejects(hosted.checkpoint(tombstone, 2, null), /advanced/);
+  receipt = { ...row(0, true, 2), purchaseCategory: 'groceries' };
+  await assert.rejects(hosted.checkpoint(tombstone, 2, null), /wrong category/);
+  receipt = row(0, true, 2);
+  active = [row(1, false)];
+  await assert.rejects(hosted.checkpoint(tombstone, 2, null), /timeout/);
 });

@@ -37,11 +37,12 @@ Use an isolated `molterra-consumer-dev` project on the Molterra tenant. The fixt
    | --- | --- |
    | `recordId`, `studyId` | String |
    | `lastAttempt` | Integer. Zero indicates a gap or a pending active payload. |
+   | `lastDeleteAttempt` | Integer. Highest observed delete ordinal, or zero before any delete. Independent of earlier gaps. |
    | `tombstoned` | Boolean. A delete was recorded for this grant. |
    | `deleted` | Boolean. The category has been removed by tombstone or expiry. |
    | `purchaseCategory` | Nullable string. The active value can only be `groceries`. |
 
-Both checkpoint reads query the same object index. First the runner checks the exact ordinal, tombstone flag and redacted value. It then counts the search result for the same primary key and `groceries`. A positive result before erasure proves the reader can see that fixture. An empty page after the stale replay counts only once that replay's ordinal has been acknowledged. A failed request, malformed page or incomplete acknowledgement fails the test. [Search Objects](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-objects/search-objects)
+Both checkpoint reads query the same object index. For an upsert, the runner checks the contiguous `lastAttempt`. For a delete, the runner checks the exact `lastDeleteAttempt`, the tombstone flag and the redacted value. It then counts the search result for the same primary key and `groceries`. A positive result before erasure proves the reader can see that fixture. An empty page after the stale replay counts only once that replay's ordinal has been acknowledged. A failed request, malformed page or incomplete acknowledgement fails the test. [Search Objects](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-objects/search-objects)
 
 ## Credentials and AIP query
 
@@ -78,6 +79,12 @@ Use the secret store or a local environment for `FOUNDRY_PILOT_TOKEN`. Grant the
 
 ## Running and recovery
 
-Run `npm run foundry:pilot -- --hosted` with the variables above. Each fresh rehearsal creates a new opaque record key. A delivery's network result can be unknown after a timeout. Retry the identical operation, key and ordinal, then deliver the delete at the next ordinal. The cleanup path retries ambiguous delivery before attempting a terminal delete. If cleanup fails, use the recovery record in the error to reconcile that key before another run. Recover missing earlier attempts from the original run before interpreting the ordinal checkpoint. Reusing one ordinal for different operations makes the delivery acknowledgement ambiguous.
+Run `npm run foundry:pilot -- --hosted` with the variables above. Each fresh rehearsal creates a new opaque record key. If the run fails after attempting a publish, cleanup sends a terminal delete at the next ordinal. The durable receipt can acknowledge that delete even if an earlier upsert never arrived. Cleanup also verifies a redacted projection and zero active groceries matches.
+
+If cleanup still cannot be verified, the error includes a recovery command. Run it with the same hosted stream and ontology settings after connectivity and indexing recover. The printed record ID and delete ordinal are sufficient after the temporary source schema is dropped. The command republishes the same terminal delete and checks its receipt. Repeated invocations are idempotent and require no source database or AIP query.
+
+```sh
+npm run foundry:pilot -- --recover-delete <recordId> <cleanupAttempt>
+```
 
 Success verifies removal from the current indexed projection and summary. The restricted stream, its cold archives, historical transactions and backups follow separately configured retention and deletion policies. Configure and inspect their retention independently if measuring physical deletion.
