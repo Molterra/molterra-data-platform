@@ -1,0 +1,12 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "description": "Pilot consent, source, ledger, analytics, credential and migration invariants."
+    },
+    {
+      "path": "docs/privacy-security-register.md",
+      "description": "Approved data flows, tested controls and outstanding security work."
+    }
+  ]
+}

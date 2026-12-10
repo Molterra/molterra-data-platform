@@ -44,3 +44,5 @@ node design/participant-mvp/export.mjs --board /tmp/participant-overview.svg
 ```
 
 Render the resulting overview at its native 1840 × 2960 size to update [screen-overview.png](screen-overview.png). The PNG and interactive browser preview include the intended typography. Install DM Sans when opening standalone SVGs in a desktop design tool.
+
+The **Verify participant prototype and Figma package** PR check rebuilds the offline HTML and screen SVGs. It also compares the installable ZIP file by file with a freshly built plugin so reviewers can inspect the source behind the packaged JavaScript.

@@ -1,0 +1,59 @@
+name: Participant prototype
+
+on:
+  pull_request:
+    paths:
+      - 'design/participant-mvp/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/participant-prototype.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'design/participant-mvp/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/participant-prototype.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify participant prototype and Figma package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Rebuild the offline prototype and all screen SVGs
+        run: |
+          node design/participant-mvp/export.mjs
+          if [[ -n "$(git status --porcelain --untracked-files=all -- design/participant-mvp/prototype.html design/participant-mvp/screens/)" ]]; then
+            echo '::error::Rebuild the prototype and commit its generated screens.'
+            exit 1
+          fi
+      - name: Verify the installable Figma plugin against its sources
+        run: |
+          node design/participant-mvp/export.mjs --plugin "$RUNNER_TEMP/molterra-plugin"
+          node --check "$RUNNER_TEMP/molterra-plugin/code.js"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          generated = Path(os.environ['RUNNER_TEMP']) / 'molterra-plugin'
+          expected = {'molterra-figma-import/' + name: (generated / name).read_bytes()
+                      for name in ('code.js', 'manifest.json')}
+          with ZipFile('design/participant-mvp/molterra-figma-import.zip') as bundle:
+              if sorted(bundle.namelist()) != sorted(expected):
+                  raise SystemExit('The Figma ZIP has missing, unexpected or duplicate entries.')
+              for name, content in expected.items():
+                  if bundle.read(name) != content:
+                      raise SystemExit('Rebuild the Figma ZIP from the reviewed sources.')
+          PY
