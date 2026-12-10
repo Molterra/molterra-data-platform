@@ -8,9 +8,9 @@ For privacy, read the [privacy and security register](docs/privacy-security-regi
 
 ## Try the participant MVP design
 
-[Play the iPhone prototype](https://www.figma.com/proto/Vbc5F6XbnaFci35dIHwWHL/Molterra-Participant-MVP?node-id=2-2&starting-point-node-id=2%3A2) or [open the editable Figma file](https://www.figma.com/design/Vbc5F6XbnaFci35dIHwWHL/Molterra-Participant-MVP). Try choosing a category, declining an offer and turning off study linkage. The second Figma page shows the object model and the order of work.
+Open the [redesigned iPhone prototype](design/participant-mvp/prototype.html) in a browser after cloning the repo. Start at Services, link the sample merchant and open **Find offers**. Try declining an offer, then accepting one and finding its receipt. The [design guide](design/participant-mvp/README.md) includes the screen overview and Figma import instructions. The [four-app design audit](docs/product/ios-design-audit.md) explains the artwork, layout, navigation and consent decisions.
 
-The [MVP roadmap](docs/product/mvp-roadmap.md) connects each milestone to its [GitHub issues](https://github.com/Molterra/molterra-data-platform/milestone/1) and [acceptance cases](docs/product/mvp-test-matrix.md). The [participant graph](docs/foundry/participant-graph.md) includes the JSON contract and a synthetic example. A [local prototype](design/participant-mvp/prototype.html) also exercises offline, expiry and removal without a backend.
+The [shared Figma file](https://www.figma.com/design/Vbc5F6XbnaFci35dIHwWHL/Molterra-Participant-MVP) still shows the previous visual design. Its second page contains the study object model and release roadmap. The [MVP roadmap](docs/product/mvp-roadmap.md) connects each milestone to its [GitHub issues](https://github.com/Molterra/molterra-data-platform/milestone/1) and [acceptance cases](docs/product/mvp-test-matrix.md). The [participant graph](docs/foundry/participant-graph.md) includes the JSON contract and a synthetic example.
 
 ## Work on the native iPhone app
 

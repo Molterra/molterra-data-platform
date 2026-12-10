@@ -1,0 +1,22 @@
+# Kalshi’s iPhone discovery and decision flow
+
+Reviewed December 10, 2026, using the United States App Store, Kalshi’s official web demo and Kalshi’s Help Center. A visitor can browse the demo, select an outcome and inspect the proposed order before registration. For Molterra, that suggests a concrete starting point. Let a participant explore an example offer before connecting a merchant, and reserve approval for the screen that shows exactly what would be shared. [Official demo](https://demo.kalshi.co/)
+
+## What the iPhone previews show
+
+The U.S. listing was titled **Kalshi: Trade Sports & Events**, published by KalshiEX LLC, and showed version **9.10.47**. Its four promotional images show a dark iPhone interface. The discovery image places topic tabs over a featured basketball event, pairs teams with compact percentages, and shows recently viewed events below. A second image puts a time-series chart above a list of outcomes. The weather and election examples pair a specific outcome with two explicitly labelled Yes and No prices. Text, color and position distinguish the choices. These observations come from the developer’s App Store gallery. The version shown on the listing does not date the screenshots. [U.S. iPhone listing and previews](https://apps.apple.com/us/app/kalshi-trade-sports-events/id1632713844?platform=iphone)
+
+## What worked in the web demo
+
+| Step inspected | Observed behavior | Molterra design |
+| --- | --- | --- |
+| Discover | A signed-out visitor could search, browse subject categories and open a named event. The event page grouped outcomes under the same question. [Demo home](https://demo.kalshi.co/) | Lead with the study and eligible action. Label the sample clearly. The actual inbox remains empty until a source qualifies an event. |
+| Review a choice | Selecting Yes on the November CPI threshold above 3.6% opened a ticket with that threshold and side selected. It displayed both cent quotes, an amount field, odds and a dated maximum payout. The event page also disclosed its settlement source and timeline. [Demo event and ticket](https://demo.kalshi.co/markets/kxcpiyoy/inflation/kxcpiyoy-26nov) | Carry the chosen category into the approval view. Give the fixed simulated reward, recipient, field, purpose, retention and deadline the same prominence as the decision. A linked offer also discloses its study and linkage duration. |
+| Commit | The guest ticket ended with “Sign up to trade.” Selecting a row opened the ticket without submitting an order. Kalshi’s Quick Order guide separately describes how a submitted order can fill at available prices. [Demo event](https://demo.kalshi.co/markets/kxcpiyoy/inflation/kxcpiyoy-26nov), [Quick Order Purchase](https://help.kalshi.com/en/articles/13823812-quick-order-purchase) | A source notification or category selection may open a draft. Only **Share category** records approval and one ledger credit. **Decline offer** remains available. An expired invitation or failed connection needs its own result. |
+| Return | Kalshi’s Portfolio guide describes balances, positions, orders, and an eye control that hides selected balances. This evidence comes from company documentation. [Portfolio: Balances and Positions](https://help.kalshi.com/en/articles/13823844-portfolio-balances-and-positions) | Show the balance alongside decision receipts. Reopening a receipt shows the agreed category, reward, time and retention end. Give withdrawal and source disconnection separate controls and clearly state the effect on prior credits. |
+
+## Account boundary
+
+The official signup screen offered Google, Apple and email. Its disclosure linked the Member Agreement, exchange and clearinghouse rulebooks, Privacy Policy, Trading Prohibition, and clearinghouse participant agreement. Kalshi’s demo guide permits mock profile details, requires an email the tester can access, and says that a separate demo account starts without funds. Registration is needed to practice submitting orders. No registration was necessary for the discovery and unsubmitted-ticket observations above. [Demo signup](https://demo.kalshi.co/sign-up), [Creating and using a demo account](https://help.kalshi.com/en/articles/13823775-creating-and-using-a-demo-account)
+
+This review reached the public signup and agreement disclosure. Signed-in iPhone onboarding, actual order submission, fills and the participant’s own portfolio were outside the observed flow. A Molterra usability test can run entirely with a local fictional checkout, consent and simulated credit.
