@@ -1,6 +1,20 @@
 import XCTest
 
 final class AccountTransitionTests: XCTestCase {
+    func testAccountOffersOptionalReminderDiscoveryWithoutSetup() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        let account = app.buttons["Account"]
+        XCTAssertTrue(account.waitForExistence(timeout: 15))
+        account.tap()
+        let discovery = app.descendants(matching: .any)["built-in-reminder-shortcuts"]
+        let template = app.descendants(matching: .any)["add-purchase-reminder"]
+        for _ in 0..<4 where !discovery.isHittable && !template.isHittable { app.swipeUp() }
+        XCTAssertTrue(discovery.isHittable || template.isHittable)
+        XCTAssertFalse(discovery.exists && template.exists)
+    }
+
     func testRestoringAnAccountClosesAnotherWorkspacesActiveRecording() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--recording-preview", "--other-recording-workspace"]

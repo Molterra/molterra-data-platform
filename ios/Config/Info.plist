@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+  <key>CFBundleDevelopmentRegion</key><string>$(DEVELOPMENT_LANGUAGE)</string>
   <key>CFBundleDisplayName</key><string>Molterra</string>
   <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
@@ -25,6 +26,7 @@
   <key>UILaunchScreen</key><dict/>
   <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
   <key>MolterraLogoDevPublishableKey</key><string>$(MOLTERRA_LOGO_DEV_PUBLISHABLE_KEY)</string>
+  <key>MolterraReminderTemplateURL</key><string>$(MOLTERRA_REMINDER_TEMPLATE_URL)</string>
   <key>MolterraAPIURL</key><string>$(MOLTERRA_API_URL)</string>
   <key>MolterraWebsiteURL</key><string>$(MOLTERRA_WEBSITE_URL)</string>
   <key>ITSAppUsesNonExemptEncryption</key><false/>

@@ -2,5 +2,7 @@
 SLASH = /
 MOLTERRA_API_URL = https:$(SLASH)$(SLASH)consumer.invalid
 MOLTERRA_WEBSITE_URL =
+// Set after the team verifies a shared automation for this bundle on a physical iPhone.
+MOLTERRA_REMINDER_TEMPLATE_URL =
 MOLTERRA_LOGO_DEV_PUBLISHABLE_KEY =
 #include? "Local.xcconfig"

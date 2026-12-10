@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 enum ProductLinks {
@@ -76,6 +77,20 @@ struct AccountView: View {
                             Button("Review AI processing") { showConsent = true }.font(TypeStyle.row).disabled(busy)
                         }
                         if busy { Text("Finish recording and wait for the current upload before changing account settings.").font(TypeStyle.metadata).foregroundStyle(Palette.soft) }
+                    }.surface()
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Purchase reminder", systemImage: "bell").font(TypeStyle.section)
+                        if #available(iOS 27, *),
+                           let url = ReminderTemplate.url(from: Bundle.main.object(forInfoDictionaryKey: "MolterraReminderTemplateURL") as? String) {
+                            Text("Review the optional automation in Shortcuts.")
+                                .font(TypeStyle.body).foregroundStyle(Palette.soft)
+                            Link("Add purchase reminder", destination: url).font(TypeStyle.row)
+                                .accessibilityIdentifier("add-purchase-reminder")
+                        } else {
+                            Text("Say “Show my Molterra reminder” to Siri, or run it in Shortcuts.")
+                                .font(TypeStyle.body).foregroundStyle(Palette.soft)
+                            ShortcutsLink().accessibilityIdentifier("built-in-reminder-shortcuts")
+                        }
                     }.surface()
                     LegalLinks()
                     Hairline()
