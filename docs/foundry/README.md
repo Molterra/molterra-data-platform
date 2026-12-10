@@ -1,6 +1,6 @@
 # Palantir Foundry and AIP at Molterra
 
-Status: **planned**. No Foundry stack is connected to this repository yet. Everything here is the design we will build against; sections marked *needs stack* wait for access.
+Start with the [runnable synthetic pilot](pilot.md) to test one consented purchase category, replay after erasure and an aggregate AIP summary. Its local mode runs on PostgreSQL 16. Its hosted mode requires a provisioned development stack. The broader ontology and production integration below are proposed.
 
 ## Why Foundry
 

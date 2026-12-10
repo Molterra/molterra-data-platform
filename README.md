@@ -31,6 +31,7 @@ Open the offline preview on an iOS simulator with the Expo client matching the a
 | `packages/db` | PostgreSQL migrations, consent decisions, accepted fields and balanced reward credits |
 | `packages/sources` | Source adapters: Square signature check, completed-purchase filter and keyed references ([intake](docs/square-intake.md)) |
 | `packages/analytics` | Closed event schema, optional PostHog delivery and dashboard provisioning |
+| `packages/foundry-sync` | Synthetic purchase-category projection, erasure replay and AIP summary evaluation ([run the pilot](docs/foundry/pilot.md)) |
 | `scripts/database.ts` | Migration, retention and delivery commands |
 | `.github/workflows/foundation.yml` | Type checking, real PostgreSQL tests and iOS bundle export |
 | `docs/foundry` | Planned Palantir Foundry ontology, data flow, access and AIP design |

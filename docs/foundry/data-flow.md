@@ -1,6 +1,6 @@
 # Data flow: Postgres to Foundry
 
-Status: **proposed**.
+The [runnable synthetic pilot](pilot.md) uses one grant-scoped key and an explicit replay driver. It sends no participant key. The production outbox and linked model described below are proposals that require additional consent and access controls.
 
 ## Direction and trigger
 
@@ -40,4 +40,4 @@ Deletion in Foundry is a process: access is removed first and hard deletion foll
 
 ## Testing
 
-Unit and database tests use the ontology-as-code mock server and a stub stream endpoint. They assert that only consented fields leave Postgres, that retries do not duplicate, and that erasure produces tombstones. Live tests against a development stack come after access is set up.
+The pilot suite uses real PostgreSQL 16 for consent, erasure and replay. HTTP contract tests exercise stream publication, indexed readback and the AIP query. The hosted command also verifies these operations against the configured development project. [Run the pilot](pilot.md)
