@@ -5,13 +5,16 @@ import { request } from 'node:http';
 import { after, before, test } from 'node:test';
 import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
-import { decideOffer, getOffer, listOffers, migrate, openDatabase, StoreError } from '../../packages/db/index.ts';
+import { decideOffer, getOffer, listOffers, migrate, openDatabase, resolveParticipant, StoreError } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
 import { linkSource, purgeSourceDeliveries, recordPurchase, recordRefund, sourceHealth, unlinkSource } from '../../packages/db/sources.ts';
 import { fixtureConfig, findSentinel, signFixture, squareFixture } from '../../packages/sources/fixtures/index.ts';
 import type { FixtureChange } from '../../packages/sources/fixtures/index.ts';
-import { squareSignatureHeader, squareSubjectRef } from '../../packages/sources/square.ts';
-import { createSourceServer, squareWebhookPath } from './sources.ts';
+import { sourceReference, squareSignatureHeader, squareSubjectRef } from '../../packages/sources/square.ts';
+import { relayPath, relaySignatureHeader, relayTimestampHeader } from '../../packages/sources/relay.ts';
+import { createMerchantServer, squareWebhookPath } from '../merchant/square.ts';
+import { createSourceServer } from './sources.ts';
+import { createConsumerServer } from './server.ts';
 
 const connection = process.env.DATABASE_URL;
 if (!connection) throw new Error('Set DATABASE_URL to a disposable PostgreSQL database before running intake tests.');
@@ -19,7 +22,12 @@ const admin = openDatabase(connection);
 const schema = 'source_intake_test_' + randomUUID().replaceAll('-', '');
 let db: Kysely<Database>;
 let server: ReturnType<typeof createSourceServer>;
+let merchant: ReturnType<typeof createMerchantServer>;
 let port = 0;
+let relayOrigin: string;
+const relayKey = 'separate-relay-key-for-local-fixtures';
+const eligiblePurchases = new Map<string, string>();
+const linkedCustomers = new Set<string>();
 
 before(async () => {
   await sql`create schema ${sql.id(schema)}`.execute(admin);
@@ -27,16 +35,26 @@ before(async () => {
   url.searchParams.set('options', ((url.searchParams.get('options') ?? '') + ' -c search_path=' + schema).trim());
   db = openDatabase(url.toString());
   await migrate(db);
-  server = createSourceServer(db, { square: fixtureConfig, rewardCents: 25, offerTtlMs: 24 * 3_600_000 });
+  server = createSourceServer(db, { relayKey, rewardCents: 25, offerTtlMs: 24 * 3_600_000 });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
   assert.ok(address && typeof address === 'object');
-  port = address.port;
+  relayOrigin = 'http://127.0.0.1:' + address.port;
+  merchant = createMerchantServer({
+    square: fixtureConfig, relayUrl: relayOrigin + relayPath, relayKey,
+    eligibleSubjectForPurchase: purchaseRef => eligiblePurchases.get(purchaseRef),
+  });
+  merchant.listen(0, '127.0.0.1');
+  await once(merchant, 'listening');
+  const edge = merchant.address();
+  assert.ok(edge && typeof edge === 'object');
+  port = edge.port;
 });
 
 after(async () => {
   try {
+    await new Promise<void>(resolve => merchant.close(() => resolve()));
     await new Promise<void>(resolve => server.close(() => resolve()));
     await db.destroy();
     await sql`drop schema if exists ${sql.id(schema)} cascade`.execute(admin);
@@ -65,16 +83,25 @@ function deliver(body: Buffer, signature: string | null = signFixture(body), pat
 const outcome = (reply: Reply) => reply.status + ' ' + (reply.body.outcome ?? 'error') + ':' + (reply.body.reason ?? reply.body.error);
 
 /** A distinct synthetic payment and event; timestamps are current so the late-delivery filter passes. */
+function registerCheckout(paymentId: string, customerId: string): void {
+  const purchaseRef = sourceReference(fixtureConfig.referenceKey, 'square', 'payment', fixtureConfig.merchantId, paymentId);
+  eligiblePurchases.set(purchaseRef, squareSubjectRef(fixtureConfig, customerId));
+}
+
 function purchase(paymentId: string, change: FixtureChange = {}) {
+  if (change.customerId && linkedCustomers.has(change.customerId)) registerCheckout(paymentId, change.customerId);
   return squareFixture('square-payment-completed', { eventId: randomUUID(), createdAt: new Date(), paymentId, ...change });
 }
 function refund(paymentId: string, change: FixtureChange = {}) {
   return squareFixture('square-refund-completed', { eventId: randomUUID(), createdAt: new Date(), paymentId, ...change });
 }
 
-async function enrolled(customerId = 'CUST' + randomUUID().replaceAll('-', '').toUpperCase()) {
-  const participantId = randomUUID();
+async function enrolled(customerId = 'CUST' + randomUUID().replaceAll('-', '').toUpperCase(), participantId: string = randomUUID()) {
   await linkSource(db, { participantId, source: 'square', subjectRef: squareSubjectRef(fixtureConfig, customerId) });
+  // The fixture checkout takes place after the merchant and participant completed linking.
+  await sql`UPDATE source_links SET linked_at = clock_timestamp() - interval '1 minute'
+    WHERE participant_id = ${participantId}`.execute(db);
+  linkedCustomers.add(customerId);
   return { participantId, customerId };
 }
 
@@ -94,6 +121,20 @@ test('unsigned, forged and oversized deliveries are rejected before anything is 
   assert.equal(outcome(await deliver(Buffer.alloc(70_000, 0x20))), '413 error:too_large');
   const garbage = Buffer.from('not json');
   assert.equal(outcome(await deliver(garbage)), '400 error:malformed');
+  assert.deepEqual(await db.selectFrom('source_deliveries').selectAll().execute(), []);
+  assert.deepEqual(await db.selectFrom('source_health_counts').selectAll().execute(), []);
+});
+
+test('hosted intake exposes only the authenticated opaque relay', async () => {
+  const raw = squareFixture('square-payment-completed', { createdAt: new Date() }).toString();
+  const direct = await fetch(relayOrigin + squareWebhookPath, { method: 'POST', body: raw });
+  assert.equal(direct.status, 404);
+  for (const [body, expected] of [['{}', 401], [raw, 413]] as const) {
+    const forged = await fetch(relayOrigin + relayPath, { method: 'POST', body, headers: {
+      [relayTimestampHeader]: String(Date.now()), [relaySignatureHeader]: '0'.repeat(64),
+    } });
+    assert.equal(forged.status, expected);
+  }
   assert.deepEqual(await db.selectFrom('source_deliveries').selectAll().execute(), []);
 });
 
@@ -170,7 +211,7 @@ test('a refund after an offer expired unanswered leaves it expired', async () =>
   const purchaseRef = randomUUID();
   const created = await recordPurchase(db, {
     source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef: squareSubjectRef(fixtureConfig, customerId),
-    occurredAt: new Date(), rewardCents: 25, offerTtlMs: 1_000,
+    occurredAt: new Date(), paymentCreatedAt: new Date(), rewardCents: 25, offerTtlMs: 1_000,
   });
   assert.ok(created.outcome === 'accepted');
   await new Promise(resolve => setTimeout(resolve, 1_200));
@@ -183,6 +224,7 @@ test('a refund after an offer expired unanswered leaves it expired', async () =>
 test('a refund that arrives before its payment signal prevents the offer', async () => {
   const { participantId, customerId } = await enrolled();
   const paymentId = 'PAY' + randomUUID().replaceAll('-', '');
+  registerCheckout(paymentId, customerId);
   assert.equal(outcome(await deliver(refund(paymentId))), '200 ignored:refund_without_offer');
   assert.equal(outcome(await deliver(purchase(paymentId, { customerId }))), '200 ignored:refunded');
   assert.deepEqual(await offersFor(participantId), []);
@@ -254,13 +296,13 @@ test('source health reports accepted, rejected, duplicate and ignored counts, la
   const sum = (outcomeName: string) => Object.entries(reasons)
     .filter(([key]) => key.startsWith(outcomeName + '.')).reduce((total, [, n]) => total + n, 0);
   for (const name of ['accepted', 'duplicate', 'ignored', 'rejected'] as const) assert.equal(health[name], sum(name));
-  assert.equal(reasons['rejected.invalid_signature'], 3);
+  assert.equal(reasons['rejected.invalid_signature'], 1);
   assert.equal(reasons['rejected.too_large'], 1);
-  assert.equal(reasons['rejected.malformed'], 1);
+  assert.equal(reasons['rejected.malformed'], undefined);
   const offers = await db.selectFrom('offers').select(sql<string>`count(*)`.as('n')).executeTakeFirstOrThrow();
   assert.equal(reasons['accepted.offer_created'], Number(offers.n));
   assert.ok((reasons['duplicate.delivery'] ?? 0) >= 4 && (reasons['duplicate.purchase'] ?? 0) >= 4);
-  assert.ok(reasons['accepted.offer_withdrawn']! >= 1 && reasons['ignored.unlinked']! >= 2);
+  assert.ok(reasons['accepted.offer_withdrawn']! >= 1 && reasons['ignored.unlinked']! >= 1);
   assert.ok(health.lastSeenAt && health.lastAcceptedAt && health.lastRejectedAt);
   assert.ok(Date.now() - health.lastSeenAt.getTime() < 60_000);
   assert.equal(health.offerLatencyMs.samples, Number(offers.n));
@@ -282,4 +324,42 @@ test('no stored row carries a Square identifier, amount, receipt or merchant det
   assert.ok(deliveries > 0);
   assert.equal(await purgeSourceDeliveries(db), 0n);
   assert.equal(await purgeSourceDeliveries(db, 0), BigInt(deliveries));
+});
+
+test('one eligible checkout reaches the signed-in inbox and an explicit approval credits once', async t => {
+  const identity = { issuer: 'https://core.test', subject: randomUUID() };
+  const participantId = await resolveParticipant(db, identity);
+  const { customerId } = await enrolled(undefined, participantId);
+  const app = createConsumerServer({
+    db, verifyCore: async token => token === 'local-test-signin'
+      ? { ok: true, identity } : { ok: false, reason: 'rejected' },
+  });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(() => new Promise<void>(resolve => app.close(() => resolve())));
+  const address = app.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = 'http://127.0.0.1:' + address.port;
+  const checkout = purchase('PAY' + randomUUID(), { customerId });
+  assert.equal(outcome(await deliver(checkout)), '200 accepted:offer_created');
+  assert.equal(outcome(await deliver(checkout)), '200 duplicate:delivery');
+  const signIn = await fetch(origin + '/v1/session', { method: 'POST', headers: { authorization: 'Bearer local-test-signin' } });
+  assert.equal(signIn.status, 201);
+  const headers = { authorization: 'Bearer ' + (await signIn.json()).token, 'content-type': 'application/json' };
+  const inbox = await fetch(origin + '/v1/offers', { headers });
+  assert.equal(inbox.status, 200);
+  const { offers } = await inbox.json();
+  assert.equal(offers.length, 1);
+  const [offer] = offers;
+  assert.deepEqual([offer.status, offer.terms.fields, offer.rewardCents, offer.simulated], ['pending', ['purchase_category'], 25, true]);
+  const credits = async () => (await (await fetch(origin + '/v1/credits', { headers })).json()).balanceCents;
+  assert.equal(await credits(), 0);
+  for (let i = 0; i < 2; i++) {
+    const decision = await fetch(origin + '/v1/offers/' + offer.offerId + '/decision', {
+      method: 'POST', headers, body: JSON.stringify({ decision: 'accept', category: 'groceries' }),
+    });
+    assert.equal(decision.status, 200);
+    assert.equal((await decision.json()).status, 'accepted');
+  }
+  assert.equal(await credits(), 25);
 });

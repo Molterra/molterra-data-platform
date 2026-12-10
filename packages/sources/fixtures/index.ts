@@ -28,6 +28,7 @@ type Fixture = 'square-payment-completed' | 'square-payment-approved' | 'square-
 export interface FixtureChange {
   eventId?: string;
   createdAt?: Date;
+  paymentCreatedAt?: Date;
   type?: string;
   merchantId?: string;
   paymentId?: string;
@@ -41,6 +42,8 @@ export function squareFixture(name: Fixture, change: FixtureChange = {}): Buffer
   if (change.type) event.type = change.type;
   if (change.merchantId) event.merchant_id = change.merchantId;
   const { payment, refund } = event.data.object;
+  const paymentCreatedAt = change.paymentCreatedAt ?? change.createdAt;
+  if (payment && paymentCreatedAt) payment.created_at = paymentCreatedAt.toISOString();
   if (change.paymentId) {
     if (payment) payment.id = event.data.id = change.paymentId;
     if (refund) refund.payment_id = change.paymentId;

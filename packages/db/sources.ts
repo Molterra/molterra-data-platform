@@ -21,6 +21,8 @@ export interface PurchaseSignal {
   purchaseRef: string;
   subjectRef: string;
   occurredAt: Date;
+  /** Original payment time, used only to check eligibility for this link. */
+  paymentCreatedAt: Date;
   rewardCents: number;
   offerTtlMs: number;
 }
@@ -48,7 +50,7 @@ async function count(db: Db | Tx, source: Source, outcome: Outcome, reason: stri
     })).execute();
 }
 
-/** Rejected and adapter-ignored deliveries leave only a counter (and the delivery digest, for duplicates). */
+/** Count a rejected delivery without retaining its body or references. */
 export async function recordRejected(db: Db, source: Source, reason: string): Promise<void> {
   await count(db, source, 'rejected', reason);
 }
@@ -65,26 +67,20 @@ async function finish(tx: Tx, source: Source, result: IntakeResult): Promise<Int
   return result;
 }
 
-export async function recordIgnored(db: Db, source: Source, deliveryRef: string, reason: string): Promise<IntakeResult> {
-  return db.transaction().execute(async tx => {
-    if (!await firstDelivery(tx, source, deliveryRef)) return finish(tx, source, { outcome: 'duplicate', reason: 'delivery' });
-    return finish(tx, source, { outcome: 'ignored', reason });
-  });
-}
-
 export async function recordPurchase(db: Db, signal: PurchaseSignal): Promise<IntakeResult> {
   const { source } = signal;
   const purchaseRef = ref(signal.purchaseRef);
   const subjectRef = ref(signal.subjectRef);
   return db.transaction().execute(async tx => {
     if (!await firstDelivery(tx, source, signal.deliveryRef)) return finish(tx, source, { outcome: 'duplicate', reason: 'delivery' });
-    const link = await tx.selectFrom('source_links').select('participant_id')
+    const link = await tx.selectFrom('source_links').select(['id', 'participant_id'])
       .where('source', '=', source).where('subject_ref', '=', subjectRef).where('unlinked_at', 'is', null)
-      .executeTakeFirst();
+      .where('linked_at', '<=', signal.paymentCreatedAt).executeTakeFirst();
     // Unlinked shoppers leave no purchase row: only the delivery digest and a counter.
     if (!link) return finish(tx, source, { outcome: 'ignored', reason: 'unlinked' });
 
     // The purchase row serializes repeated payment updates and a racing refund on its key.
+    await sql`SAVEPOINT eligible_purchase`.execute(tx);
     const claimed = await tx.insertInto('source_purchases')
       .values({ source, purchase_ref: purchaseRef, source_occurred_at: signal.occurredAt })
       .onConflict(conflict => conflict.columns(['source', 'purchase_ref']).doNothing())
@@ -100,6 +96,14 @@ export async function recordPurchase(db: Db, signal: PurchaseSignal): Promise<In
       participantId: link.participant_id, sourceEventId: purchaseRef, rewardCents: signal.rewardCents,
       expiresAt: new Date(receivedAt.getTime() + signal.offerTtlMs),
     });
+    // Erasure and refunds lock purchases before participants. Take the link lock last, after
+    // issueOffer locks its participant, to preserve that order during a disconnect or relink.
+    const active = await tx.selectFrom('source_links').select('id').where('id', '=', link.id)
+      .where('unlinked_at', 'is', null).forShare().executeTakeFirst();
+    if (!active) {
+      await sql`ROLLBACK TO SAVEPOINT eligible_purchase`.execute(tx);
+      return finish(tx, source, { outcome: 'ignored', reason: 'unlinked' });
+    }
     await tx.updateTable('source_purchases').set({ offer_id: offer.id, offered_at: sql<Date>`clock_timestamp()` })
       .where('source', '=', source).where('purchase_ref', '=', purchaseRef).execute();
     return finish(tx, source, { outcome: 'accepted', reason: 'offer_created', offerId: offer.id });

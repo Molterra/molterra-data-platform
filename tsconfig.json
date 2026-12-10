@@ -11,5 +11,5 @@
     "erasableSyntaxOnly": true,
     "types": ["node"]
   },
-  "include": ["packages/**/*.ts", "apps/api/**/*.ts", "scripts/**/*.ts"]
+  "include": ["packages/**/*.ts", "apps/api/**/*.ts", "apps/merchant/**/*.ts", "scripts/**/*.ts"]
 }

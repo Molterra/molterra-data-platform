@@ -4,6 +4,8 @@ This repository contains the TypeScript foundation for Molterra's consumer contr
 
 New to the team? Start with the [documentation map](docs/README.md): product overview, system overview, how we use Palantir Foundry and AIP, decision records, team ownership and onboarding.
 
+For work on purchases, notifications and screenshots, start with the [signal capture guide](docs/product/signal-capture.md). It covers which sources can trigger an offer, what stays on the phone or at the merchant, and how to measure missed events.
+
 For privacy, read the [privacy and security register](docs/privacy-security-register.md) for source restrictions, tested controls, open work before live use, and the Vanta and Rhymetec evaluation.
 
 ## Work on the native iPhone app
@@ -19,7 +21,7 @@ npm ci
 npm run mobile
 ```
 
-Open the offline preview on an iOS simulator with the Expo client matching the app's SDK. The offer inbox works independently of push permission. The Expo preview is offline only. The participant API that the iPhone app calls with a Core sign-in is described in [Consumer API](docs/consumer-api.md). [Development setup](docs/development.md)
+Open the preview on an iOS simulator with the Expo client matching the app's SDK. Its synthetic offer inbox works offline. The TypeScript participant API supports Core sign-in, offer decisions and credits. Wiring the native iPhone inbox to that API is a later milestone. [Consumer API](docs/consumer-api.md) · [Development setup](docs/development.md)
 
 ## Repository map
 
@@ -27,9 +29,10 @@ Open the offline preview on an iOS simulator with the Expo client matching the a
 | --- | --- |
 | `ios` | Native SwiftUI iPhone app, XcodeGen project and tests |
 | `apps/mobile` | Expo prototype for the consumer offer and consent flow |
-| `apps/api` | Participant API (Core sign-in verification, offer inbox, decisions and credits) and the Square webhook intake service |
+| `apps/merchant` | Merchant-operated Square webhook endpoint. Verifies and filters provider payloads before forwarding signed references. |
+| `apps/api` | Participant API (Core sign-in, inbox, decisions and credits) and intake for signed merchant references |
 | `packages/db` | PostgreSQL migrations, consent decisions, accepted fields and balanced reward credits |
-| `packages/sources` | Source adapters: Square signature check, completed-purchase filter and keyed references ([intake](docs/square-intake.md)) |
+| `packages/sources` | Merchant-side Square projection and the signed reference contract used by both services. [Square intake](docs/square-intake.md) |
 | `packages/analytics` | Closed event schema, optional PostHog delivery and dashboard provisioning |
 | `scripts/database.ts` | Migration, retention and delivery commands |
 | `.github/workflows/foundation.yml` | Type checking, real PostgreSQL tests and iOS bundle export |

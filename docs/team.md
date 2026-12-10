@@ -7,7 +7,7 @@ Molterra's consumer team is planned at seven people. Each area has one owner who
 | Product lead | Roadmap, pilot terms, decision records, partner and counsel liaison | `docs/product/`, `docs/adr/`, `docs/roadmap.md` | Arjun Mathur |
 | iPhone app | Consumer screens in SwiftUI, sign-in, inbox, TestFlight | `ios/` | Open role (Arjun Mathur) |
 | Consumer API | Sessions, offers, decisions, credits, API contract | `apps/api/`, `packages/contracts/` | Open role (Arjun Mathur) |
-| Source intake | Merchant adapters, event filtering, source health | `packages/sources/`, `apps/api/sources.ts`, `docs/square-intake.md` | Open role (Arjun Mathur) |
+| Source intake | Merchant adapters, event filtering, source health | `apps/merchant/`, `packages/sources/`, `apps/api/sources.ts`, `docs/square-intake.md` | Open role (Arjun Mathur) |
 | Foundry and ontology | Ontology as code, sync worker, Foundry pipelines | `packages/ontology/`, `packages/foundry-sync/`, `docs/foundry/` | Open role (Arjun Mathur) |
 | AIP | Logic functions, agents, evaluations | `docs/foundry/aip.md`, Foundry AIP resources | Open role (Arjun Mathur) |
 | Privacy, data governance and platform | Consent rules, retention, erasure, database roles, CI, environments | `packages/db/`, `docs/privacy-security-register.md`, `.github/` | Open role (Arjun Mathur) |
