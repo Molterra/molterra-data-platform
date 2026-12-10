@@ -2,4 +2,6 @@
 SLASH = /
 MOLTERRA_API_URL = https:$(SLASH)$(SLASH)api.molterra.co
 MOLTERRA_WEBSITE_URL = https:$(SLASH)$(SLASH)www.molterra.com
+// Set after the team verifies a shared automation for this bundle on a physical iPhone.
+MOLTERRA_REMINDER_TEMPLATE_URL =
 MOLTERRA_LOGO_DEV_PUBLISHABLE_KEY =

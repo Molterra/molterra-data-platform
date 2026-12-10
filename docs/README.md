@@ -14,6 +14,7 @@ Start here if you are new. Read in this order:
 | Pilot design, transaction and payouts | [architecture.md](architecture.md) |
 | Privacy controls and open work | [privacy-security-register.md](privacy-security-register.md) |
 | iPhone data sources and exclusions | [ios-sources.md](ios-sources.md) |
+| iPhone purchase reminders and Shortcuts setup | [product/shortcuts-setup.md](product/shortcuts-setup.md) |
 | Content-free analytics | [analytics.md](analytics.md) |
 | Local and hosted environments | [development.md](development.md) |
 | Consumer API contract | [consumer-api.md](consumer-api.md) |
