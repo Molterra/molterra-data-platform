@@ -8,3 +8,5 @@
 6. **Merge** once CI passes and every owner approves. Squash merge.
 
 Decisions that are expensive to reverse get an [ADR](docs/adr/README.md). Anything touching consent, stored fields, Foundry markings or purposes needs the privacy owner's review. Read [AGENTS.md](AGENTS.md) for the full rule set.
+
+The [PR security guide](docs/pr-security.md) covers Greptile, secret scanning, dependency alerts, private-repository merge settings and the YC offers that fund them.
