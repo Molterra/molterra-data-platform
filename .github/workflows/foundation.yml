@@ -1,14 +1,19 @@
 name: Consumer foundation
 on:
   pull_request:
+    types: [opened, reopened, synchronize, edited]
   push:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: consumer-foundation-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
     name: Contributor intake tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -24,8 +29,10 @@ jobs:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
@@ -34,3 +41,17 @@ jobs:
       - run: npm run db:migrate
       - run: npm test
       - run: npm exec --workspace apps/mobile -- expo export --platform ios
+      - name: Check out the target revision for migration rehearsal
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .ci/pr-base
+          persist-credentials: false
+      - name: Install base revision database dependencies
+        if: github.event_name == 'pull_request'
+        working-directory: .ci/pr-base
+        run: npm ci --workspaces=false
+      - name: Upgrade a populated base schema and replay an acceptance
+        if: github.event_name == 'pull_request'
+        run: node .github/ci/migration-upgrade.mjs .ci/pr-base

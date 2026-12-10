@@ -1,0 +1,55 @@
+name: Main push provenance
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  audit:
+    name: Verify main push provenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Match the commit to a merged pull request
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import itertools
+          import json
+          import os
+          import time
+          from urllib.request import Request, urlopen
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
+              event = json.load(source)
+          sha = event["after"]
+          if event["ref"] != "refs/heads/main" or sha != os.environ["GITHUB_SHA"]:
+              raise SystemExit("Unexpected event ref or commit. Hold promotion.")
+          if any(event[flag] is not False for flag in ("created", "deleted", "forced")):
+              raise SystemExit("Main was created, deleted or force-pushed. Hold promotion.")
+
+          api = os.environ["GITHUB_API_URL"] + "/repos/" + os.environ["GITHUB_REPOSITORY"]
+          headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"}
+          def get(path):
+              with urlopen(Request(api + path, headers=headers), timeout=10) as response:
+                  return json.load(response)
+
+          commit = get(f"/git/commits/{sha}")
+          if commit["sha"] != sha or [parent["sha"] for parent in commit["parents"]] != [event["before"]]:
+              raise SystemExit("Expected one single-parent commit on the previous main tip. Hold promotion.")
+
+          # GitHub may index the PR association after it delivers the push event.
+          for delay in (0, 3, 8, 20):
+              time.sleep(delay)
+              for page in itertools.count(1):
+                  pulls = get(f"/commits/{sha}/pulls?per_page=100&page={page}")
+                  for pr in pulls:
+                      if (pr["state"] == "closed" and pr["merged_at"] and pr["merge_commit_sha"] == sha
+                              and pr["base"]["ref"] == "main" and pr["base"]["repo"]["id"] == event["repository"]["id"]):
+                          print(f"Verified main commit {sha} from merged PR #{pr['number']}.")
+                          raise SystemExit(0)
+                  if len(pulls) < 100:
+                      break
+          raise SystemExit("No merged PR to this repository's main matches the pushed commit. Hold promotion.")
