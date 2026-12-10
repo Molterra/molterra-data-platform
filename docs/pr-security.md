@@ -19,11 +19,11 @@ Dependabot alerts and security-update PRs are enabled in this repository. The we
 
 If a secret check fails, inspect the affected range on a trusted machine with Gitleaks 8.30.1 and redaction enabled. The main-history check exempts one exact commit, line and rule for a verified legacy UserDefaults preference name in a Swift test. If a real credential was committed, revoke or rotate it at its issuer and report the location privately to the repository owner. Keep raw values out of PRs, issues and chat. [Gitleaks CLI](https://github.com/gitleaks/gitleaks)
 
-In Greptile, keep automatic enrollment of new repositories off. Inspect the selected repository and team before enabling reviews. Turn off **Help us improve Greptile** in the Molterra team's data and privacy settings before indexing. Cloud indexing stores an encrypted source cache while repository access is active. Check the credit balance and overage settings before turning on recurring paid usage. The app requests write access to contents, workflows and PRs. [GitHub App permissions](https://api.github.com/apps/greptile-apps) · [Greptile security and privacy](https://www.greptile.com/security)
+In Greptile, keep automatic enrollment of new repositories off. Inspect the selected repository and team before enabling reviews. The **Help us improve Greptile** switch applies to every repository in the Greptile workspace. A workspace owner can turn it off under Data & Privacy. This repository-only rollout leaves that shared setting as configured. Cloud indexing stores an encrypted source cache while repository access is active. Check the credit balance and overage settings before turning on recurring paid usage. The app requests write access to contents, workflows and PRs. [GitHub App permissions](https://api.github.com/apps/greptile-apps) · [Greptile security and privacy](https://www.greptile.com/security)
 
 ## YC deals worth using
 
-Verified against Bookface on December 10, 2026. These are planning amounts. The billing owner should check the team's existing grants and contract before redemption.
+Verified against Bookface on December 10, 2026. Molterra is W27. Its Greptile billing ledger confirmed receipt of 10,000 current-batch credits expiring December 10, 2027, with automatic recharge off. The other offers below are planning amounts. The billing owner should check existing grants and contracts before redemption.
 
 | Order | Offer | What it buys the team |
 | --- | --- | --- |
