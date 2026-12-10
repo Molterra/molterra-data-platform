@@ -52,6 +52,7 @@ Use the secret store or a local environment for `FOUNDRY_PILOT_TOKEN`. Grant the
 | --- | --- |
 | `FOUNDRY_PILOT_DATABASE_URL` | Disposable data-platform PostgreSQL 16 database for the source fixture |
 | `FOUNDRY_PILOT_TOKEN` | Scoped development bearer token |
+| `FOUNDRY_PILOT_STATE_DIR` | Absolute path to an existing private, persistent directory shared by the hosted runner and recovery operator |
 | `FOUNDRY_PILOT_STREAM_DATASET_RID` | Development synthetic stream dataset RID |
 | `FOUNDRY_PILOT_STREAM_BRANCH` | Stream branch, defaults to `master` within this dedicated dataset |
 | `FOUNDRY_PILOT_ONTOLOGY` | Development ontology API name or RID |
@@ -79,12 +80,17 @@ Use the secret store or a local environment for `FOUNDRY_PILOT_TOKEN`. Grant the
 
 ## Running and recovery
 
-Run `npm run foundry:pilot -- --hosted` with the variables above. Each fresh rehearsal creates a new opaque record key. If the run fails after attempting a publish, cleanup sends a terminal delete at the next ordinal. The durable receipt can acknowledge that delete even if an earlier upsert never arrived. Cleanup also verifies a redacted projection and zero active groceries matches.
+Mount a persistent volume for this development stream. Use an operator-owned directory on it, with permissions `0700` and support for exclusive file creation and directory `fsync`. Set `FOUNDRY_PILOT_STATE_DIR` to its absolute path. Reuse this volume and the same stream and ontology settings across restarts, including CI runner replacement.
 
-If cleanup still cannot be verified, the error includes a recovery command. Run it with the same hosted stream and ontology settings after connectivity and indexing recover. The printed record ID and delete ordinal are sufficient after the temporary source schema is dropped. The command republishes the same terminal delete and checks its receipt. Repeated invocations are idempotent and require no source database or AIP query.
+Run `npm run foundry:pilot -- --hosted`. Before the first publish, the runner durably creates a zero-byte file named `<recordId>.5.pending`. Its name holds the grant-scoped record key and the reserved cleanup ordinal. Each concurrent run has its own file. Normal deliveries use ordinals 1 through 4. The terminal receipt at ordinal 5 can acknowledge deletion across gaps.
+
+A successful rehearsal removes its marker after the replay has confirmed a redacted projection and zero active matches. On failure the runner attempts terminal deletion and retires the marker on confirmation. If the process is killed or deletion cannot be verified, its marker remains on the volume. After confirming that the corresponding rehearsal has stopped, list the directory and use the record ID and ordinal from its filename to run the following command. Keep the same state directory mounted. Recovery requires only the hosted stream and ontology settings.
 
 ```sh
+ls -1 "$FOUNDRY_PILOT_STATE_DIR"
 npm run foundry:pilot -- --recover-delete <recordId> <cleanupAttempt>
 ```
+
+The recovery command republishes that grant's terminal delete and checks the receipt and active search. It safely tolerates repeated invocations, including interruption after Foundry committed the delete. A failed confirmation leaves the marker available for a later retry.
 
 Success verifies removal from the current indexed projection and summary. The restricted stream, its cold archives, historical transactions and backups follow separately configured retention and deletion policies. Configure and inspect their retention independently if measuring physical deletion.

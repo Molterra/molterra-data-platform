@@ -24,7 +24,7 @@ The wire key is random for each offer. Two grants from the same fixture particip
 
 ## Run on the development stack
 
-Provision the development stream, keyed projection and published AIP Logic query using the [hosted setup](hosted-pilot.md). Set the required server-side environment variables there and run the same fixture against the hosted resources.
+Provision the development stream, keyed projection and published AIP Logic query using the [hosted setup](hosted-pilot.md). Set the server-side environment variables and mount the persistent recovery directory described there before running the same fixture against the hosted resources.
 
 ```sh
 npm run foundry:pilot -- --hosted

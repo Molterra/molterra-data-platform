@@ -3,16 +3,18 @@ import { randomUUID } from 'node:crypto';
 import { sql, type Kysely } from 'kysely';
 import { decideOffer, eraseParticipant, migrate, openDatabase, type Database } from '../db/index.ts';
 import { applyPilotEvent, assertPilotEvent, createPilotOffer, createPilotTables, pilotStudyId, readPilotCounts, readPilotEvent, type PilotEvent } from './pilot.ts';
+import { recoveryAttempt, type pilotRecoveryJournal } from './recovery-journal.ts';
 import { summarizeSyntheticPilot, type PilotLogic } from './summary.ts';
 
 export interface HostedRehearsal {
+  journal: ReturnType<typeof pilotRecoveryJournal>;
   deliver: (event: PilotEvent, attempt: number) => Promise<void>;
   checkpoint: (event: PilotEvent, attempt: number, expected: 'groceries' | null) => Promise<0 | 1>;
   logic: PilotLogic;
 }
 
 /** A terminal delete can be retried after the disposable source schema has been removed. */
-export async function recoverPilotDeletion(hosted: Pick<HostedRehearsal, 'deliver' | 'checkpoint'>, recordId: string, attempt: number) {
+export async function recoverPilotDeletion(hosted: Pick<HostedRehearsal, 'deliver' | 'checkpoint'>, recordId: string, attempt: number, journal?: HostedRehearsal['journal']) {
   const tombstone = { operation: 'delete', studyId: pilotStudyId, recordId } as const;
   assertPilotEvent(tombstone);
   if (!Number.isSafeInteger(attempt) || attempt < 1) throw new Error('Invalid cleanup delivery ordinal.');
@@ -23,6 +25,19 @@ export async function recoverPilotDeletion(hosted: Pick<HostedRehearsal, 'delive
     await hosted.deliver(tombstone, attempt).catch(() => {});
   }
   assert.equal(await hosted.checkpoint(tombstone, attempt, null), 0, 'Cleanup still has an active category.');
+  await journal?.retire(recordId, attempt);
+}
+
+async function migratePilotSchema(db: Kysely<Database>) {
+  // Kysely inspects the whole catalog. Another disposable schema can disappear mid-query.
+  for (let retry = 0; ; retry++) {
+    try {
+      return await migrate(db);
+    } catch (error) {
+      if (retry >= 2 || !(error instanceof Error) || !('code' in error)
+          || (error.code !== '3F000' && error.code !== '42P01')) throw error;
+    }
+  }
 }
 
 // No caller-supplied schema or participant can enter the rehearsal.
@@ -37,7 +52,7 @@ export async function withPilotSchema<T>(connectionString: string, run: (db: Kys
       connection.searchParams.set('options', (options + ' -c search_path=' + schema).trim());
       const db = openDatabase(connection.toString());
       try {
-        await migrate(db);
+        await migratePilotSchema(db);
         await createPilotTables(db);
         return await run(db);
       } finally {
@@ -70,6 +85,7 @@ export async function runPilot(db: Kysely<Database>, hosted?: HostedRehearsal) {
     const count = counts[0]?.count ?? 0;
     if (!hosted) return count;
     attempt++;
+    assert(attempt < recoveryAttempt, 'A rehearsal delivery reached the reserved cleanup ordinal.');
     await hosted.deliver(event, attempt);
     const observed = await hosted.checkpoint(event, attempt, expected);
     assert.equal(observed, count, 'The hosted and local projections disagree.');
@@ -77,6 +93,8 @@ export async function runPilot(db: Kysely<Database>, hosted?: HostedRehearsal) {
     return observed;
   }
 
+  // A killed process never enters catch. Persist the terminal coordinates before any hosted call.
+  await hosted?.journal.reserve(recordId);
   try {
     const first = await deliver(accepted, 'groceries');
     const summary = await summarizeSyntheticPilot(first, 'category_counts', hosted?.logic);
@@ -102,14 +120,16 @@ export async function runPilot(db: Kysely<Database>, hosted?: HostedRehearsal) {
       summaries: { accepted: summary, afterReplay, individual },
     };
   } catch (error) {
-    if (hosted && attempt > 0 && !verifiedDeleted) {
-      const cleanupAttempt = attempt + 1;
+    if (hosted && !verifiedDeleted) {
       try {
-        await recoverPilotDeletion(hosted, recordId, cleanupAttempt);
+        await recoverPilotDeletion(hosted, recordId, recoveryAttempt);
+        verifiedDeleted = true;
       } catch {
-        throw new Error(`Hosted cleanup unverified. Retry with npm run foundry:pilot -- --recover-delete ${recordId} ${cleanupAttempt}`, { cause: error });
+        throw new Error(`Hosted cleanup unverified. Retry with npm run foundry:pilot -- --recover-delete ${recordId} ${recoveryAttempt}`, { cause: error });
       }
     }
     throw error;
+  } finally {
+    if (hosted && verifiedDeleted) await hosted.journal.retire(recordId, recoveryAttempt);
   }
 }
