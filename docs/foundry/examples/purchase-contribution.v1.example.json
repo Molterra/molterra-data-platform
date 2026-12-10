@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "studyId": "molterra-purchase-category-pilot",
+  "studyParticipantId": "7d43ba21-8565-43eb-a62d-385b51d6a910",
+  "recordId": "8554af82-406d-4815-a315-1352feba1b69",
+  "grantId": "60238da2-60bd-4a6a-bf9e-aeb551b4cf7f",
+  "termsVersion": "purchase-category-study-v2",
+  "purpose": "First-party purchase category research",
+  "recipient": "Molterra",
+  "acceptedAt": "2026-12-09T18:35:00.000Z",
+  "retainUntil": "2027-01-08T18:35:00.000Z",
+  "valueOrigin": "participant_selection",
+  "field": "purchase_category",
+  "value": "groceries"
+}

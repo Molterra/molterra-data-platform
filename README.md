@@ -6,6 +6,12 @@ New to the team? Start with the [documentation map](docs/README.md): product ove
 
 For privacy, read the [privacy and security register](docs/privacy-security-register.md) for source restrictions, tested controls, open work before live use, and the Vanta and Rhymetec evaluation.
 
+## Try the participant MVP design
+
+Open the [redesigned iPhone prototype](design/participant-mvp/prototype.html) in a browser after cloning the repo. Start at Services, link the sample merchant and open **Find offers**. Try declining an offer, then accepting one and finding its receipt. The [design guide](design/participant-mvp/README.md) includes the screen overview and Figma import instructions. The [four-app design audit](docs/product/ios-design-audit.md) explains the artwork, layout, navigation and consent decisions.
+
+The [shared Figma file](https://www.figma.com/design/Vbc5F6XbnaFci35dIHwWHL/Molterra-Participant-MVP) still shows the previous visual design. Its second page contains the study object model and release roadmap. The [MVP roadmap](docs/product/mvp-roadmap.md) connects each milestone to its [GitHub issues](https://github.com/Molterra/molterra-data-platform/milestone/1) and [acceptance cases](docs/product/mvp-test-matrix.md). The [participant graph](docs/foundry/participant-graph.md) includes the JSON contract and a synthetic example.
+
 ## Work on the native iPhone app
 
 Edit the iPhone app in `ios/Molterra/`. Open the checked-in Xcode project and choose **Molterra** to develop with sample data, or **MolterraStore** to archive the same code for the existing Molterra app on TestFlight. GitHub verifies the release identity and saves a device archive for each app change merged to `main`. [Native development and TestFlight setup](ios/README.md)

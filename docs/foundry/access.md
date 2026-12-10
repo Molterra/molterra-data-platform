@@ -16,7 +16,7 @@ Real participant data never enters development. CI and local work use the mock s
 | Marking | Applied to | Effect |
 | --- | --- | --- |
 | `consumer-contribution` | Every dataset built from participant records | Only members with the marking can read; propagates to derived data |
-| `consumer-identity` | Datasets with `participantId` | Separates linkable data from aggregate research tables |
+| `consumer-identity` | Datasets with `studyParticipantId` or links back to it | Restricts linkable records. Require the matching study and purpose in addition to this marking. The global identity bridge stays in Postgres. |
 
 ## Purposes
 

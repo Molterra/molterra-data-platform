@@ -1,29 +1,29 @@
 # Ontology design
 
-Status: **proposed**. Names are API names; display names can change freely.
+Status: **proposed**. The [study participant graph](participant-graph.md) refines the earlier consumer-wide participant key into one research identity per participant and study. The participant account, offer inbox, and identity bridge remain in consumer Postgres. Foundry’s research view starts at the first accepted, authorized contribution.
 
 ## Object types
 
 | Object | Primary key | Properties (pilot) | Source |
 | --- | --- | --- | --- |
-| `Participant` | `participantId` (consumer UUID, not Core's user ID) | `status` (active, erased), `enrolledAt` | Postgres `participants` |
-| `Source` | `sourceId` | `kind` (square, ...), `status` | Source registry |
-| `ConsentTerms` | `termsId` | `field`, `recipient`, `purpose`, `retentionDays`, `rewardMinor`, `currency`, `version` | Issued offer terms |
-| `Offer` | `offerId` | `status` (pending, accepted, declined, expired, withdrawn), `issuedAt`, `expiresAt` | Postgres offers |
-| `ConsentGrant` | `grantId` (accepted decision ID) | `decidedAt`, `expiresAt` (retention end), `revokedAt` | Accepted decisions |
-| `Contribution` | `contributionId` | `field`, `value` (for the pilot, a `purchase_category`), `retainUntil` | Accepted field rows |
+| `Study` | `studyId` | Operator, approved purpose, authorized sources and linkage scope | Proposed study registry |
+| `StudyParticipant` | `studyParticipantId` (research UUID) | Link to one study | Proposed restricted Postgres mapping for an authorized account and study |
+| `Source` | `sourceId` | Approved source type and status for the study | Source registry metadata |
+| `ConsentTerms` | Study and terms version | Field, recipient, purpose, retention, linkage, quoted reward policy and currency | Versioned study and offer terms |
+| `ConsentGrant` | `grantId` (research UUID) | `acceptedAt`, terms version and retention deadline | Accepted decision and protected grant mapping |
+| `Contribution` | `recordId` (research UUID) | Field, typed value, value origin, `retainUntil` | Accepted field row and protected record mapping |
 
-Not in the ontology: Core identifiers, consumer session tokens, Square IDs or their digests, receipt data, ledger amounts per participant (aggregate reward cost is enough for research), analytics IDs.
+Operational account, offer, payment, source-event and analytics identifiers stay with their respective services. Only consented records and the metadata needed to enforce their terms enter the research graph.
 
 ## Links
 
 ```
-Participant 1--* Offer *--1 ConsentTerms
-Offer       1--0..1 ConsentGrant 1--* Contribution
-Offer       *--1 Source
+Study 1--* StudyParticipant 1--* ConsentGrant 1--* Contribution
+Study 1--* ConsentTerms     1--* ConsentGrant
+Study *--* Source
 ```
 
-Every `Contribution` links to exactly one `ConsentGrant`. A contribution without a grant must not exist; the sync worker rejects it and the Foundry pipeline drops it.
+An accepted offer yields at most one grant in the pilot and exactly one category per grant. Postgres preserves the original offer and quoted reward. The [internal record contract](examples/purchase-contribution.v1.schema.json) and [synthetic example](examples/purchase-contribution.v1.example.json) describe what the proposed worker may publish. Each graph read must recheck purpose, grant and retention.
 
 ## Actions
 
