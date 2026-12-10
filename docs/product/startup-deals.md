@@ -26,7 +26,7 @@ Molterra already uses Devin. Bookface recorded redemptions for the other **28** 
 | Neon | The formal program requires a paid organization. Neon’s YC representative received a request to review eligibility before upgrading. | Await the response before changing the plan. |
 | PostHog | The US Cloud offer recognized the existing Molterra organization and asks for a paid plan with billing details. | Confirm metered billing limits before enabling the plan. |
 | Vercel | The correct team is selected. The owner’s verified email does not match the company domain required by the application. | Use a verified company-domain team owner. Review Flex terms when offered. |
-| GitHub | Empty enterprise created. Activation requires owner email verification, and the credit application requires an eligible payment method and a company email. | Complete the ownership and billing steps before recording a credit. |
+| GitHub | Owner email verified. The empty [Molterra Enterprise Cloud trial](https://github.com/enterprises/molterra) is active and showed 30 days remaining on December 10. | The $10k credit application is still unsubmitted. GitHub requires a verified company-domain email and an eligible payment method. |
 | Sentry | Sentry received the W27 claim and founder proof, with a request to match the existing corporate account. | Confirm the organization slug and posted credit. |
 | HubSpot, Fillout, Uizard, Autosana | HubSpot and Fillout verified the company email. Password setup remains for both and for Autosana. Uizard requires Microsoft Authenticator. | Complete the corporate sign-in and verify each discount at billing. |
 
