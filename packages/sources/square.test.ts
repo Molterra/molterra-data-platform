@@ -24,9 +24,10 @@ test('adapter emits only keyed references for a receipt-ready purchase of an enr
   const signal = readSquareEvent(config, body, signFixture(body), now);
   assert.equal(signal.kind, 'purchase');
   assert.ok(signal.kind === 'purchase');
-  assert.deepEqual(Object.keys(signal).sort(), ['deliveryRef', 'kind', 'occurredAt', 'purchaseRef', 'subjectRef']);
+  assert.deepEqual(Object.keys(signal).sort(), ['deliveryRef', 'kind', 'occurredAt', 'paymentCreatedAt', 'purchaseRef', 'subjectRef']);
   assert.equal(signal.subjectRef, squareSubjectRef(config, 'CUSTSANDBOXENROLLED'));
   assert.equal(signal.occurredAt.toISOString(), '2026-11-30T15:00:00.000Z');
+  assert.equal(signal.paymentCreatedAt.toISOString(), '2026-11-30T14:59:58.000Z');
   const serialized = JSON.stringify(signal);
   assert.equal(findSentinel(serialized), undefined);
   // The same payment under a new delivery keeps its purchase reference; a different key changes every reference.
@@ -54,11 +55,37 @@ test('ineligible and malformed signed events are discarded at the adapter', () =
   assert.equal(reason(squareFixture('square-refund-completed'), new Date('2026-12-05T16:00:00.000Z')), 'refund');
   assert.equal(reason(squareFixture('square-payment-completed'), new Date('2026-12-01T15:00:01.000Z')), 'ignored:late');
   assert.equal(reason(squareFixture('square-payment-completed'), new Date('2026-11-30T14:54:59.000Z')), 'rejected:clock_skew');
+  const stalePayment = { createdAt: now, paymentCreatedAt: new Date(now.getTime() - config.lateAfterMs - 1) };
+  assert.equal(reason(squareFixture('square-payment-completed', stalePayment)), 'ignored:late');
+  const inconsistent = { createdAt: now, paymentCreatedAt: new Date(now.getTime() + 1000) };
+  assert.equal(reason(squareFixture('square-payment-completed', inconsistent)), 'rejected:malformed');
+  const missingTime = JSON.parse(squareFixture('square-payment-completed').toString());
+  delete missingTime.data.object.payment.created_at;
+  assert.equal(reason(Buffer.from(JSON.stringify(missingTime))), 'rejected:malformed');
   assert.equal(reason(Buffer.from('{"event_id":')), 'rejected:malformed');
   assert.equal(reason(Buffer.from('[]')), 'rejected:malformed');
   assert.equal(reason(squareFixture('square-payment-completed', { eventId: 'bad id with spaces' })), 'rejected:malformed');
   const big = Buffer.alloc(64 * 1024 + 1, 0x20);
   assert.deepEqual(readSquareEvent(config, big, signFixture(big), now), { kind: 'rejected', reason: 'too_large' });
+});
+
+test('offline checkout uses the original device time and skips a sync with unknown timing', () => {
+  const event = JSON.parse(squareFixture('square-payment-completed', { createdAt: now }).toString());
+  const payment = event.data.object.payment;
+  payment.is_offline_payment = true;
+  const read = () => {
+    const body = Buffer.from(JSON.stringify(event));
+    return readSquareEvent(config, body, signFixture(body), now);
+  };
+  const missing = read();
+  assert.ok(missing.kind === 'ignored' && missing.reason === 'unknown_payment_time');
+  payment.offline_payment_details = { client_created_at: '2026-11-30T13:01:00Z' };
+  const recent = read();
+  assert.ok(recent.kind === 'purchase');
+  assert.equal(recent.paymentCreatedAt.toISOString(), '2026-11-30T13:01:00.000Z');
+  payment.offline_payment_details.client_created_at = '2026-11-28T13:01:00Z';
+  const stale = read();
+  assert.ok(stale.kind === 'ignored' && stale.reason === 'late');
 });
 
 test('configuration comes from the environment and requires an https notification URL and a long reference key', () => {

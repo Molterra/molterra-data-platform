@@ -8,7 +8,7 @@ import {
   createOffer, databaseRoles, decideOffer, eraseParticipant, getOffer, migrate, openDatabase, openSession, readContributions, resolveParticipant, sweepExpiredSessions, authenticateSession,
   retentionAlerts, retentionStatus, setAnalyticsConsent, StoreError, sweepRetention,
 } from './index.ts';
-import { linkSource, recordPurchase, recordRefund, sourceHealth } from './sources.ts';
+import { linkSource, recordPurchase, recordRefund, sourceHealth, unlinkSource } from './sources.ts';
 import type { CreateOffer, Database } from './index.ts';
 
 const connectionString = process.env.DATABASE_URL;
@@ -191,9 +191,11 @@ test('erasure removes the account except the balanced ledger and blocks further 
   const participantId = await resolveParticipant(app, identity);
   await openSession(app, participantId);
   const subjectRef = randomUUID();
-  await linkSource(app, { participantId, source: 'square', subjectRef });
+  const linkId = await linkSource(app, { participantId, source: 'square', subjectRef });
+  await sql`UPDATE source_links SET linked_at = clock_timestamp() - interval '1 minute' WHERE id = ${linkId}`.execute(owner);
   const purchase = (purchaseRef: string) => recordPurchase(app, {
-    source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef, occurredAt: new Date(), rewardCents: 25, offerTtlMs: 3_600_000,
+    source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef, occurredAt: new Date(),
+    paymentCreatedAt: new Date(), rewardCents: 25, offerTtlMs: 3_600_000,
   });
   const refundedRef = randomUUID();
   const refunded = await purchase(refundedRef);
@@ -293,13 +295,65 @@ test('a session opened while erasure runs is refused, and the deletion role purg
   assert.match(String(await racing), /erased/);
 });
 
+test('an updated purchase must fall inside the current enrollment, including after an account relink', async () => {
+  const subjectRef = randomUUID();
+  const participantId = randomUUID();
+  const purchaseRef = randomUUID();
+  const replay = (paymentCreatedAt: Date) => recordPurchase(app, {
+    source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef, occurredAt: new Date(),
+    paymentCreatedAt, rewardCents: 25, offerTtlMs: 3_600_000,
+  });
+  const firstLink = await linkSource(app, { participantId, source: 'square', subjectRef });
+  await sql`UPDATE source_links SET linked_at = clock_timestamp() - interval '1 minute' WHERE id = ${firstLink}`.execute(owner);
+  assert.equal((await replay(new Date(Date.now() - 120_000))).reason, 'unlinked');
+  const purchasedByFirstParticipantAt = new Date(Date.now() - 30_000);
+  await unlinkSource(app, participantId, 'square');
+  await linkSource(app, { participantId: randomUUID(), source: 'square', subjectRef });
+  assert.equal((await replay(purchasedByFirstParticipantAt)).reason, 'unlinked');
+  assert.equal(await owner.selectFrom('source_purchases').select('purchase_ref').where('purchase_ref', '=', purchaseRef).executeTakeFirst(), undefined);
+});
+
+test('a disconnect committed while a purchase is in flight creates no purchase or offer', async () => {
+  const participantId = randomUUID();
+  const subjectRef = randomUUID();
+  const purchaseRef = randomUUID();
+  const linkId = await linkSource(app, { participantId, source: 'square', subjectRef });
+  await sql`UPDATE source_links SET linked_at = clock_timestamp() - interval '1 minute' WHERE id = ${linkId}`.execute(owner);
+  let inFlight: ReturnType<typeof recordPurchase> | undefined;
+  await owner.transaction().execute(async tx => {
+    // A disconnect has modified the row but not yet committed. READ COMMITTED can still see
+    // the old version, so an unlocked eligibility check alone would issue an offer.
+    await tx.updateTable('source_links').set({ unlinked_at: sql<Date>`clock_timestamp()` }).where('id', '=', linkId).execute();
+    inFlight = recordPurchase(app, {
+      source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef, occurredAt: new Date(),
+      paymentCreatedAt: new Date(), rewardCents: 25, offerTtlMs: 3_600_000,
+    });
+    const { pid } = (await sql<{ pid: number }>`SELECT pg_backend_pid() AS pid`.execute(tx)).rows[0]!;
+    const deadline = Date.now() + 5_000;
+    // Verify the intake transaction is waiting on the uncommitted disconnect before releasing it.
+    while (true) {
+      const waiters = await sql<{ waiting: boolean }>`SELECT EXISTS (
+        SELECT FROM pg_locks WHERE NOT granted AND ${pid} = ANY(pg_blocking_pids(pid))
+      ) AS waiting`.execute(tx);
+      if (waiters.rows[0]!.waiting) break;
+      assert.ok(Date.now() < deadline, 'intake never waited for the disconnect');
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  });
+  assert.equal((await inFlight)?.reason, 'unlinked');
+  assert.deepEqual(await owner.selectFrom('source_purchases').select('purchase_ref').where('purchase_ref', '=', purchaseRef).execute(), []);
+  assert.deepEqual(await owner.selectFrom('offers').select('id').where('participant_id', '=', participantId).execute(), []);
+});
+
 test('erasure waits for a Square refund holding the purchase instead of deadlocking', async () => {
   const participantId = await resolveParticipant(app, { issuer: 'https://core.test', subject: randomUUID() });
   const subjectRef = randomUUID();
   const purchaseRef = randomUUID();
-  await linkSource(app, { participantId, source: 'square', subjectRef });
+  const linkId = await linkSource(app, { participantId, source: 'square', subjectRef });
+  await sql`UPDATE source_links SET linked_at = clock_timestamp() - interval '1 minute' WHERE id = ${linkId}`.execute(owner);
   const offered = await recordPurchase(app, {
-    source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef, occurredAt: new Date(), rewardCents: 25, offerTtlMs: 3_600_000,
+    source: 'square', deliveryRef: randomUUID(), purchaseRef, subjectRef, occurredAt: new Date(),
+    paymentCreatedAt: new Date(), rewardCents: 25, offerTtlMs: 3_600_000,
   });
   assert.equal(offered.reason, 'offer_created');
   const { purchase_ref: storedRef } = await owner.selectFrom('source_purchases').select('purchase_ref')

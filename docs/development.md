@@ -48,7 +48,7 @@ Migration `002_data_governance` creates three `NOLOGIN` group roles without admi
 | Login | Role | May do |
 | --- | --- | --- |
 | Migrations | Owns the schema; `CREATEROLE`, not superuser | Run `npm run db:migrate` during deploys only; the API does not migrate at startup |
-| API, Square intake and analytics dispatcher | `molterra_consumer_app` | Link Core sign-ins and Square subjects, open and close sessions, record source deliveries, purchases, refunds and health counts, create offers, decisions, categories and credits, read credits, and deliver or revoke analytics. It cannot read categories, rewrite history, delete fields or run DDL. |
+| API, Molterra reference intake and analytics dispatcher | `molterra_consumer_app` | Link Core sign-ins and Square subjects, open and close sessions, record source deliveries, purchases, refunds and health counts, create offers, decisions, categories and credits, read credits, and deliver or revoke analytics. It cannot read categories, rewrite history, delete fields or run DDL. |
 | Retention sweep and erasure | `molterra_consumer_deletion` | Run the sweep, delete expired sessions and week-old delivery digests, run erasure and read the overdue status |
 | Reporting and access requests | `molterra_consumer_reporting` | Read offer terms without merchant or analytics links, decisions, withdrawals, the ledger, sweeps, erasures, source health and purchase timing, and the access log; read categories only through `read_contributions` |
 
@@ -57,6 +57,8 @@ CREATE ROLE consumer_api LOGIN PASSWORD '…' IN ROLE molterra_consumer_app;
 ```
 
 Every later migration that adds a table must grant it explicitly and add it to `relationPolicies` in `packages/db/governance.test.ts`; the test fails on an undeclared relation or privilege.
+
+The merchant-operated Square adapter uses its provider and relay credentials. It has no database role. [Run the two intake services](square-intake.md)
 
 ### Retention sweep
 

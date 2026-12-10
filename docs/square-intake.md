@@ -1,43 +1,37 @@
 # Square merchant intake
 
-The intake service accepts Square webhooks from the one pilot merchant and turns a receipt-ready purchase of an enrolled shopper into an offer. The adapter in `packages/sources/square.ts` verifies the signature and filters each event before the store sees it. It replaces every Square identifier with a keyed digest. Molterra stores no payment, customer, merchant or location IDs, amounts, receipts, notes or merchant names. [Square webhook signatures](https://developer.squareup.com/docs/webhooks/step3validate) · [Payment events](https://developer.squareup.com/reference/square/webhooks/payment.updated) · [Refund events](https://developer.squareup.com/reference/square/webhooks/refund.updated)
+**Pilot status.** Two processes can run locally against signed synthetic fixtures. Before a live cohort, confirm rights for the specific merchant, provider, recipient and research purpose, and implement verified enrollment and the merchant’s checkout eligibility lookup. Square limits developer-tool access to services for sellers. A merchant agreement alone does not establish rights to use Square content for Molterra research or buyer delivery. [Square Developer Terms §§1–3](https://squareup.com/us/en/legal/general/developers) · [Consumer signal capture](product/signal-capture.md)
 
-## Run it
+## Where each process runs
 
-```sh
-export DATABASE_URL=...                    # the consumer database
-export SQUARE_WEBHOOK_SIGNATURE_KEY=...    # from the webhook subscription
-export SQUARE_WEBHOOK_URL=https://...      # notification URL exactly as registered (part of the signature)
-export SQUARE_MERCHANT_ID=...              # the pilot merchant; other merchants are discarded
-export SOURCE_REFERENCE_KEY=...            # 32+ characters; keys the stored digests, do not rotate (see below)
-npm run db:migrate                         # as the schema owner; the intake server does not migrate
-npm run sources:api                        # POST /sources/square/webhook on SOURCE_INTAKE_HOST:SOURCE_INTAKE_PORT (127.0.0.1:4320)
-npm run sources:health                     # counts by outcome and reason, last-seen times, offer latency
-```
+| Boundary | Entry point | Data handled |
+| --- | --- | --- |
+| Merchant | `npm run sources:merchant` runs `apps/merchant/square.ts`. Square posts to `/sources/square/webhook` on the merchant’s HTTPS origin. | Verifies the original signature, filters payments and refunds, checks checkout-time enrollment and projects keyed references. Raw Square fields remain here. |
+| Molterra | `npm run sources:api` runs `apps/api/sources.ts`. The merchant posts to `/v1/sources/square/signals`. | Verifies the relay signature and freshness, rejects extra fields, checks the participant’s enrollment window and creates or withdraws an offer. |
+| Participant | The authenticated [consumer API](consumer-api.md) serves offers and accepts decisions. | The participant chooses a category and approves the disclosed terms before a category or credit can be recorded. |
 
-## What each delivery does
+### Merchant settings
 
-| Signed event | Result |
-| --- | --- |
-| `payment.created`/`payment.updated`, `COMPLETED` with a receipt number, linked customer, created within 24 hours | One offer with the pilot terms, expiring 24 hours after receipt (`accepted.offer_created`) |
-| Same Square `event_id` again | `duplicate.delivery`, no change |
-| Another update for an already-offered payment | `duplicate.purchase`, no change |
-| Not completed, no customer, other merchant, other event type, older than 24 hours | Discarded at the adapter (`ignored.*`) |
-| Customer not linked or disconnected | `ignored.unlinked`; only the delivery digest and a counter are kept |
-| `refund.*` `PENDING`/`COMPLETED` for a pending offer | Offer withdrawn and no longer acceptable (`accepted.offer_withdrawn`) |
-| Refund after the offer expired unanswered | `ignored.refund_after_expiry`; the offer stays expired |
-| Refund after the participant decided | `ignored.refund_after_decision`; the decision and its single credit stand |
-| Refund before the payment signal | Tombstone; a later payment signal is `ignored.refunded` |
-| Bad signature, malformed, oversized, created more than 5 minutes in the future | 401/400/413, `rejected.*`, nothing else stored |
+Configure the merchant’s process with its existing `SQUARE_WEBHOOK_SIGNATURE_KEY`, `SQUARE_MERCHANT_ID` and `SOURCE_REFERENCE_KEY`. Register `SQUARE_WEBHOOK_URL` with Square using the exact **merchant** HTTPS URL including any query. Run the adapter behind the merchant’s TLS proxy. The default is `127.0.0.1:4321`. The merchant requires no Molterra database access. [Square signature verification](https://developer.squareup.com/docs/webhooks/step3validate)
 
-Verified deliveries answer 200 so Square stops retrying. A store failure answers 503 and the transaction rolls back, so Square's retry is processed as new. The participant row lock and the purchase row serialize a refund racing an acceptance: one of them wins.
+Set `SOURCE_RELAY_URL` to the hosted relay URL including its path and `SOURCE_RELAY_KEY` to a dedicated high-entropy secret of at least 32 bytes shared only by the two processes. HTTP on a loopback address is supported for development. Disable body capture at reverse proxies and in tracing on both sides.
 
-## Participant link
+Set `MERCHANT_ELIGIBLE_PURCHASES_FILE` to the merchant-owned pilot snapshot. Its producer is the merchant’s checkout integration. For each qualifying sale the producer verifies the participant link at checkout, then derives `purchaseRef` with `sourceReference(referenceKey, 'square', 'payment', merchantId, paymentId)` and `subjectRef` with `squareSubjectRef(config, customerId)`. An authenticated enrollment must register the same subject reference with Molterra through `linkSource` before the sale. A shared customer account needs individual identification at checkout to qualify.
 
-`linkSource` records a participant against `squareSubjectRef(customer_id)`, a keyed digest of the merchant's customer ID. The enrollment flow, bound to the authenticated Molterra account, will call it; `unlinkSource` disconnects. A subject can be linked to one participant at a time.
+The file contains `{"completeThrough":"<UTC ISO timestamp>","purchases":[{"purchaseRef":"<keyed purchase UUID>","subjectRef":"<keyed customer UUID>"}]}`. Publish snapshots atomically. Advance the timestamp only after all eligibility decisions through that time are represented. Keep eligible references available for permitted refund handling, and define that retention with the merchant. Missing, invalid or lagging information that prevents a definitive decision produces a retry. A production checkout service can supply the same lookup directly.
 
-## Retention
+### Molterra settings
 
-Delivery digests exist for retry deduplication; `npm run db:purge` removes those older than 7 days. Purchase digests stay with their offer so a payment can never produce a second offer, until the participant's account is erased.
+Set `DATABASE_URL` for the consumer database and `SOURCE_RELAY_KEY` on the hosted process. Run `npm run db:migrate` as the schema owner, then `npm run sources:api` with the service role. `SOURCE_INTAKE_HOST` and `SOURCE_INTAKE_PORT` default to `127.0.0.1:4320`. Keep Square keys and the checkout eligibility file on the merchant side.
 
-`SOURCE_REFERENCE_KEY` cannot be rotated in place. A new key changes every digest. Refunds would then miss existing offers, links would stop matching, and later updates to an offered payment could create a second offer. Rotation needs a versioned key that is checked alongside the old one until the old offers and links age out. That is not built.
+For an existing fixture setup, retain the participant database and reference key to preserve links, deduplication and refund matching. Start the relay and adapter before repointing the Square subscription to the merchant. Shut down the old combined webhook endpoint. A live migration would also have to drain pending deliveries at the merchant and reconcile gaps against its checkout ledger. Rotating `SOURCE_REFERENCE_KEY` requires versioned matching because a new key changes all identifiers.
+
+## Timing, duplicates and failures
+
+- A completed receipt-bearing payment for an eligible purchase can create one pending offer. The original payment time must fall within the current enrollment and the 24-hour freshness window. An offline payment also requires a usable original device time. The provider event time remains the start of the existing offer-latency metric.
+- Merchant-side rejected and ignored events remain there. The relay protocol carries only the event kind, opaque delivery and purchase references and, for purchases, an opaque participant-link reference and two timestamps. The original payment time is used for the transient eligibility check. A timestamped HMAC binds each message to the hosted route. Retries reuse the stable delivery and purchase references.
+- A duplicate delivery or another update for a purchase leaves one offer. A pending or completed refund can withdraw a pending offer or prevent an offer if it arrives first. An expired or decided offer retains its outcome. Refunds neither issue nor reverse credits.
+- A merchant lookup or relay failure returns 503 so Square can retry. Square retries for up to 24 hours. Reconcile beyond that window at the merchant and label late evidence. A delayed event outside the offer window must not prompt someone as if they had just checked out. [Square delivery and retries](https://developer.squareup.com/docs/webhooks/overview)
+- `npm run sources:health` reports hosted outcomes and webhook-event-to-offer times. Historical counters from the old combined service can include prefilter failures. For a new cohort use an independent merchant aggregate of eligible checkouts to measure missed and late offers. An absent webhook is invisible to the relay. [How to measure coverage](product/signal-capture.md#measure-the-gaps)
+
+The existing seven-day delivery-digest sweep and purchase deduplication continue to apply. Run the [platform checks](development.md) with a disposable PostgreSQL 16 to exercise both HTTP hops, replays, disconnection, refunds and account erasure.

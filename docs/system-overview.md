@@ -6,7 +6,7 @@ Molterra's consumer product has four layers. Each has one job, and the boundarie
  Molterra iPhone app (SwiftUI, ios/)
         |  HTTPS, Core sign-in exchanged for a short consumer session
         v
- Consumer API + workers (TypeScript, this repo)  <---  source adapters (Square first)
+ Consumer API + workers (TypeScript, this repo)  <---  signed references from merchant-operated adapters
         |  same transaction
         v
  Consumer Postgres  ---- outbox ---->  foundry-sync worker (TypeScript)
@@ -42,7 +42,8 @@ Current layout and the target after the restructure step in the [roadmap](roadma
 | --- | --- | --- |
 | `ios/` | `ios/` | SwiftUI app; stays at the root for Xcode and native CI |
 | `apps/api/` | `apps/api/` | Consumer API, Core sign-in, inbox, decisions |
-| `apps/intake/` | `apps/api/sources.ts`, `packages/sources/` | Source adapters (Square first) |
+| `apps/merchant/` | `apps/merchant/square.ts` | Merchant-operated Square webhook verification, filtering and signed reference delivery |
+| `apps/intake/` | `apps/api/sources.ts`, `packages/sources/` | Molterra intake for projected merchant events, backed by the consumer store |
 | `apps/mobile-prototype/` | `apps/mobile/` | Expo prototype, offline preview only |
 | `packages/contracts/` | `packages/contracts/` | Shared types and consent terms |
 | `packages/db/` | `packages/db/` | Postgres migrations and store |

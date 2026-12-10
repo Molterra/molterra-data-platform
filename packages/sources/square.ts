@@ -15,7 +15,7 @@ export interface SquareConfig {
   merchantId: string;
   /** Secret for the keyed digests that stand in for Square identifiers. */
   referenceKey: string;
-  /** A purchase signal received later than this after Square created the event is not offered. */
+  /** Maximum age of an original payment for a checkout-time offer. */
   lateAfterMs: number;
 }
 
@@ -24,12 +24,12 @@ export const squareMaxBodyBytes = 64 * 1024;
 const clockSkewMs = 5 * 60_000;
 
 export type RejectedReason = 'invalid_signature' | 'malformed' | 'too_large' | 'clock_skew';
-export type IgnoredReason = 'event_type' | 'merchant' | 'not_completed' | 'no_customer' | 'late' | 'refund_not_effective';
+export type IgnoredReason = 'event_type' | 'merchant' | 'not_completed' | 'no_customer' | 'unknown_payment_time' | 'late' | 'refund_not_effective';
 
 export type SquareSignal =
   | { kind: 'rejected'; reason: RejectedReason }
   | { kind: 'ignored'; deliveryRef: string; reason: IgnoredReason }
-  | { kind: 'purchase'; deliveryRef: string; purchaseRef: string; subjectRef: string; occurredAt: Date }
+  | { kind: 'purchase'; deliveryRef: string; purchaseRef: string; subjectRef: string; occurredAt: Date; paymentCreatedAt: Date }
   | { kind: 'refund'; deliveryRef: string; purchaseRef: string };
 
 /** Startup configuration problems; messages name variables, never values. */
@@ -77,7 +77,10 @@ export function squareSubjectRef(config: Pick<SquareConfig, 'referenceKey' | 'me
 const squareId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_\-:.]{1,192}$/.test(value);
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
-export function readSquareEvent(config: SquareConfig, rawBody: Buffer, signature: string | undefined, now: Date): SquareSignal {
+// Refund time is used only at merchant checkout to distinguish a final absence from a lagging eligibility snapshot.
+type ParsedSquareSignal = Exclude<SquareSignal, { kind: 'refund' }> | (Extract<SquareSignal, { kind: 'refund' }> & { occurredAt: Date });
+
+export function readSquareEvent(config: SquareConfig, rawBody: Buffer, signature: string | undefined, now: Date): ParsedSquareSignal {
   if (rawBody.byteLength > squareMaxBodyBytes) return { kind: 'rejected', reason: 'too_large' };
   if (!verifySquareSignature(config, rawBody, signature)) return { kind: 'rejected', reason: 'invalid_signature' };
   let event: unknown;
@@ -91,7 +94,7 @@ export function readSquareEvent(config: SquareConfig, rawBody: Buffer, signature
   if (createdAt.getTime() - now.getTime() > clockSkewMs) return { kind: 'rejected', reason: 'clock_skew' };
 
   const deliveryRef = sourceReference(config.referenceKey, 'square', 'delivery', event.event_id);
-  const ignore = (reason: IgnoredReason): SquareSignal => ({ kind: 'ignored', deliveryRef, reason });
+  const ignore = (reason: IgnoredReason): Extract<SquareSignal, { kind: 'ignored' }> => ({ kind: 'ignored', deliveryRef, reason });
   if (event.merchant_id !== config.merchantId) return ignore('merchant');
   const purchaseRef = (paymentId: string) => sourceReference(config.referenceKey, 'square', 'payment', config.merchantId, paymentId);
 
@@ -103,10 +106,23 @@ export function readSquareEvent(config: SquareConfig, rawBody: Buffer, signature
     // Receipt-ready: the payment completed and Square issued its receipt.
     if (payment.status !== 'COMPLETED' || typeof payment.receipt_number !== 'string') return ignore('not_completed');
     if (!squareId(payment.customer_id)) return ignore('no_customer');
-    if (now.getTime() - createdAt.getTime() > config.lateAfterMs) return ignore('late');
+    // A fresh payment.updated delivery may describe a purchase made long before enrollment.
+    if (typeof payment.created_at !== 'string') return { kind: 'rejected', reason: 'malformed' };
+    let paymentCreatedAt = new Date(payment.created_at);
+    if (!Number.isFinite(paymentCreatedAt.getTime()) || paymentCreatedAt > createdAt) {
+      return { kind: 'rejected', reason: 'malformed' };
+    }
+    if (payment.is_offline_payment === true || payment.offline_payment_details != null) {
+      const details = payment.offline_payment_details;
+      if (!record(details) || typeof details.client_created_at !== 'string') return ignore('unknown_payment_time');
+      const deviceTime = new Date(details.client_created_at);
+      if (!Number.isFinite(deviceTime.getTime()) || deviceTime > paymentCreatedAt) return ignore('unknown_payment_time');
+      paymentCreatedAt = deviceTime;
+    }
+    if (now.getTime() - paymentCreatedAt.getTime() > config.lateAfterMs) return ignore('late');
     return {
       kind: 'purchase', deliveryRef, purchaseRef: purchaseRef(payment.id),
-      subjectRef: squareSubjectRef(config, payment.customer_id), occurredAt: createdAt,
+      subjectRef: squareSubjectRef(config, payment.customer_id), occurredAt: createdAt, paymentCreatedAt,
     };
   }
   if (event.type === 'refund.created' || event.type === 'refund.updated') {
@@ -116,7 +132,7 @@ export function readSquareEvent(config: SquareConfig, rawBody: Buffer, signature
     }
     // A pending refund already withdraws a pending offer; failed or rejected refunds change nothing.
     if (refund.status !== 'PENDING' && refund.status !== 'COMPLETED') return ignore('refund_not_effective');
-    return { kind: 'refund', deliveryRef, purchaseRef: purchaseRef(refund.payment_id) };
+    return { kind: 'refund', deliveryRef, purchaseRef: purchaseRef(refund.payment_id), occurredAt: createdAt };
   }
   return ignore('event_type');
 }

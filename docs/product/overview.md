@@ -11,11 +11,13 @@ The first pilot asks for one field: the **purchase category** of a receipt-ready
 | User | What they do | Where |
 | --- | --- | --- |
 | Participant | Signs in, links a source, reviews offers, accepts or declines, sees credits | Molterra iPhone app (`ios/`) |
-| Merchant / source partner | Sends a signed event when an enrolled shopper completes a purchase | Source adapter (`apps/api`, Square first) |
+| Merchant / source partner | Sends a signed event when an enrolled shopper completes a purchase | Merchant-operated adapter in `apps/merchant/` and Molterra intake in `apps/api/` |
 | Molterra research and operations | Designs offers, studies consented contributions, runs retention and erasure | Foundry (ontology, analysis, AIP) and operator commands |
 | Buyer, later | Receives a consented, purpose-limited data product | Foundry, after the buyer-access milestone |
 
 ## The product loop
+
+The TypeScript participant API, merchant adapter and offline Expo preview implement parts of this design. Native enrollment and inbox, APNs delivery and Foundry sync are planned. [Signal capture and coverage](signal-capture.md)
 
 1. A source signals that an enrolled participant made an eligible purchase. The signal carries an opaque reference only.
 2. The backend issues an expiring offer and the app shows it in the inbox, with or without push.

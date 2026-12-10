@@ -11,6 +11,7 @@
 /packages/contracts/           @akmathur1
 
 # Source intake
+/apps/merchant/                @akmathur1
 /packages/sources/             @akmathur1
 
 # Foundry and ontology
