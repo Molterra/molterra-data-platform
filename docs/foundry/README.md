@@ -1,40 +1,35 @@
 # Palantir Foundry and AIP at Molterra
 
-Status: **planned**. No Foundry stack is connected to this repository yet. Everything here is the design we will build against; sections marked *needs stack* wait for access.
+Start with the [worked example from an iPhone submission to a stored research answer](submission-to-answer.md). It follows one `groceries` decision into an Ontology object, counts it in a fixed research week, shows exactly what the agent receives, and follows the saved answer through approval and erasure. You can reproduce the example's count locally with PostgreSQL.
 
-## Why Foundry
+**Implementation status.** The participant API and Postgres transaction exist today. The Foundry outbox, publisher, datasets, Ontology, scheduled question, agent and answer Actions are proposed. This repository has no connected Foundry stack. The JSON and object names in these guides describe the design and its acceptance criteria.
 
-Molterra's product is consented data. The value of a contribution depends on being able to prove, for every record and every derived table, who agreed to what, for which purpose and for how long. Foundry provides that as platform features rather than code we would have to write and audit ourselves:
+## Who owns each write
 
-| Need | Foundry capability | What it gives us |
+| Write | Owner | Durable result |
 | --- | --- | --- |
-| One shared model of participants, consent, offers and contributions | **Ontology**: object types, links, actions, functions | A typed, versioned model the whole team, our TypeScript services and AIP all use. [Ontology SDK](https://www.palantir.com/docs/foundry/ontology-sdk/overview) |
-| Use data only for the purpose a participant agreed to | **Purpose-based access controls** | Access is granted to a purpose with a recorded rationale, not to a person. [Protecting sensitive data](https://www.palantir.com/docs/foundry/security/protecting-sensitive-data) |
-| Restrictions that follow the data | **Markings** | Mandatory controls that propagate to every derived dataset, so a research table built from consumer data inherits its restrictions. |
-| Erasure and retention that reach copies | **Data Lifetime, lineage-aware deletion** | Deletion policies applied through lineage, not only to the source table. [Deletion policies](https://www.palantir.com/docs/foundry/data-lifetime/creating-a-deletion-policy) |
-| Evidence for partners, buyers and counsel | **Lineage and audit** | Who read what, and where every derived row came from. |
-| AI on sensitive data without copying it out | **AIP** (Logic, Agents) on the Ontology | Models run inside the same access controls as the data. [AIP Logic](https://www.palantir.com/docs/foundry/logic/getting-started) |
-| Typed access from our TypeScript code | **OSDK for TypeScript** (`@osdk/client`) | Generated types for our objects and actions; read-time row and property security enforced by Foundry. [OSDK for TypeScript](https://palantir.github.io/osdk-ts/overview) |
+| Participant accepts an offer | TypeScript service and consumer Postgres | Issued terms, decision, retained category and balanced simulated credit. The proposed extension adds a sync reference in the same transaction. |
+| A valid, committed grant reaches research | Server-side sync worker, then a Foundry pipeline | Marked datasets back indexed `ConsentGrant` and `Contribution` objects. The worker can retry independently of payout. |
+| A complete research week is ready | Foundry research workflow | A `ResearchQuestion` binds one approved metric and UTC week. A deterministic calculation releases only the permitted aggregate to AIP. |
+| AIP returns a draft | Trusted writer via an Ontology Action | A `ResearchAnswer` linked to the question and its evidence revision. A research reviewer controls approval for internal use. |
+| An input expires or is erased | Postgres deletion role and Foundry governance workflow | The input loses eligibility. Dependent answers lose read access, and deletion is tracked through each affected store. |
 
-## Where Foundry stops
+## Design and operations
 
-- **Not the transaction engine.** Offers, decisions, credits and sessions stay in the consumer Postgres. Foundry receives a record only after the transaction commits. [ADR 0003](../adr/0003-postgres-operational-foundry-ontology.md)
-- **Not reachable from the app.** The iPhone app never holds a Foundry token. [ADR 0005](../adr/0005-app-never-calls-foundry.md)
-- **Not a wider collection channel.** Foundry receives exactly the fields named in accepted terms, plus the consent metadata needed to enforce them.
-
-## Documents
-
-| Document | Contents |
+| To answer this question | Read |
 | --- | --- |
-| [ontology.md](ontology.md) | Object types, links, actions and how we define them in code |
-| [data-flow.md](data-flow.md) | How records reach Foundry, how consent travels with them, and how deletion propagates |
-| [access.md](access.md) | Projects, markings, purposes, service users and environments |
-| [aip.md](aip.md) | What AIP will do for us, guardrails and evaluation |
+| What happens to one actual API request? Why does it lead to one weekly answer? | [End-to-end walkthrough](submission-to-answer.md) |
+| What goes on the wire? When does a stream record become a queryable object? | [Intake, sync and materialization](data-flow.md) |
+| What are the primary keys, links, backing datasets and write paths? | [Ontology model and Actions](ontology.md) |
+| What may each service, person and model see? | [Access, purposes and environments](access.md) |
+| What wakes the agent, how do we check its answer, and where do we store it? | [AIP execution and writeback](aip.md) |
+| How do we build and demonstrate the flow on a development stack? | [Implementation and verification runbook](pilot-runbook.md) |
+| Can I reproduce the count and the suppression cases on my machine? | [Read-only SQL example](examples/weekly-groceries.sql) |
 
-## What we need to connect a stack *(needs stack)*
+## Platform choices
 
-1. Foundry stack URL and an administrator on our side.
-2. Separate Foundry spaces or projects for development and production.
-3. A Developer Console application for the TypeScript services, with a service user and OAuth client credentials scoped to the consumer project. Credentials go in the host secret store, never in the repository or the app.
-4. Markings and purposes created by the administrator, matching [access.md](access.md).
-5. A stream dataset for each record type in [data-flow.md](data-flow.md).
+The Ontology gives research a stable object identity across stream retries and a typed relationship between a contribution and its grant. The object backend indexes mapped backing datasets. Actions can create and modify Foundry-owned objects such as a research answer. Postgres continues to resolve the participant's consent, retention deadline and credit. [Object backend](https://www.palantir.com/docs/foundry/object-backend/overview) · [Ontology Actions](https://www.palantir.com/docs/foundry/action-types/overview) · [Ownership decision](../adr/0003-postgres-operational-foundry-ontology.md)
+
+A published agent can receive work from an automated workflow. Molterra supplies a narrowly scoped result, validates the returned draft, then reads the approved answer through an authorized internal path. An app-facing use would require a separately scoped consumer API endpoint. The iPhone communicates only with Molterra's API. [Agent Stack](https://www.palantir.com/docs/foundry/aip/agent-stack) · [Server-side access decision](../adr/0005-app-never-calls-foundry.md)
+
+Foundry offers markings, restricted views and lineage-aware dataset retention. The design must configure access on each read surface, carry consent into derived values, and separately account for Action edits and agent sessions. The development rehearsal includes measuring how long it takes to remove a value from each place it was held. [Access control propagation](https://www.palantir.com/docs/foundry/security/access-control-propagation) · [Data Lifetime](https://www.palantir.com/docs/foundry/data-lifetime/overview)

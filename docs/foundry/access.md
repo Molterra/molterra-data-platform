@@ -1,39 +1,48 @@
-# Foundry access, markings and environments
+# Who can read, answer, approve and erase
 
-Status: **proposed**; the administrator creates these once we have a stack.
+**Proposed for the first internal research workflow.** The pilot quote authorizes Molterra to use one field for first-party purchase category research. A researcher should be able to read a reviewed weekly count. The person reading it should have no way to follow a link from that count to a shopper. An operator handling erasure needs the reverse lookup under a different identity. [Pilot terms](../../packages/contracts/demo.ts) · [Object model](ontology.md)
 
-## Environments
+## Scope a grant before granting workspace access
 
-| Environment | Foundry project | Data | Who |
-| --- | --- | --- | --- |
-| Development | `molterra-consumer-dev` | Synthetic only | Engineering |
-| Production | `molterra-consumer` | Real consented records | Named roles below |
+Use the literal values from the **issued, accepted** offer. For this pilot the required combination is recipient `Molterra`, purpose `First-party purchase category research`, terms version `purchase-category-v1` and sole field `purchase_category`. Map that combination to the internal research purpose code `molterra-product-research` in a reviewed allowlist. A policy name or project membership alone cannot establish that a particular row qualifies. An unknown combination, absent grant, overdue deadline or unresolved erasure makes the row ineligible. Keep `consumer-operations` scoped to administering and deleting records. It grants no authority to analyze their content for a second use. [Data flow](data-flow.md) · [Access and erasure in Postgres](../privacy-security-register.md)
 
-Real participant data never enters development. CI and local work use the mock server.
+Create separate projects, identities, credentials and outputs for synthetic development (`molterra-consumer-dev`) and the later production pilot (`molterra-consumer`). Inside each environment, put stream data, private evidence and the research read surface in locations with independently testable permissions. Use service credentials only on the server. The iPhone app calls the consumer API, and its participant token grants no Foundry access. [Application boundary](../adr/0005-app-never-calls-foundry.md)
 
-## Markings
+## Place controls at each copy
 
-| Marking | Applied to | Effect |
+| Surface | Proposed controls | Reason |
 | --- | --- | --- |
-| `consumer-contribution` | Every dataset built from participant records | Only members with the marking can read; propagates to derived data |
-| `consumer-identity` | Datasets with `participantId` | Separates linkable data from aggregate research tables |
+| Incoming stream, canonical grant/contribution datasets and indexed objects | Apply the mandatory `consumer-contribution` marking. Apply `consumer-identity` wherever rows expose or join to participant or grant-level data. Limit project membership and object visibility to the sync, computation and erasure tasks that need them. | The consumer UUID and the accepted offer key remain linkable after Core and merchant identifiers have been removed. |
+| Private evidence and deletion dependencies | Both markings. Allow the certifying computation to record dependencies and the deletion operator to look them up. Keep the evidence dataset outside agent context, analyst catalogs available to readers and the readback service. | A list of contributing grants or a reverse index can reveal cohort membership even if it contains no category column. |
+| Certified aggregate for the agent | Allow only the fixed week's approved metric, unit and count after eligibility and release checks. Retain the contribution marking and research purpose. If the identity marking must stop at this projection, the marking owner authorizes that specific transform after review of its schema, threshold and differencing tests. Otherwise the broader read path stays closed. | Dropping a column, returning a function value or calling a result “aggregate” cannot authorize wider access. |
+| Drafts, reviewer view and approved readback | Apply contribution marking and purpose at the destination. Give the reviewer access to validated drafts. An internal reader can retrieve only the authorized current revision with a live approval and unexpired evidence. Test the object, link and direct API paths with the reader credential. | Row or object policies at an input only govern the read there. Direct object access, a cached response or a writeback can otherwise expose a draft. |
+| Session history, traces, action edits and logs | Set separate retention and read permissions. Keep operational log content to run status, timings and errors. Keep research text, values and participant identifiers out of telemetry. Inventory system-generated copies during a synthetic run. | A trace or replayed session may retain tool input, output or answer text independently of the object index. |
 
-## Purposes
+Foundry markings add mandatory requirements alongside ordinary resource permissions. Configure security for each object type, including action-created types. Read-time row and property policies alone do not propagate with a function return, an action parameter or an OSDK response. Verify the aggregate release and each downstream destination with separate test identities. [Markings](https://www.palantir.com/docs/foundry/security/markings) · [Managing markings](https://www.palantir.com/docs/foundry/platform-security-management/manage-markings) · [Object security](https://www.palantir.com/docs/foundry/object-permissioning/managing-object-security) · [Access control propagation](https://www.palantir.com/docs/foundry/security/access-control-propagation)
 
-Each purpose matches a `purpose` value in consent terms. Access to production data is granted to a purpose, with a written rationale, for a limited time.
+## Assign identities by operation
 
-| Purpose | Matches terms purpose | Typical user |
+These are proposed responsibilities. Bind each one to a named group or a narrowly scoped service identity in the development stack. The permission that applies is the one on the executing user's or service's token.
+
+| Caller | Allow | Denial to verify |
 | --- | --- | --- |
-| `molterra-product-research` | The pilot purpose | Research |
-| `consumer-operations` | Retention, erasure, source health | Operations, on call |
+| Server-side `consumer-sync` | Publish the accepted projection and deletion messages to designated streams | Cannot browse answers, apply actions or release a cohort |
+| Trusted computation and orchestration | Verify source freshness, scope, deadline and group size, write private evidence, schedule one fixed question after a closed complete week | Cannot approve answers or issue consent, offers or credits |
+| Agent runtime | Receive only the four released facts and return a typed draft for the fixed question | Cannot enumerate grants, query arbitrary groups, join to private dependencies or run an edit action |
+| Answer writer | Apply `storeResearchAnswer` to an eligible question revision after deterministic validation | Cannot authorize its own release, fabricate a certificate or edit a consent object |
+| Research reviewer | Inspect the certified statistic and draft, apply `approveResearchAnswer` after revalidation | Cannot change the metric, cohort, recipient or grant |
+| Internal research reader or later server-side readback identity | Read the approved answer projection for this recipient and purpose while its underlying release remains valid | Cannot read superseded revisions, draft objects, neighbouring cells or dependency lists by guessing an ID |
+| Erasure operator | Apply tombstones, invalidate dependent results, purge copies and reconcile deletion evidence | Cannot run general research queries or export the affected participant's values |
+| Project and privacy owners | Review deployments, permission or marking changes, and time-bound exceptional access with a recorded reason | Routine research does not use administrator credentials |
 
-A new purpose needs new consent terms first. Foundry never widens what a participant agreed to.
+Keep answer edits action-only and restrict each action through its own submission criteria. The writer and reviewer need the appropriate object and action permissions. Use a positive group or service identity check, match the expected object state, and run the content and evidence checks in trusted code. Test a direct SDK action submission with the wrong identity. Disabling an approval button in a UI does not enforce a write policy. [Action permissions](https://www.palantir.com/docs/foundry/action-types/permissions) · [Submission criteria](https://www.palantir.com/docs/foundry/action-types/submission-criteria)
 
-## Service identities
+## Test inference and stale access
 
-| Identity | Scope | Used by |
-| --- | --- | --- |
-| `consumer-sync` service user | Write to consumer streams only | `foundry-sync` worker |
-| `consumer-api` service user | Read AIP outputs and offer designs through the OSDK | Consumer API |
+1. In a synthetic closed week seed eight eligible groceries contributions from six distinct participants. With an illustrative minimum of five distinct participants, the agent gets the count of eight and the fixed period and unit. The six-person cohort size remains with the trusted computation. A second fixture with eight contributions from one participant must suppress the result. The privacy owner must decide the production rule. A minimum size alone cannot protect repeated, overlapping or complementary queries.
+2. Attempt a one-day window, a different recipient and a request excluding a named contributor. The fixed template accepts none of them. Repeat the authorized question and inspect the available history as the reader. It must not expose multiple counts for the same cohort that can be subtracted after an erasure. A previously seen count cannot be recalled from a person's memory. Withhold a corrected count where the comparison would disclose a change attributable to an individual.
+3. Approve a synthetic answer. Erase a contributing grant during a second read, hold an old index build and replay an earlier upsert. Verify that readback checks current permission, approval, evidence version, deadline and the erasure state. If the consumer authority and the indexed view cannot be reconciled, suspend affected reads. An HTTP retry, cached approved response or old action edit must not restore access.
+4. Inspect the agent session, Logic/function traces, action history, object search and any materialization using the actual runtime identities. Record where content is retained, who can read it and how to delete it. Keep protected prompts and answers out of support tickets and monitoring exports. If a surface cannot meet the required erasure or retention behavior, keep that configuration limited to synthetic data. Foundry log search has its own permissions and enrollment retention. [Log search](https://www.palantir.com/docs/foundry/aip-observability/log-search)
+5. Verify physical cleanup separately from read denial. Data Lifetime works on dataset **transactions**. The pipeline must remove expired rows from current datasets and indexes, and a separate process must invalidate and purge answer edits, private dependencies and any retained sessions. Test the policy on mixed-expiry rows and after restore. Record when each copy becomes unreadable and when its deletion completes. [Data Lifetime concepts](https://www.palantir.com/docs/foundry/data-lifetime/core-concepts-data-lifetime) · [Deletion flow](data-flow.md)
 
-Credentials live in the host's secret store and are rotated on exposure. They never appear in the iPhone app, Expo bundle, logs or this repository.
+Store the resulting access matrix, synthetic read/deny results, owners and unresolved gaps with the deployment evidence. The AIP guide defines the bounded research question, validation and readback contract these checks exercise. [AIP workflow](aip.md) · [Team ownership](../team.md)
