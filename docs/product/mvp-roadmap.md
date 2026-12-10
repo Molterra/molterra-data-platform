@@ -28,6 +28,8 @@ The [GitHub MVP milestone](https://github.com/Molterra/molterra-data-platform/mi
 
 **Internal MVP exit.** Starting from a signed synthetic event, show one user the consent screen and simulated credit, then demonstrate a decline, an expired offer and erasure. Demonstrate the participant-scoped research view against a synthetic sink. Record which destinations are enabled. A multi-observation study also requires a new study-specific grant. The first real cohort may run with research data confined to the approved Postgres environment while Foundry access is pending. Requiring Foundry for a given study makes its access and deletion checks a prerequisite for that cohort.
 
+**Distribution decision.** Before moving from internal simulation to recruiting participants, review the [App Store submission and business-model audit](https://github.com/Molterra/molterra-data-platform/pull/26). The proposed first-party category study still needs a native build, device evidence and disclosures. Apple's limits on third-party use put fund-facing licensing of participant-level app observations outside this App Store design. [Apple data use and sharing](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing)
+
 ## Decide with evidence
 
 | Question | Measure | Interpretation |
