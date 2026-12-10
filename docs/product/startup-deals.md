@@ -13,13 +13,14 @@ Molterra already uses Devin. Bookface recorded redemptions for the other **28** 
 | Cal.com, Common Paper | Both providers issued coupons. | Apply to the intended company plan after reviewing seats and renewal. |
 | Loops | Coupon available. Loops requires 1,000 contacts before activation. | Apply once an eligible company account reaches that threshold. |
 | Stripe | Bookface sent the redemption to Stripe. Stripe says activation instructions follow within one business day. | Check the company dashboard once instructions arrive. Confirm fee coverage before activating the credit period. |
-| Apollo, Openmart | Both received Molterra’s requests. Apollo support opened a case for the existing free account. | Wait for written discount confirmation before choosing a paid plan. |
+| Apollo | Support confirmed the existing free account and said to request the promotion at purchase because it expires once issued. | Contact support when an annual plan is approved. |
+| Openmart | Its sales team received the YC pricing request and founder profile. | Verify the quoted rate before purchase. |
 | Palantir, Drata | Requests delivered to the vendors about applying YC terms to existing agreements. | Confirm the incremental benefit, applicable term and renewal. |
 | Vanta, Rhymetec | Both received requests for the YC pricing and scope. | Compare itemized proposals with the existing compliance agreement. |
 | Pylon | Introductory demo booked for December 15, 9:00–9:30 a.m. Pacific. | Use the demo to verify plan and discount. |
 | Notion | The provider said the trial is unavailable for the signed-in account. | Existing-account eligibility remains unresolved. |
-| OpenAI, Anthropic | Existing company credit history verified. W27 applications are in progress. | Check each provider’s approval and where it posts the grant. Claude Team requires an eligible Team subscription. |
-| AWS | AWS acknowledged the W27 founder intake and emailed the next Activate step. | Apply to the existing AWS account and check the billing credit ledger for the award. |
+| OpenAI, Anthropic | Existing company credit history verified. W27 applications are in progress. | Confirm the requested spend estimates and submit. The signed-in individual Claude plan is ineligible for the separate Team usage offer. |
+| AWS | The W27 intake issued a provider code for a $200k, two-year Activate offer. AWS verified the linked Molterra account. | Enter the latest round’s actual close or public-announcement month and year, submit for review, then verify the award in billing. |
 | Expo | Application submitted against the free Molterra organization. Expo confirmed receipt. | Await its decision by email. |
 | DocSend | YC application submitted in the up-to-$2M funding tier. The verification link led to account setup. | Complete the company account and review the annual plan before subscribing. |
 | Neon | The formal program requires a paid organization. Neon’s YC representative received a request to review eligibility before upgrading. | Await the response before changing the plan. |
