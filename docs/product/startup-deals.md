@@ -4,11 +4,12 @@ Reviewed December 10, 2026 for Molterra’s Winter 2027 batch. Start with offers
 
 ## Redemption status · December 10, 2026
 
-Molterra already uses Devin. Bookface recorded redemptions for the other **28** listings. The table tracks what happened with the vendors after that step. An issued coupon, an application and a credit posted to a billing account are different outcomes.
+Molterra already uses Devin. Bookface recorded redemptions for the other **29** listings. The table tracks what happened with the vendors after that step. An issued coupon, an application and a credit posted to a billing account are different outcomes.
 
 | Vendor | Provider status | Next action |
 | --- | --- | --- |
 | Slack | Business+ upgrade confirmed. One seat, $1.58 due at checkout. | Budget $13.50/month beginning December 20 during the 12-month discount. |
+| Linear | Created the US [Molterra workspace](https://linear.app/molterra). Business activation awaits billing approval. | Checkout shows $0 now and $18/month for the current seat after 12 months, plus applicable tax. Obtain approval for the renewal before subscribing. |
 | Granola | Checkout succeeded at $0 for two Business seats. | Review before the 100% discount expires in 12 months. The current two-seat renewal is $28/month before tax. |
 | Cal.com, Common Paper | Both providers issued coupons. | Apply to the intended company plan after reviewing seats and renewal. |
 | Loops | Coupon available. Loops requires 1,000 contacts before activation. | Apply once an eligible company account reaches that threshold. |
@@ -86,6 +87,7 @@ The first sales outcome is a merchant who can identify an enrolled shopper and a
 | --- | --- | --- |
 | [Slack](https://bookface.ycombinator.com/deals/1235) | 25% off eligible monthly or annual Pro or Business+ upgrades for 12 months, for companies with up to 200 staff. | Check the current workspace plan as people join. Apply if message history or integrations justify paid seats. |
 | [Notion](https://bookface.ycombinator.com/deals/1638) | Business with Notion AI is free for 12 months under the YC offer. | Use if the team needs a shared home for onboarding and merchant playbooks. Link to the repo for product decisions and runbooks. |
+| [Linear](https://bookface.ycombinator.com/deals/836) | 100% off Business for 12 months for companies with fewer than 50 employees. New workspaces and those that have always used the free plan qualify. Limit one offer per workspace. | Track pilot milestones, owners and deadlines. Link engineering tasks to the corresponding GitHub issues and PRs. |
 | [Granola](https://bookface.ycombinator.com/deals/3582) | Current batch gets 12 months of Business for the whole team. | Check whether the offer applies to the current workspace before the next renewal. Obtain permission before recording interviews and agree on who may access notes. |
 | [Uizard](https://bookface.ycombinator.com/deals/1344) | Active YC founders get 12 months of Pro free. | Use if product needs a clickable mockup to compare consent wording before a SwiftUI change. Use sample offers. |
 | [Autosana](https://bookface.ycombinator.com/deals/3618) | 50% off six months, capped at $6k in credits, including help setting up initial mobile end-to-end tests. | Consider when a specific device flow escapes the existing Xcode tests, such as opening an expired offer from a push. Test against synthetic staging. |
