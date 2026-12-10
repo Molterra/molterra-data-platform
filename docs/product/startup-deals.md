@@ -2,11 +2,38 @@
 
 Reviewed December 10, 2026 for Molterra’s Winter 2027 batch. Start with offers that cover work already planned: development tools, a dedicated Postgres database, consented analytics, and recruiting one merchant for the purchase-category study. Each vendor link below opens the offer in [YC Bookface](https://bookface.ycombinator.com/deals). The credit amounts are provider limits. Actual savings depend on approved coverage, existing grants and what we would otherwise pay.
 
+## Redemption status · December 10, 2026
+
+Molterra already uses Devin. Bookface recorded redemptions for the other **28** listings. The table tracks what happened with the vendors after that step. An issued coupon, an application and a credit posted to a billing account are different outcomes.
+
+| Vendor | Provider status | Next action |
+| --- | --- | --- |
+| Slack | Business+ upgrade confirmed. One seat, $1.58 due at checkout. | Budget $13.50/month beginning December 20 during the 12-month discount. |
+| Granola | Checkout succeeded at $0 for two Business seats. | Review before the 100% discount expires in 12 months. The current two-seat renewal is $28/month before tax. |
+| Cal.com, Common Paper | Both providers issued coupons. | Apply to the intended company plan after reviewing seats and renewal. |
+| Loops | Coupon available. Loops requires 1,000 contacts before activation. | Apply once an eligible company account reaches that threshold. |
+| Stripe | Bookface sent the redemption to Stripe. Stripe says activation instructions follow within one business day. | Check the company dashboard once instructions arrive. Confirm fee coverage before activating the credit period. |
+| Apollo, Openmart | Both received Molterra’s requests. Apollo support opened a case for the existing free account. | Wait for written discount confirmation before choosing a paid plan. |
+| Palantir, Drata | Requests delivered to the vendors about applying YC terms to existing agreements. | Confirm the incremental benefit, applicable term and renewal. |
+| Vanta, Rhymetec | Both received requests for the YC pricing and scope. | Compare itemized proposals with the existing compliance agreement. |
+| Pylon | Introductory demo booked for December 15, 9:00–9:30 a.m. Pacific. | Use the demo to verify plan and discount. |
+| Notion | The provider said the trial is unavailable for the signed-in account. | Existing-account eligibility remains unresolved. |
+| OpenAI, Anthropic | Existing company credit history verified. W27 applications are in progress. | Check each provider’s approval and where it posts the grant. Claude Team requires an eligible Team subscription. |
+| AWS | AWS acknowledged the W27 founder intake and emailed the next Activate step. | Apply to the existing AWS account and check the billing credit ledger for the award. |
+| Expo | Application submitted against the free Molterra organization. Expo confirmed receipt. | Await its decision by email. |
+| DocSend | YC application submitted in the up-to-$2M funding tier. The verification link led to account setup. | Complete the company account and review the annual plan before subscribing. |
+| Neon | The formal program requires a paid organization. Neon’s YC representative received a request to review eligibility before upgrading. | Await the response before changing the plan. |
+| PostHog | The US Cloud offer recognized the existing Molterra organization and asks for a paid plan with billing details. | Confirm metered billing limits before enabling the plan. |
+| Vercel | The correct team is selected. The owner’s verified email does not match the company domain required by the application. | Use a verified company-domain team owner. Review Flex terms when offered. |
+| GitHub | Empty enterprise created. Activation requires owner email verification, and the credit application requires an eligible payment method and a company email. | Complete the ownership and billing steps before recording a credit. |
+| Sentry | Sentry received the W27 claim and founder proof, with a request to match the existing corporate account. | Confirm the organization slug and posted credit. |
+| HubSpot, Fillout, Uizard, Autosana | HubSpot and Fillout verified the company email. Password setup remains for both and for Autosana. Uizard requires Microsoft Authenticator. | Complete the corporate sign-in and verify each discount at billing. |
+
 ## First actions
 
 | Order | Who | Action | What to verify |
 | --- | --- | --- | --- |
-| 1 | Engineering | Check the OpenAI and Devin accounts already used for development. Match the YC offers to those organizations before requesting credits. | Record the available balance, eligible products and expiry in the billing tracker. Molterra already has an OpenAI API grant. |
+| 1 | Engineering | Match the OpenAI YC application to the organization that holds the existing API grant. Continue using the existing Devin workspace. | Record the available balance, eligible products and expiry in the billing tracker. Molterra already has an OpenAI API grant. |
 | 2 | Platform | Price the existing Vercel development project and its dedicated Neon database together. | Confirm which account is billed for Neon, whether credits apply through Vercel Marketplace, and who can accept the Marketplace terms. Use the planned free database while it meets the pilot’s needs. [Hosted development setup](../development.md#hosted-development-database) |
 | 3 | Product operations | Check whether the PostHog offer unlocks a second project for consumer development. | Provision a separate project only after confirming capacity. Verify the closed event schema, retention and deletion before sending events. [Analytics setup](../analytics.md#provision-the-dashboard) |
 | 4 | Product lead and partnerships | Track prospective merchants, their checkout systems, the next conversation and who can authorize the study. Use the current CRM if it does this already. | One merchant agrees in writing to the field, purpose, cohort and counting method. Start with warm introductions and the existing calendar. [Merchant pilot issue](https://github.com/Molterra/molterra-data-platform/issues/18) |
@@ -17,7 +44,7 @@ Reviewed December 10, 2026 for Molterra’s Winter 2027 batch. Start with offers
 | Deal | Offer and eligibility | Molterra use and decision |
 | --- | --- | --- |
 | [OpenAI](https://bookface.ycombinator.com/deals/1597) | W27 qualifies to apply for up to $500k of API or Codex usage over 12 months, issued in $100k tranches based on use. The listing also offers six months of ChatGPT Business for up to ten seats. | Apply to the organization that owns the existing API grant. Verify how the grants interact and which spend qualifies. Use Codex for reviewed repo changes and synthetic test fixtures. Check seat renewal separately. |
-| [Devin](https://bookface.ycombinator.com/deals/3210) | YC batches from spring 2026 onward get $15k in credits, then 50% off the first $100k of subsequent spend. Covers Cloud, CLI, Desktop and Review/Automations. | Apply to the existing engineering workspace. The first $15k can offset current PR work. Spending beyond it still incurs a bill. |
+| [Devin](https://bookface.ycombinator.com/deals/3210) | YC batches from spring 2026 onward get $15k in credits, then 50% off the first $100k of subsequent spend. Covers Cloud, CLI, Desktop and Review/Automations. | Molterra already uses Devin. Check the existing workspace’s usage and allowances at renewal. Spending beyond the initial credits still incurs a bill. |
 | [Neon](https://bookface.ycombinator.com/deals/2269) | Up to $100k for YC companies or alumni, awarded at Neon’s discretion after verification. | First database priority. Match the award to the dedicated consumer Postgres project and its billing channel. Test migrations, restore and erasure before live enrollment. |
 | [Vercel](https://bookface.ycombinator.com/deals/922) | Up to $30k in Flex Commit credits for one year for Series A or earlier. Enterprise access ends at depletion or the end of the year. | Apply against the team that owns consumer development if eligible usage warrants it. Price the project after expiry and verify third-party Marketplace coverage separately. |
 | [PostHog](https://bookface.ycombinator.com/deals/687) | YC offer lists $50k of credits per year for eligible companies with up to $25M raised. Token-priced AI tools are excluded. | Use for optional, content-free offer and credit funnels. Keep session replay off. The grant’s value depends on obtaining the dedicated project slot. |
