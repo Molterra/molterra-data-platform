@@ -1,39 +1,43 @@
+<img src=".github/assets/molterra-logo.png" alt="Molterra" width="64" height="64">
+
 # Molterra Data Platform
 
-This repository contains the TypeScript foundation for Molterra's consumer contribution app. The first pilot asks for one purchase category for Molterra's own research. A participant sees the field, recipient, purpose, retention, expiry and reward before approving. The current phone and database demos use synthetic offers and simulated USD credits.
+Molterra’s iPhone app lets people choose which data to contribute. The first pilot asks for a single purchase category for Molterra’s own research. Before deciding, participants see the exact field, who will receive it, how it will be used, how long it will be kept, when the offer expires, and what it pays.
 
-New to the team? Start with the [documentation map](docs/README.md): product overview, system overview, how we use Palantir Foundry and AIP, decision records, team ownership and onboarding.
+The development pilot uses synthetic offers and simulated USD credits. Merchant events, push delivery, external payouts, and buyer access are later milestones. [Pilot milestones](docs/architecture.md#pilot-decisions-and-evidence)
 
-For privacy, read the [privacy and security register](docs/privacy-security-register.md) for source restrictions, tested controls, open work before live use, and the Vanta and Rhymetec evaluation.
+[Product overview](docs/product/overview.md) · [Architecture](docs/architecture.md) · [Privacy and security](docs/privacy-security-register.md) · [Team onboarding](docs/onboarding.md)
 
-## Work on the native iPhone app
+## Develop the iPhone app
 
-Edit the iPhone app in `ios/Molterra/`. Open the checked-in Xcode project and choose **Molterra** to develop with sample data, or **MolterraStore** to archive the same code for the existing Molterra app on TestFlight. GitHub verifies the release identity and saves a device archive for each app change merged to `main`. [Native development and TestFlight setup](ios/README.md)
+Open `ios/Molterra.xcodeproj` in Xcode. Choose the **Molterra** scheme to develop with sample data or **MolterraStore** to archive the app for TestFlight. Both schemes use the SwiftUI source in `ios/Molterra/`. GitHub verifies the release identity and saves a device archive for each app change merged to `main`. [Native development and TestFlight](ios/README.md)
 
-## Run the Expo contribution prototype
+The native app uses Core sign-in to access the participant API. Participants can open the offer inbox even when push notifications are disabled. [Consumer API](docs/consumer-api.md)
 
-Install Node 24.12 or later and run:
+## Run the offline Expo prototype
+
+With Node.js 24.12 or later installed, start the prototype from the repository root.
 
 ```sh
 npm ci
 npm run mobile
 ```
 
-Open the offline preview on an iOS simulator with the Expo client matching the app's SDK. The offer inbox works independently of push permission. The Expo preview is offline only. The participant API that the iPhone app calls with a Core sign-in is described in [Consumer API](docs/consumer-api.md). [Development setup](docs/development.md)
+Open it on an iOS simulator with the Expo client that matches the app’s SDK. The prototype lets you review an offer, approve or decline it, and see the simulated credit after approval. [Development setup](docs/development.md)
 
 ## Repository map
 
-| Path | Responsibility |
+| Location | Contents |
 | --- | --- |
-| `ios` | Native SwiftUI iPhone app, XcodeGen project and tests |
-| `apps/mobile` | Expo prototype for the consumer offer and consent flow |
-| `apps/api` | Participant API (Core sign-in verification, offer inbox, decisions and credits) and the Square webhook intake service |
-| `packages/db` | PostgreSQL migrations, consent decisions, accepted fields and balanced reward credits |
-| `packages/sources` | Source adapters: Square signature check, completed-purchase filter and keyed references ([intake](docs/square-intake.md)) |
-| `packages/analytics` | Closed event schema, optional PostHog delivery and dashboard provisioning |
-| `scripts/database.ts` | Migration, retention and delivery commands |
-| `.github/workflows/foundation.yml` | Type checking, real PostgreSQL tests and iOS bundle export |
-| `docs/foundry` | Planned Palantir Foundry ontology, data flow, access and AIP design |
-| `docs/adr` | Architecture decision records |
+| [ios](ios) | Native SwiftUI app, Xcode project, and tests |
+| [apps/mobile](apps/mobile) | Offline Expo prototype for offers and consent |
+| [apps/api](apps/api) | Participant sign-in, offer inbox, decisions, credits, and Square webhook intake |
+| [packages/db](packages/db) | PostgreSQL migrations, consent records, contributed fields, and reward ledger |
+| [packages/sources](packages/sources) | Square signature verification, purchase filtering, and keyed event references |
+| [packages/analytics](packages/analytics) | Content-free event schema, optional PostHog delivery, and dashboards |
+| [scripts/database.ts](scripts/database.ts) | Migration, retention, and delivery commands |
+| [Foundation CI](.github/workflows/foundation.yml) | Type checking, PostgreSQL tests, and iOS bundle export |
+| [Foundry and AIP](docs/foundry/README.md) | Planned ontology, data flow, access controls, and research summaries |
+| [Decision records](docs/adr/README.md) | Architecture decisions and their rationale |
 
-Use the architecture and source research to decide which integrations to build next. The local demos exercise the receipt-ready offer journey. Real merchant events, APNs delivery, external payouts and buyer data access are later milestones. [Architecture and pilot decisions](docs/architecture.md) · [iPhone data sources](docs/ios-sources.md) · [Analytics](docs/analytics.md)
+The [documentation map](docs/README.md) also covers team ownership, [iPhone data sources](docs/ios-sources.md), [Square intake](docs/square-intake.md), and [analytics](docs/analytics.md).
