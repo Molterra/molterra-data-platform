@@ -26,4 +26,5 @@ Start here if you are new. Read in this order:
 | Sequence of work | [roadmap.md](roadmap.md) |
 | Open problems, edge cases and workarounds | [edge-cases.md](edge-cases.md) |
 | Incentives beyond money and their effect on the data | [product/incentives.md](product/incentives.md) |
+| Data sources, capture methods, incentives and the terms that govern them | [product/data-sources-map.md](product/data-sources-map.md) |
 | How to contribute | [../CONTRIBUTING.md](../CONTRIBUTING.md) |
