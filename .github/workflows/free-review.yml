@@ -1,0 +1,73 @@
+name: Static PR review
+
+on:
+  pull_request:
+    paths:
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.mts'
+      - '**/*.cts'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.mjs'
+      - '**/*.cjs'
+      - '.github/workflows/**'
+      - '.github/dependabot.y*ml'
+      - '**/action.y*ml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: static-pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Code and workflow analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install verified review tools
+        id: tools
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          fetch() {
+            local url=$1 checksum=$2 member=$3 binary=$4
+            curl --fail --silent --show-error --location --retry 2 --output tool.tar.gz "$url"
+            echo "$checksum  tool.tar.gz" | sha256sum --check --strict
+            tar -xzOf tool.tar.gz "$member" > "$binary"
+            chmod 755 "$binary"
+          }
+          releases=https://github.com
+          fetch "$releases/oxc-project/oxc/releases/download/oxlint_v1.97.0/oxlint-x86_64-unknown-linux-gnu.tar.gz" \
+            4bec99880b5826776df4e1bf46f51c80258bd4807281e4bd6a0dba4212dbcef2 oxlint-x86_64-unknown-linux-gnu oxlint
+          fetch "$releases/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" \
+            8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 actionlint actionlint
+          fetch "$releases/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.gz" \
+            11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e shellcheck-v0.12.0/shellcheck shellcheck
+          fetch "$releases/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz" \
+            3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43 zizmor zizmor
+
+      - name: Check JavaScript and TypeScript correctness with Oxlint
+        run: |
+          echo '{}' > "$RUNNER_TEMP/oxlint.json"
+          git ls-files -z -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.jsx' '*.mjs' '*.cjs' |
+            xargs -0 -r "$RUNNER_TEMP/oxlint" -c "$RUNNER_TEMP/oxlint.json" --disable-nested-config \
+              --no-ignore --deny correctness --format github --
+
+      - name: Check workflow logic and inline shell with actionlint and ShellCheck
+        if: "${{ !cancelled() && steps.tools.outcome == 'success' }}"
+        run: |
+          echo '{}' > "$RUNNER_TEMP/actionlint.yaml"
+          "$RUNNER_TEMP/actionlint" -config-file "$RUNNER_TEMP/actionlint.yaml" -shellcheck "$RUNNER_TEMP/shellcheck"
+
+      - name: Audit workflow security offline with zizmor
+        if: "${{ !cancelled() && steps.tools.outcome == 'success' }}"
+        run: |
+          "$RUNNER_TEMP/zizmor" --offline --no-config --no-ignores --strict-collection --min-severity high --format github .

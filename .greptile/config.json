@@ -1,0 +1,24 @@
+{
+  "effort": "base",
+  "statusCheck": true,
+  "autoApprove": { "enabled": false },
+  "instructions": "Use the pilot rules in AGENTS.md. For each finding, identify the changed code path and the participant, data, or release impact. Describe any exposed secret or personal information by type and location without reproducing its value.",
+  "rules": [
+    {
+      "rule": "Follow each participant read or write from its verified session to its database query. Flag access to another participant's records, or contributions stored or delivered outside the field, recipient, purpose, and retention authorized by the grant.",
+      "scope": ["apps/api/**", "packages/db/**", "packages/contracts/**"],
+      "severity": "high"
+    },
+    {
+      "rule": "Check that acceptance and its balanced ledger transfer commit together and that concurrent decisions and retries issue at most one credit for an offer.",
+      "scope": ["apps/api/**", "packages/db/**"],
+      "severity": "high"
+    },
+    {
+      "rule": "Trace source events across the adapter boundary and into logs, analytics, notifications and exports. Flag raw purchase details leaving the adapter and participant content appearing in telemetry or on the lock screen."
+    },
+    {
+      "rule": "Flag server credentials in mobile or prototype assets, production secrets exposed to pull-request code, or authentication changes that grant the consumer service direct access to the Core database."
+    }
+  ]
+}

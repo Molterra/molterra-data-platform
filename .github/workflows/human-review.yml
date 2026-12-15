@@ -1,0 +1,68 @@
+name: Human review
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: human-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  approvals:
+    if: github.event.pull_request.base.ref == 'main'
+    name: Two human sign-offs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Read the PR, submitted reviews and current collaborators
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir review-data
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '{user: {id: .user.id}, head: {sha: .head.sha}}' > review-data/pr.json
+          gh api --paginate -H 'Accept: application/vnd.github-commitcomment.text+json' \
+            "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews?per_page=100" \
+            | jq -s '[.[][] | {user: {id: .user.id, type: .user.type}, state, commit_id, body_text}]' > review-data/reviews.json
+          gh api --paginate "repos/$GITHUB_REPOSITORY/collaborators?per_page=100" \
+            | jq -s '[.[][] | select(.permissions.push == true and .type == "User") | .id]' > review-data/writers.json
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/review
+          fetch-depth: 2 # The PR merge ref and its base and head parents.
+      - name: Verify human sign-offs with the base policy
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          checker=.github/review/signoffs.mjs
+          repo_git() { git -C "$GITHUB_WORKSPACE" "$@"; }
+          repo_git cat-file -e "$BASE_SHA^{commit}"
+          repo_git cat-file -e "$REVIEW_HEAD^{commit}"
+          if [[ "$(repo_git ls-tree "$REVIEW_HEAD" -- "$checker" | cut -d' ' -f1)" != 100644 ]]; then
+            echo "::error::The PR must retain the human sign-off verifier as a regular file."
+            exit 1
+          fi
+          if repo_git cat-file -e "$BASE_SHA:$checker" 2>/dev/null; then
+            repo_git cat-file blob "$BASE_SHA:$checker" > signoffs.mjs
+            repo_git cat-file blob "$BASE_SHA:.github/review/signoffs.test.mjs" > signoffs.test.mjs
+            node --test signoffs.test.mjs
+          elif [[ "$PR_NUMBER" == 30 && "$GITHUB_REPOSITORY" == Molterra/molterra-data-platform ]]; then
+            echo "Bootstrap PR. Checking the pinned initial verifier. Two independent human approvals are still required."
+            repo_git cat-file blob "$REVIEW_HEAD:$checker" > signoffs.mjs
+            echo '9b1d86d7a589e7836165346775d681c36142ec6719886d46bbba3696ece69d0b  signoffs.mjs' | sha256sum --check --strict
+          else
+            echo "::error::The trusted base commit is missing the human sign-off verifier."
+            exit 1
+          fi
+          node signoffs.mjs review-data
