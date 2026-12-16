@@ -77,6 +77,19 @@ jobs:
           xcodebuild -project ios/Molterra.xcodeproj -scheme Molterra \
             -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO test
+          xcodebuild -project ios/Molterra.xcodeproj -scheme MolterraConsumer \
+            -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO test
+      - name: Verify the separate consumer archive
+        run: |
+          archive="$RUNNER_TEMP/MolterraConsumer.xcarchive"
+          xcodebuild -project ios/Molterra.xcodeproj -scheme MolterraConsumer \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
+          python3 ios/check-consumer-archive.py "$archive"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            ditto -c -k --keepParent "$archive" "$RUNNER_TEMP/MolterraConsumer.xcarchive.zip"
+          fi
       - name: Archive the existing Molterra iPhone app
         run: |
           archive="$RUNNER_TEMP/Molterra.xcarchive"
@@ -96,6 +109,14 @@ jobs:
         with:
           name: Molterra-unsigned-${{ github.sha }}
           path: ${{ runner.temp }}/Molterra.xcarchive.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save the unsigned consumer archive for this main commit
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: MolterraConsumer-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/MolterraConsumer.xcarchive.zip
           if-no-files-found: error
           retention-days: 7
   gate:

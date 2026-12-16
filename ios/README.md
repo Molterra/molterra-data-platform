@@ -1,19 +1,24 @@
 # Molterra for iPhone
 
-Edit the native iPhone app in `ios/Molterra/` in this repository. Both schemes build that source, starting at `MolterraApp.swift`. The original import came from [Molterra Core](https://github.com/akmathur1/molterra-Core-/tree/3e8f3645b35ffc72fd1cf70d9b866b42e49a535d/ios).
+**Molterra Data** starts at [Consumer/ConsumerApp.swift](Consumer/ConsumerApp.swift). The two meeting schemes build `Molterra/MolterraApp.swift`. The original import came from [Molterra Core](https://github.com/akmathur1/molterra-Core-/tree/3e8f3645b35ffc72fd1cf70d9b866b42e49a535d/ios).
 
 | Xcode scheme | What it builds | Bundle ID |
 | --- | --- | --- |
+| `MolterraConsumer` | Molterra Data, separate consumer app with an offline sample study | `co.molterra.consumer` |
 | `Molterra` | Development app with sample workspace data on a Debug run | `dev.molterra.consumer.swiftui` |
 | `MolterraStore` | Release build for the existing Molterra app and its internal TestFlight testers | `co.molterra.ios` |
 
 ## Make and test a change
 
-Open `ios/Molterra.xcodeproj`, choose **Molterra**, select an iPhone simulator, and press **Run**. Edit a view in `ios/Molterra/` to change the same view in both builds. If you add or rename files or change target settings, update `ios/project.yml` as needed. From the repository root, run `xcodegen generate --spec ios/project.yml` with XcodeGen 2.48.0 and commit the resulting project and shared schemes. Xcode Cloud reads these files directly from Git. [XcodeGen 2.48.0](https://github.com/yonaskolb/XcodeGen/releases/tag/2.48.0)
+Open `ios/Molterra.xcodeproj`, choose **MolterraConsumer**, select an iPhone simulator and press **Run**. Choose **Link a source → Connect sample source → Review offer**. Try both decisions, resetting in Privacy between runs. This session uses no account or server. [Apple registration and internal beta instructions](../docs/ios/consumer-testflight.md)
 
-Run `swift test --package-path ios` for the Swift package tests, or select the development scheme and press **Command-U** for the UI tests. The [GitHub workflow](../.github/workflows/native-ios.yml) tests changes on pull requests and archives **MolterraStore** for iPhone. After a merge affecting the app, the workflow saves an unsigned archive labeled with the full `main` commit SHA.
+The consumer target includes only `Consumer/` and the shared brand asset catalog. The five study illustrations come from [the participant design](https://github.com/Molterra/molterra-data-platform/tree/aaf89d5b9f79d7209e91c7f874156733d67559a5/design/participant-mvp/art). Keep the privacy manifest synchronized with any future SDKs or data processing.
 
-The development API defaults to `https://consumer.invalid`; the Debug scheme uses in-process fixtures. For a compatible development backend, set `MOLTERRA_API_URL` in the ignored `Config/Local.xcconfig` and disable the fixture launch argument. The [Expo app](../apps/mobile/) prototypes the consumer offer and consent flow. Implement the screens to be delivered in the native app in SwiftUI.
+If you add or rename files or change target settings, update `ios/project.yml` as needed. From the repository root, run `xcodegen generate --spec ios/project.yml` with XcodeGen 2.48.0 and commit the resulting project and shared schemes. Xcode Cloud reads these files directly from Git. [XcodeGen 2.48.0](https://github.com/yonaskolb/XcodeGen/releases/tag/2.48.0)
+
+Run `swift test --package-path ios` for the Swift package tests, or select the desired development or consumer scheme and press **Command-U** for the UI tests. The [GitHub workflow](../.github/workflows/native-ios.yml) tests changes on pull requests and archives both **MolterraConsumer** and **MolterraStore** for iPhone. After a merge affecting the app, the workflow saves separate unsigned archives labeled with the full `main` commit SHA.
+
+The meeting app’s development API defaults to `https://consumer.invalid`; the Debug scheme uses in-process fixtures. For a compatible development backend, set `MOLTERRA_API_URL` in the ignored `Config/Local.xcconfig` and disable the fixture launch argument. The [Expo app](../apps/mobile/) prototypes the consumer offer and consent flow. The consumer sample does not read the meeting configuration.
 
 ## Internal TestFlight for the existing app
 
@@ -23,7 +28,7 @@ To configure automatic beta delivery, sign in to the app’s Apple team in Xcode
 
 | Xcode Cloud setting | Value |
 | --- | --- |
-| Product and primary repository | Existing Molterra app, `akmathur1/molterra-data-platform` |
+| Product and primary repository | Existing Molterra app, `Molterra/molterra-data-platform` |
 | Project and scheme | `ios/Molterra.xcodeproj`, shared scheme `MolterraStore` |
 | Start condition | Branch changes on `main`, including changes under `ios/` |
 | Action | Archive for iOS, Release, **TestFlight (Internal Testing Only)** |

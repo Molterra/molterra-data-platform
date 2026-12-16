@@ -16,12 +16,14 @@
 		10790FA6B84E124E0EF7A20D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 37D5BBC6A4FD6C5DDE30CDE4 /* PrivacyInfo.xcprivacy */; };
 		13DE242C61D205B697E7F4A3 /* LiveModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E51DEC1AB5427AF22CDDFA4 /* LiveModels.swift */; };
 		17A682C43DC8CFE2D84EA986 /* RecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCB11A88CA1C74D33EF50969 /* RecorderView.swift */; };
+		181A54D304B9EF22A641FE99 /* ConsumerFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51B8DF5C4883434C752A8FC6 /* ConsumerFlowTests.swift */; };
 		1CC1DD1AE5042BFF9E5098A9 /* InterVariable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1A29B9CB620A0E769EDEC842 /* InterVariable.ttf */; };
 		1DD8D7981F24EAC429C84F31 /* BrandIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44EE6092C52D7DE53959A266 /* BrandIdentity.swift */; };
 		209DB2C02BD04E1F508FAE6B /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34B2308BFCA5A7DC5DBD2872 /* WorkspaceView.swift */; };
 		30ADAFCFACAD53AFF8F37BF4 /* RecordingWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 361BDC9039A06C50BF689ACD /* RecordingWaveform.swift */; };
 		39E58D3C28307A8BF716BD66 /* AudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C828AD3DDD860BF96E4A8B7B /* AudioCapture.swift */; };
 		3BCFC9EF97CA2A800B685508 /* LiveModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E51DEC1AB5427AF22CDDFA4 /* LiveModels.swift */; };
+		3CCC461A48136F1DD9EE06EE /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 083CD2E7016A3EF31B3B7A10 /* Components.swift */; };
 		4C56A7F0B99CF8344235A43B /* RecordingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10DEC71C7CDFE4DBC8CF3188 /* RecordingStore.swift */; };
 		50022F8FCB1148E59D9FCF45 /* AudioImportUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC3175FA31ADAF9DE91B33F /* AudioImportUITests.swift */; };
 		518631BDC5493F1751B78E62 /* BrandResolutionCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B785330BD3FBB3A23BD26DDB /* BrandResolutionCache.swift */; };
@@ -43,17 +45,20 @@
 		869DE05D7853B27F886649B7 /* RecordingInventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36F44960AA2062DC6662D444 /* RecordingInventory.swift */; };
 		8AE5986EB1E2FC239771CD3C /* ProcessingConsent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41922181679414FB731CB3FD /* ProcessingConsent.swift */; };
 		8F371862F37DD7BA87B362E8 /* AccountTransitionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CA39531D9CF03D73427D1D6 /* AccountTransitionTests.swift */; };
+		91A7AD9B8BD570DA2778C933 /* ConsumerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6F51F958AA07775EC6E4460 /* ConsumerApp.swift */; };
 		9458728AAC887461E483F0CD /* AudioWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C6931EB915CDEE77CE9DE1C /* AudioWaveform.swift */; };
 		96A1B09BF779A9E1D88376A7 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DCF37AA259EB35A360DC1D8 /* APIClient.swift */; };
 		97D6FCCE83DE060FD0DEBE35 /* NoteExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71E6419EC7C78919B74ABBFD /* NoteExport.swift */; };
 		9C4389C12810F4CD0F723CED /* RecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCB11A88CA1C74D33EF50969 /* RecorderView.swift */; };
 		9D0C9185649C21266DE5FAF9 /* WorkspaceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30D733F263D98312B88751DC /* WorkspaceModels.swift */; };
+		9D9F1A2478A738BA70071B95 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BEBBF1B7CD40ED339CEAA655 /* Assets.xcassets */; };
 		A037A4CB534FE0E3C2A99694 /* AudioImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29FA035FEBFFA1DC0F666BE6 /* AudioImport.swift */; };
 		AD02DFB5D517B44B431DD219 /* AudioImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC5B59CD790EB6E8706AD885 /* AudioImportView.swift */; };
 		AD89DABE87C84914474E219C /* AudioImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29FA035FEBFFA1DC0F666BE6 /* AudioImport.swift */; };
 		AF654B294096352CDEEB9705 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 37D5BBC6A4FD6C5DDE30CDE4 /* PrivacyInfo.xcprivacy */; };
 		B3EF10F7A9C01DCDCFE77891 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84EE898952E6216F930FB9FC /* SyncEngine.swift */; };
 		BD7FB49DD5C54FFE1DD8C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BEBBF1B7CD40ED339CEAA655 /* Assets.xcassets */; };
+		BEDC2800D3FFD3BD176AC68C /* Studies.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C89B0FD16E8C934722B54C56 /* Studies.xcassets */; };
 		C1210CE7A8301BFAAADEEEE6 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FE1EF6015B6796C5E54AE9D /* Models.swift */; };
 		C2477F994AFCA211D4A1397A /* WorkspaceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30D733F263D98312B88751DC /* WorkspaceModels.swift */; };
 		CC442978C42B7C617009CD11 /* CompanyLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310BDF4AC55893043CB4349D /* CompanyLogo.swift */; };
@@ -65,7 +70,9 @@
 		DCF22CF99A241943091E1215 /* LogoDataCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA6B33BD68EFA1097517942 /* LogoDataCache.swift */; };
 		EB24F01164650AA3A26FA714 /* CaptureReadiness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8D63B9775079D891863FD1 /* CaptureReadiness.swift */; };
 		ECB4BE61F2270301161E88F7 /* BrandResolutionCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B785330BD3FBB3A23BD26DDB /* BrandResolutionCache.swift */; };
+		ECF3FBE0596C36E87CA0D0A9 /* SampleStudy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D43E5A6E029297D159C47A53 /* SampleStudy.swift */; };
 		ED2DD0D481251A3DB730540C /* CaptureReadiness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8D63B9775079D891863FD1 /* CaptureReadiness.swift */; };
+		F1C08B4977BC23ACCA5076EC /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A58A0C70E1317E9B1C0CB6E1 /* PrivacyInfo.xcprivacy */; };
 		F30981B42938F7EA9FE66703 /* RecordingWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 361BDC9039A06C50BF689ACD /* RecordingWaveform.swift */; };
 		F3B47D34013B026059084F9D /* BrandIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44EE6092C52D7DE53959A266 /* BrandIdentity.swift */; };
 		F50668B9F4F9EC0ED77AF90D /* UITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CDA17D225CA12B5AFA751E2 /* UITestSupport.swift */; };
@@ -84,10 +91,18 @@
 			remoteGlobalIDString = 61616E1EC4FE34AAC60406FD;
 			remoteInfo = Molterra;
 		};
+		E745111F4A22E1C7224E9EF7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EFC1C48D3FFC6BAB30E9EF1A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4B258207A83B954808BBC089;
+			remoteInfo = MolterraConsumer;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		036A31657B03F37B50D66C8F /* MolterraUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MolterraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		083CD2E7016A3EF31B3B7A10 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		10DEC71C7CDFE4DBC8CF3188 /* RecordingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingStore.swift; sourceTree = "<group>"; };
 		169F73D020B5720D38F60329 /* WorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
 		1A29B9CB620A0E769EDEC842 /* InterVariable.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = InterVariable.ttf; sourceTree = "<group>"; };
@@ -101,6 +116,7 @@
 		3F73A942D12DA25A873EEFC6 /* MolterraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MolterraApp.swift; sourceTree = "<group>"; };
 		41922181679414FB731CB3FD /* ProcessingConsent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingConsent.swift; sourceTree = "<group>"; };
 		44EE6092C52D7DE53959A266 /* BrandIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrandIdentity.swift; sourceTree = "<group>"; };
+		51B8DF5C4883434C752A8FC6 /* ConsumerFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerFlowTests.swift; sourceTree = "<group>"; };
 		5C508EFFA8EA3A11BA38F9F2 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		5FBE5F69F3E4DF82AB06E78D /* RecordingDeletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingDeletion.swift; sourceTree = "<group>"; };
 		6808A27B309960F2ECE62D7D /* Molterra.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Molterra.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -117,16 +133,22 @@
 		8DCF37AA259EB35A360DC1D8 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		991537A869918BA49EEBA8BD /* Store.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Store.xcconfig; sourceTree = "<group>"; };
 		9FE1EF6015B6796C5E54AE9D /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		A3E8D88A6FC5B152B65D69AC /* MolterraConsumerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MolterraConsumerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A58A0C70E1317E9B1C0CB6E1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B2772F86274F5F894C8D0F48 /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		B354E2A1EFE90A0CB1F8B671 /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
 		B6756367D5C7069060521E46 /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
 		B785330BD3FBB3A23BD26DDB /* BrandResolutionCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrandResolutionCache.swift; sourceTree = "<group>"; };
 		BEBBF1B7CD40ED339CEAA655 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C7995407917188C1AE1115E6 /* MolterraConsumer.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MolterraConsumer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C828AD3DDD860BF96E4A8B7B /* AudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCapture.swift; sourceTree = "<group>"; };
+		C89B0FD16E8C934722B54C56 /* Studies.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Studies.xcassets; sourceTree = "<group>"; };
+		D43E5A6E029297D159C47A53 /* SampleStudy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleStudy.swift; sourceTree = "<group>"; };
 		DC5B59CD790EB6E8706AD885 /* AudioImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioImportView.swift; sourceTree = "<group>"; };
 		DCB11A88CA1C74D33EF50969 /* RecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderView.swift; sourceTree = "<group>"; };
 		E93C75BD91FA6EBF58F65412 /* LiveAssistance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveAssistance.swift; sourceTree = "<group>"; };
 		F438B3FFBC6961B923F04950 /* MolterraDev.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MolterraDev.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F6F51F958AA07775EC6E4460 /* ConsumerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -161,10 +183,32 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
+		3651A3B891B52BD5569205BF /* Consumer */ = {
+			isa = PBXGroup;
+			children = (
+				083CD2E7016A3EF31B3B7A10 /* Components.swift */,
+				F6F51F958AA07775EC6E4460 /* ConsumerApp.swift */,
+				A58A0C70E1317E9B1C0CB6E1 /* PrivacyInfo.xcprivacy */,
+				C89B0FD16E8C934722B54C56 /* Studies.xcassets */,
+				FDC36A8B5A4DBA85CB4CCEB5 /* Study */,
+			);
+			path = Consumer;
+			sourceTree = "<group>";
+		};
+		701FC94B7FA93AD525550AA1 /* ConsumerUITests */ = {
+			isa = PBXGroup;
+			children = (
+				51B8DF5C4883434C752A8FC6 /* ConsumerFlowTests.swift */,
+			);
+			path = ConsumerUITests;
+			sourceTree = "<group>";
+		};
 		7D9B74EE9FF436479BC6A18B = {
 			isa = PBXGroup;
 			children = (
 				30C26F59D9A56659B2B42DA3 /* Config */,
+				3651A3B891B52BD5569205BF /* Consumer */,
+				701FC94B7FA93AD525550AA1 /* ConsumerUITests */,
 				CE2EA6406358E2F4042A21D3 /* Molterra */,
 				884AFAC1F142C1101370D335 /* UITests */,
 				ABC66043A53C67B27BC5CB7A /* Products */,
@@ -185,6 +229,8 @@
 			isa = PBXGroup;
 			children = (
 				6808A27B309960F2ECE62D7D /* Molterra.app */,
+				C7995407917188C1AE1115E6 /* MolterraConsumer.app */,
+				A3E8D88A6FC5B152B65D69AC /* MolterraConsumerUITests.xctest */,
 				F438B3FFBC6961B923F04950 /* MolterraDev.app */,
 				036A31657B03F37B50D66C8F /* MolterraUITests.xctest */,
 			);
@@ -222,6 +268,14 @@
 				BC1C48ABE3DE3D32AAE03035 /* Fonts */,
 			);
 			path = Molterra;
+			sourceTree = "<group>";
+		};
+		FDC36A8B5A4DBA85CB4CCEB5 /* Study */ = {
+			isa = PBXGroup;
+			children = (
+				D43E5A6E029297D159C47A53 /* SampleStudy.swift */,
+			);
+			path = Study;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -263,6 +317,42 @@
 			productReference = 036A31657B03F37B50D66C8F /* MolterraUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		1CA3ABD73F4DE387D305A5C6 /* MolterraConsumerUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7117802FC1911CC9AA543325 /* Build configuration list for PBXNativeTarget "MolterraConsumerUITests" */;
+			buildPhases = (
+				633FFB8E88062EBECB02D906 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EFD1553554AB332CE9C05883 /* PBXTargetDependency */,
+			);
+			name = MolterraConsumerUITests;
+			packageProductDependencies = (
+			);
+			productName = MolterraConsumerUITests;
+			productReference = A3E8D88A6FC5B152B65D69AC /* MolterraConsumerUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		4B258207A83B954808BBC089 /* MolterraConsumer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A9C77E430C7455B53F552949 /* Build configuration list for PBXNativeTarget "MolterraConsumer" */;
+			buildPhases = (
+				DA52E0D0EE24F8F6B5CBB880 /* Sources */,
+				8E3DF1C46BA227A44633899C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MolterraConsumer;
+			packageProductDependencies = (
+			);
+			productName = MolterraConsumer;
+			productReference = C7995407917188C1AE1115E6 /* MolterraConsumer.app */;
+			productType = "com.apple.product-type.application";
+		};
 		61616E1EC4FE34AAC60406FD /* Molterra */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = DCDE01BA50577A7FDFED99D6 /* Build configuration list for PBXNativeTarget "Molterra" */;
@@ -298,6 +388,14 @@
 						ProvisioningStyle = Automatic;
 						TestTargetID = 61616E1EC4FE34AAC60406FD;
 					};
+					1CA3ABD73F4DE387D305A5C6 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 4B258207A83B954808BBC089;
+					};
+					4B258207A83B954808BBC089 = {
+						DevelopmentTeam = HPCAZT5385;
+						ProvisioningStyle = Automatic;
+					};
 					61616E1EC4FE34AAC60406FD = {
 						ProvisioningStyle = Automatic;
 					};
@@ -319,6 +417,8 @@
 			targets = (
 				61616E1EC4FE34AAC60406FD /* Molterra */,
 				11BC5C2FDD8A3F048A8C2C25 /* MolterraStore */,
+				4B258207A83B954808BBC089 /* MolterraConsumer */,
+				1CA3ABD73F4DE387D305A5C6 /* MolterraConsumerUITests */,
 				1C616023DFB8EAA62563B3EC /* MolterraUITests */,
 			);
 		};
@@ -333,6 +433,16 @@
 				1CC1DD1AE5042BFF9E5098A9 /* InterVariable.ttf in Resources */,
 				6416EC11E5B2230FD2A71A0C /* OFL.txt in Resources */,
 				10790FA6B84E124E0EF7A20D /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8E3DF1C46BA227A44633899C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9D9F1A2478A738BA70071B95 /* Assets.xcassets in Resources */,
+				F1C08B4977BC23ACCA5076EC /* PrivacyInfo.xcprivacy in Resources */,
+				BEDC2800D3FFD3BD176AC68C /* Studies.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -385,6 +495,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		633FFB8E88062EBECB02D906 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				181A54D304B9EF22A641FE99 /* ConsumerFlowTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB798F999E48214CC8653045 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -430,6 +548,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DA52E0D0EE24F8F6B5CBB880 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3CCC461A48136F1DD9EE06EE /* Components.swift in Sources */,
+				91A7AD9B8BD570DA2778C933 /* ConsumerApp.swift in Sources */,
+				ECF3FBE0596C36E87CA0D0A9 /* SampleStudy.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -437,6 +565,11 @@
 			isa = PBXTargetDependency;
 			target = 61616E1EC4FE34AAC60406FD /* Molterra */;
 			targetProxy = 6DC8C931ADB54A1A603BC432 /* PBXContainerItemProxy */;
+		};
+		EFD1553554AB332CE9C05883 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4B258207A83B954808BBC089 /* MolterraConsumer */;
+			targetProxy = E745111F4A22E1C7224E9EF7 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -480,6 +613,30 @@
 			};
 			name = Release;
 		};
+		47134A224CF25BC5B9BF7C96 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = HPCAZT5385;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Molterra Data";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = co.molterra.consumer;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 		5FB6932F8A7E1B858947FF78 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 7D2011D877EFB611479C081F /* Base.xcconfig */;
@@ -515,6 +672,47 @@
 				TEST_TARGET_NAME = Molterra;
 			};
 			name = Debug;
+		};
+		6D2C1E91A5595F595B7099FF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = HPCAZT5385;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Molterra Data";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = co.molterra.consumer;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		94FDAA7914029C776F23A50D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = co.molterra.MolterraConsumerUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MolterraConsumer;
+			};
+			name = Release;
 		};
 		A2E794DAB29C7C02DA32B433 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -580,6 +778,23 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B8F7D6325435F71686D6B7CE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = co.molterra.MolterraConsumerUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MolterraConsumer;
 			};
 			name = Debug;
 		};
@@ -687,11 +902,29 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		7117802FC1911CC9AA543325 /* Build configuration list for PBXNativeTarget "MolterraConsumerUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B8F7D6325435F71686D6B7CE /* Debug */,
+				94FDAA7914029C776F23A50D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		8990E74389484D247DEFC9FC /* Build configuration list for PBXProject "Molterra" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A2E794DAB29C7C02DA32B433 /* Debug */,
 				FBF3DD48706B5546ADD88396 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A9C77E430C7455B53F552949 /* Build configuration list for PBXNativeTarget "MolterraConsumer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				47134A224CF25BC5B9BF7C96 /* Debug */,
+				6D2C1E91A5595F595B7099FF /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
