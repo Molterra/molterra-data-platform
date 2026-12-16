@@ -37,6 +37,8 @@ final class ConsumerFlowTests: XCTestCase {
         capture("01 Services")
         openOffer()
         tap("Groceries")
+        XCTAssertTrue(app.buttons["Groceries"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.buttons["Approve category"].isEnabled)
         capture("02 Terms")
         tap("Approve category")
         XCTAssertTrue(app.staticTexts["Category approved"].waitForExistence(timeout: 5))
