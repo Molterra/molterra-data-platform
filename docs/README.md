@@ -18,7 +18,8 @@ Start here if you are new. Read in this order:
 | Local and hosted environments | [development.md](development.md) |
 | Consumer API contract | [consumer-api.md](consumer-api.md) |
 | Square intake | [square-intake.md](square-intake.md) |
-| Native iPhone app and TestFlight | [../ios/README.md](../ios/README.md) |
+| Native app and simulator | [../ios/README.md](../ios/README.md) |
+| Molterra Data Apple registration and TestFlight | [ios/consumer-testflight.md](ios/consumer-testflight.md) |
 | Foundry ontology design | [foundry/ontology.md](foundry/ontology.md) |
 | Postgres to Foundry data flow, consent and erasure | [foundry/data-flow.md](foundry/data-flow.md) |
 | Foundry projects, markings and access | [foundry/access.md](foundry/access.md) |

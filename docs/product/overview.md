@@ -6,6 +6,8 @@ People are paid to share specific, consented pieces of their own data. Each requ
 
 The first pilot asks for one field: the **purchase category** of a receipt-ready purchase at one participating merchant, for Molterra's own research, kept 30 days, for an illustrative 25-cent credit. These values are development choices, not commitments. Credits are simulated until the real-rewards milestone. [Pilot design](../architecture.md)
 
+The current [native demo](../../ios/README.md) simulates one checkout on the device. The roles and connected flow below describe the planned pilot.
+
 ## Who uses it
 
 | User | What they do | Where |
@@ -28,7 +30,7 @@ The first pilot asks for one field: the **purchase category** of a receipt-ready
 
 - Background collection of notifications, bank feeds, health or wearable data. HealthKit and WHOOP data are never offered to third parties. [Source decisions](../ios-sources.md)
 - Selling raw purchase payloads. Receipts, amounts and merchant names are never stored.
-- A separate consumer app. Consumer screens ship inside the existing Molterra iPhone app.
+- Replacing Meeting Notes. [Molterra Data](../adr/0006-consumer-app-identity.md) has a separate bundle and its own release process.
 
 ## Success measures for the pilot
 

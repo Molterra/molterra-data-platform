@@ -1,0 +1,246 @@
+import SwiftUI
+
+@main
+struct ConsumerApp: App {
+    var body: some Scene {
+        WindowGroup { ParticipantHome() }
+    }
+}
+
+private enum SectionTab { case services, inbox, history, privacy }
+private enum Detail: String, Identifiable {
+    case source, study, policy, review
+    var id: String { rawValue }
+}
+
+private struct ParticipantHome: View {
+    @State private var study = SampleStudy()
+    @State private var tab = SectionTab.services
+    @State private var detail: Detail?
+    @State private var confirmRemoval = false
+    @State private var confirmReset = false
+    @Environment(\.scenePhase) private var phase
+    @State private var now = Date()
+    @Environment(\.dynamicTypeSize) private var size
+
+    private var status: SampleStudy.Status { study.status(at: now) }
+
+    var body: some View {
+        TabView(selection: $tab) {
+            page("Services") { services }
+                .tabItem { Label("Services", systemImage: "square.grid.2x2") }.tag(SectionTab.services)
+            page("Offers") { inbox }
+                .tabItem { Label("Inbox", systemImage: "tray") }.tag(SectionTab.inbox)
+            page("History") { history }
+                .tabItem { Label("History", systemImage: "clock") }.tag(SectionTab.history)
+            page("Privacy") { privacy }
+                .tabItem { Label("Privacy", systemImage: "lock") }.tag(SectionTab.privacy)
+        }
+        .tint(.primary)
+        .sheet(item: $detail) { item in
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        switch item {
+                        case .source: source
+                        case .policy:
+                            Heading("Privacy policy")
+                            Text("Molterra Data · Offline demo")
+                                .font(.headline)
+                            Text("This build uses fictional examples. Your selection, decision, timestamps and simulated credit stay in memory on this device. The app sends nothing to Molterra or other companies. It uses no tracking, advertising or analytics.")
+                            Text("An approved category appears on your sample receipt for up to 30 days. Choose Remove category in Privacy at any time. The decision and credit remain until you reset the demo or quit the app.")
+                            Text("Connecting a source simulates a checkout. The demo cannot read your purchases, messages or recordings. Disconnecting closes a pending offer.")
+                            Text("If you use TestFlight, Apple handles beta diagnostics and feedback separately. Send questions through TestFlight without including personal information.")
+                        case .study:
+                            Heading("Purchase study")
+                            Text("Try a fictional purchase. Only the category you choose appears on the sample receipt. You can decline without choosing anything.")
+                            Terms(expires: study.expiresAt)
+                            demoNotice
+                        case .review:
+                            if status == .pending, let expiry = study.expiresAt {
+                                ReviewOffer(expires: expiry) { decision in
+                                    refresh()
+                                    study.decide(decision, at: now)
+                                }
+                            } else {
+                                history
+                                Action("Back to inbox") { detail = nil; tab = .inbox }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(22)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { detail = nil }.fontWeight(.semibold)
+                    }
+                }
+            }.tint(.primary)
+        }
+        .onChange(of: phase) { _, value in if value == .active { refresh() } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            refresh()
+        }
+        .task(id: nextDeadline) {
+            guard let deadline = nextDeadline else { return }
+            do {
+                try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+                refresh()
+            } catch { return }
+        }
+    }
+
+    private var nextDeadline: Date? {
+        switch status {
+        case .pending: return study.expiresAt
+        case .accepted: return study.category(at: now) == nil ? nil : study.receipt?.retentionEnd
+        default: return nil
+        }
+    }
+
+    private func refresh() {
+        now = Date()
+        study.purge(at: now)
+    }
+
+    private func page<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                HStack(spacing: 8) {
+                    Image("MolterraMark").resizable().frame(width: 28, height: 28)
+                        .clipShape(RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
+                    Text("Molterra").font(.title3.bold()).tracking(-0.8)
+                    Spacer()
+                    Text("Demo").font(.footnote.weight(.semibold)).padding(.horizontal, 12)
+                        .padding(.vertical, 6).background(Color.tile, in: Capsule())
+                }
+                Heading(title)
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 32)
+        }
+    }
+
+    private var services: some View {
+        Group {
+            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12))
+                                                 : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            VStack(spacing: 12) {
+                layout {
+                    Tile("Find offers", image: "offer") { tab = .inbox }
+                    Tile(study.linked ? "Your source" : "Link a source", image: "merchant") { detail = .source }
+                }
+                layout {
+                    Tile("History", image: "history", small: true) { tab = .history }
+                    Tile("Study", image: "study", small: true) { detail = .study }
+                    Tile("Privacy", image: "privacy", small: true) { tab = .privacy }
+                }
+            }
+            Divider()
+            Text("Purchase study").font(.title2.bold()).tracking(-0.6)
+            VStack(spacing: 0) {
+                Row("Contribution reward", "$0.25 simulated USD credit", "dollarsign.circle") { detail = .study }
+                Divider()
+                Row("Connected sources", study.linked ? "Sample checkout linked" : "No sources linked", "bag") { detail = .source }
+                Divider()
+                Row("Study permissions", "Review what you share", "lock") { tab = .privacy }
+            }
+            demoNotice
+        }
+    }
+
+    private var demoNotice: some View {
+        Text("This demo stays on your phone and resets when you quit. Credits have no cash value.")
+            .font(.footnote).foregroundStyle(Color.explanation)
+    }
+
+    @ViewBuilder private var source: some View {
+        Heading("Sample checkout")
+        Banner("Source", study.linked ? "Connected" : "Sample store", "merchant")
+        Text("Try one fictional checkout. No account, payment details or real purchases are involved.")
+        if study.linked {
+            Text("Disconnecting closes any open offer. You can remove an approved category separately in Privacy.")
+            Action("Disconnect source", secondary: true) { study.disconnect(); detail = nil }
+        } else if status == .empty {
+            Action("Connect sample source") {
+                refresh()
+                study.connect(at: now)
+                detail = nil
+                tab = .inbox
+            }
+        } else {
+            Text("This checkout is closed. Start a new demo in Privacy to try another.")
+            Action("Go to privacy") { detail = nil; tab = .privacy }
+        }
+    }
+
+    @ViewBuilder private var inbox: some View {
+        switch status {
+        case .empty:
+            Banner("Inbox", "No offers yet", "offer")
+            Text("Connect a sample checkout to try your first offer.")
+            Action("Try a sample offer") { detail = .source }
+        case .pending:
+            Banner("Purchase category", "$0.25", "offer", footnote: "Simulated USD credit")
+            if let expiry = study.expiresAt {
+                Label("Expires \(expiry.formatted(date: .abbreviated, time: .shortened))", systemImage: "clock")
+                    .font(.subheadline)
+            }
+            Action("Review offer") { refresh(); detail = .review }
+        default:
+            history
+        }
+        Divider()
+        Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
+        demoNotice
+    }
+
+    @ViewBuilder private var history: some View {
+        if let receipt = study.receipt {
+            Banner(receipt.accepted ? "Category approved" : "Offer declined",
+                   SampleStudy.amount(receipt.participantCents), "history", footnote: "Simulated USD credit")
+            Text("Decision receipt").font(.title2.bold())
+            VStack(spacing: 0) {
+                Fact("Decision", receipt.accepted ? "Accepted" : "Declined")
+                Fact("Recorded", receipt.decidedAt.formatted(date: .abbreviated, time: .shortened))
+                if receipt.accepted {
+                    Fact("Category", study.category(at: now)?.rawValue ?? "Removed")
+                    Fact("Recipient", "Molterra")
+                    if study.category(at: now) != nil {
+                        Fact("Demo limit", receipt.retentionEnd.formatted(date: .abbreviated, time: .shortened))
+                    }
+                } else {
+                    Fact("Category", "Withheld")
+                }
+            }
+            Text("No data left your phone. This receipt and credit are simulated.").font(.footnote)
+        } else if status == .expired || status == .withdrawn {
+            Heading(status == .expired ? "Offer expired" : "Offer withdrawn")
+            Text("This offer closed without a decision. No category or credit was recorded.")
+        } else {
+            Banner("Simulated credits", "$0.00", "history")
+            Text("After you accept or decline an offer, your receipt will appear here.")
+            Action("View inbox") { tab = .inbox }
+        }
+    }
+
+    @ViewBuilder private var privacy: some View {
+        Banner("Saved category", study.category(at: now)?.rawValue ?? "None", "privacy")
+        if study.category(at: now) != nil {
+            Action("Remove category", secondary: true) { confirmRemoval = true }
+                .confirmationDialog("Remove your sample category?", isPresented: $confirmRemoval, titleVisibility: .visible) {
+                    Button("Remove", role: .destructive) { study.removeCategory() }
+                } message: { Text("Your decision and simulated credit stay in History.") }
+        }
+        Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
+        Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
+        Row("Privacy policy", "How the demo handles your data", "hand.raised") { detail = .policy }
+        demoNotice
+        Action("Reset demo", secondary: true) { confirmReset = true }
+            .confirmationDialog("Clear the sample offer, decision and credit?", isPresented: $confirmReset, titleVisibility: .visible) {
+                Button("Reset", role: .destructive) { study = SampleStudy(); tab = .services }
+            }
+    }
+}

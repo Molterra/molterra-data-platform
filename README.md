@@ -10,9 +10,9 @@ The development pilot uses synthetic offers and simulated USD credits. Merchant 
 
 ## Develop the iPhone app
 
-Open `ios/Molterra.xcodeproj` in Xcode. Choose the **Molterra** scheme to develop with sample data or **MolterraStore** to archive the app for TestFlight. Both schemes use the SwiftUI source in `ios/Molterra/`. GitHub verifies the release identity and saves a device archive for each app change merged to `main`. [Native development and TestFlight](ios/README.md)
+Open [ios/Molterra.xcodeproj](ios/Molterra.xcodeproj) in Xcode. Select **MolterraConsumer** and run on an iPhone simulator. Use **Link a source** to try a fictional checkout, then approve or decline a sample offer. You can remove the category in Privacy while retaining the simulated credit. The session resets on quit.
 
-The native app uses Core sign-in to access the participant API. Participants can open the offer inbox even when push notifications are disabled. [Consumer API](docs/consumer-api.md)
+[Molterra Data and TestFlight](docs/ios/consumer-testflight.md) use a separate bundle from Meeting Notes. Reserve **MolterraStore** for the existing product. [Build instructions](ios/README.md) · [Decision record](docs/adr/0006-consumer-app-identity.md) · [Participant API for the connected pilot](docs/consumer-api.md)
 
 ## Run the offline Expo prototype
 
