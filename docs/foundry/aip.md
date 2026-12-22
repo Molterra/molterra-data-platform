@@ -1,6 +1,6 @@
 # How we will use AIP
 
-Status: **planned**. Nothing here runs yet.
+The [synthetic pilot](pilot.md) evaluates a single groceries count, zero eligible contributions after deletion, and refusal of participant history. Local runs use fixed expected outputs. Hosted runs execute the published AIP Logic query with a count and request kind. The broader product uses below are planned.
 
 ## Uses, in order
 

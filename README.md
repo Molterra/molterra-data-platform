@@ -35,6 +35,7 @@ Open it on an iOS simulator with the Expo client that matches the app’s SDK. T
 | [packages/db](packages/db) | PostgreSQL migrations, consent records, contributed fields, and reward ledger |
 | [packages/sources](packages/sources) | Square signature verification, purchase filtering, and keyed event references |
 | [packages/analytics](packages/analytics) | Content-free event schema, optional PostHog delivery, and dashboards |
+| [packages/foundry-sync](packages/foundry-sync) | Synthetic purchase-category projection, erasure replay, and AIP summary evaluation ([run the pilot](docs/foundry/pilot.md)) |
 | [scripts/database.ts](scripts/database.ts) | Migration, retention, and delivery commands |
 | [Foundation CI](.github/workflows/foundation.yml) | Type checking, PostgreSQL tests, and iOS bundle export |
 | [Foundry and AIP](docs/foundry/README.md) | Planned ontology, data flow, access controls, and research summaries |
