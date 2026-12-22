@@ -1,0 +1,38 @@
+# Consumer-to-Foundry sync: workflow and roadmap
+
+Status: design and implementation roadmap, not a live integration. This extends [ontology.md](ontology.md), [data-flow.md](data-flow.md), and [access.md](access.md); it does not replace their consent boundaries.
+                                                                                                                                                                                  
+## Observed baseline (2026-12-22)
+                                                                                                                                                                                  
+The Foundry tenant is reachable and the `molterra-consumer-dev` project contains a synthetic stream dataset. Its History showed no associated streaming jobs and its preview showed no rows. The project's Pipelines folder was empty; Object Explorer showed no object types. A pinned GitHub link is not repository sync. A `consumer-sync-dev` confidential client exists, but resource sharing and effective access have not been verified. Draft PR #31 reports a local synthetic rehearsal; hosted stream write, AIP invocation and physical-deletion measurement remain unverified. Do not treat the pilot as production-ready.
+
+  The current repository ADR uses Postgres as the transaction engine and sends committed records to Foundry. The request is for Foundry to be the database; explicitly resolve the system-of-record, transactional guarantees, recovery and migration decision before changing that architecture. Until approved and demonstrated, retain the existing ADR and do not claim Foundry is the authoritative transactional store.
+
+  ## End-to-end contract
+
+  1. Accept a consumer data point only through a validated source and an active, versioned grant covering that field, recipient, purpose and retention window. Resolve the consumer to the existing opaque participant ID in the trusted service; never use names, Core IDs, tokens, raw receipts or provider IDs in Foundry. Unresolved identity, unknown schema or missing/expired/revoked consent fails closed and is quarantined without exposing the value to downstream users.
+  2. In the authoritative transaction, persist the accepted contribution and a durable outbox event atomically. Include stable event and contribution IDs, participant and grant IDs, source, schema version, event and commit times, operation, allowed field/value, retention deadline and ordering/version metadata. Minimize payloads to the accepted terms. Do not publish before commit.
+  3. A server-side worker rechecks current consent and retention immediately before publishing. Use least-privilege credentials stored in a host secret store, not the app or repository. Publish to isolated dev/prod streams with bounded retry and backoff; record attempts, acknowledgement and a dead-letter reason without logging values. Reconcile source commits, outbox, stream and materialized views. Replays must be idempotent and handle duplicates, late or out-of-order events and uncertain acknowledgements.
+  4. Foundry validates the envelope, deduplicates by stable event ID/version, rejects orphan or unauthorized records, and materializes only current, consent-valid contributions. Each accepted point links to exactly one grant and, through it, exactly one participant. A participant view groups only that participant's permitted contributions. No cross-user joins by identity or unrestricted consumer-wide view.
+  5. Revocation, expiry and deletion are first-class events. Stop new publishing and serving immediately; propagate tombstones to raw, derived and ontology-backed layers, including replay and backfill paths. Record a non-sensitive audit trail and verify deletion through every retained copy, with explicit retention and backup exceptions. A late upsert must not resurrect deleted or revoked data.
+6. Reads enforce participant, purpose and marking restrictions independently of ingestion. Access and use are audited; aggregate or research outputs require the applicable grant and separate disclosure controls. AIP is read-only and gated by the same policy, never a bypass.
+
+## Ontology contract
+
+Use the existing proposed types and API names rather than an unrelated parallel model. `Participant(participantId)` is pseudonymous. `Source(sourceId)` identifies a source class. `ConsentTerms(termsId)` defines the versioned field, recipient, purpose and retention. `Offer(offerId)` links a participant, source and terms. `ConsentGrant(grantId)` records the accepted decision, expiry and revocation. `Contribution(contributionId)` holds the allowed field/value and retention deadline.
+
+Cardinalities: Participant 1:N Offer; Offer N:1 ConsentTerms and N:1 Source; Offer 1:0..1 ConsentGrant; ConsentGrant 1:N Contribution. Every Contribution has exactly one grant and resolves through it to exactly one Participant. Reject malformed, orphaned, mismatched-participant or unauthorized links rather than guessing identity. IDs are stable opaque keys, not display names. Preserve event provenance and version separately from the current-state objects.
+
+## Delivery gates
+
+Phase 1 — agree ownership and architecture: decide the authoritative database and transactional boundary; inventory schemas, lawful purposes, data minimization, retention, deletion targets and environment owners. Reconcile PR #31 with current tenant state. No real data yet.
+
+Phase 2 — synthetic dev: provision only the required scoped resources after approval; define versioned contracts and pipeline/ontology resources in repository-managed artifacts where supported. Implement the outbox, worker, validation, deduplication, tombstones and reconciliation. Test two participants and prove no cross-user leakage, absent/expired/revoked grants, duplicate/reordered delivery, retries, crash recovery and late upsert after deletion.
+
+Phase 3 — hosted evidence: verify scoped client access, a synthetic stream write and acknowledgement, materialization and per-user read, then revoke/delete and measure propagation through all layers. Capture resource IDs, versions, timestamps, test results and reconciliation counts without secrets or consumer values. Resolve failures before promotion.
+
+Phase 4 — production readiness: separate prod resources and identities, approved markings/purposes and least privilege, secret rotation, monitoring, lag/error/deletion SLOs, alerts, runbooks, backup/restore and incident ownership. Review privacy and access with the responsible owners. Promote a reviewed, versioned change; begin with a limited authorized cohort only after all gates pass.
+
+## Repository and operations
+
+Treat the repository as the source for contracts, transforms, tests and migration history, not as storage for credentials or consumer data. Use reviewed branches and CI; pin environment-specific resource references outside source control. Verify an actual build/promotion path between the repository and Foundry, including rollback and drift detection. A web link alone does not sync code. Monitor outbox age, publish failures, stream lag, rejected/orphan events, reconciliation differences and deletion completion; alert an owner and pause serving when invariants fail.
