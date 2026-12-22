@@ -1,22 +1,48 @@
 name: Native iPhone app
 on:
   pull_request:
-    paths:
-      - 'ios/**'
-      - '.github/workflows/native-ios.yml'
+    types: [opened, reopened, synchronize, edited]
   push:
     branches: [main]
-    paths:
-      - 'ios/**'
-      - '.github/workflows/native-ios.yml'
 permissions:
   contents: read
 concurrency:
-  group: native-iphone-${{ github.ref }}
-  cancel-in-progress: true
+  group: native-iphone-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  changes:
+    name: Check for native changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      required: ${{ steps.paths.outputs.required }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare the candidate with its base
+        id: paths
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A new main ref has no baseline. Test its entire native tree.
+          if [[ "$BASE_SHA" == 0000000000000000000000000000000000000000 ]]; then
+            required=true
+          elif git diff --quiet --no-renames "$BASE_SHA" "$GITHUB_SHA" -- ios/ .github/workflows/native-ios.yml; then
+            required=false
+          else
+            status=$?
+            # git diff returns 1 for changes and a higher code on errors.
+            if [[ "$status" != 1 ]]; then exit "$status"; fi
+            required=true
+          fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
   build:
     name: Swift tests and iPhone UI tests
+    needs: changes
+    if: needs.changes.outputs.required == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     env:
@@ -72,3 +98,22 @@ jobs:
           path: ${{ runner.temp }}/Molterra.xcarchive.zip
           if-no-files-found: error
           retention-days: 7
+  gate:
+    name: Native iOS gate
+    if: always()
+    needs: [changes, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the native result for this candidate
+        shell: bash
+        env:
+          PATH_CHECK: ${{ needs.changes.result }}
+          NATIVE_REQUIRED: ${{ needs.changes.outputs.required }}
+          NATIVE_RESULT: ${{ needs.build.result }}
+        run: |
+          case "$PATH_CHECK/$NATIVE_REQUIRED/$NATIVE_RESULT" in
+            success/true/success) echo "Native tests and archive passed." ;;
+            success/false/skipped) echo "The candidate has no native changes." ;;
+            *) echo "::error::Native gate failed ($PATH_CHECK/$NATIVE_REQUIRED/$NATIVE_RESULT)."; exit 1 ;;
+          esac
