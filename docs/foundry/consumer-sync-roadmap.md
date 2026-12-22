@@ -36,3 +36,12 @@ Phase 4 — production readiness: separate prod resources and identities, approv
 ## Repository and operations
 
 Treat the repository as the source for contracts, transforms, tests and migration history, not as storage for credentials or consumer data. Use reviewed branches and CI; pin environment-specific resource references outside source control. Verify an actual build/promotion path between the repository and Foundry, including rollback and drift detection. A web link alone does not sync code. Monitor outbox age, publish failures, stream lag, rejected/orphan events, reconciliation differences and deletion completion; alert an owner and pause serving when invariants fail.
+
+
+## Linkage and hosted-deletion gates
+
+The participant association above is conditional on a separate, active same-purpose linkage consent. Without it, keep contributions isolated by grant and do not project a shared Participant. Use a random, purpose-scoped key only within that consent epoch; prohibit cross-purpose correlation. Withdrawing linkage unlinks every affected grant and retires the key. Re-consent uses a new, non-reused key and must not relink older records automatically. Grant revocation is distinct and removes only that grant. Test concurrent writes, stale retries and both withdrawal and re-consent paths.
+
+Foundry Object Storage v2 applies the most recent stream update, so prove per-key ordering or a durable, fail-closed version-aware projection before indexing. Pipeline Builder state expiry must not allow stale events or replay to resurrect revoked state. Local tombstone tests do not establish hosted behavior.
+
+Streaming-object retention windows are best effort, not a timed erasure guarantee. Demonstrate deletion and retention across raw streams and history, materialized datasets, ontology indexes, logs and backups before real consumer data. See [streaming state expiry](https://www.palantir.com/docs/foundry/building-pipelines/streaming-stateful-transforms/#state-expiry) and [indexing FAQ](https://www.palantir.com/docs/foundry/object-indexing/faq/). This roadmap does not assert that these gates have passed.
