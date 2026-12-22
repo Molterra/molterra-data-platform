@@ -45,3 +45,14 @@ The participant association above is conditional on a separate, active same-purp
 Foundry Object Storage v2 applies the most recent stream update, so prove per-key ordering or a durable, fail-closed version-aware projection before indexing. Pipeline Builder state expiry must not allow stale events or replay to resurrect revoked state. Local tombstone tests do not establish hosted behavior.
 
 Streaming-object retention windows are best effort, not a timed erasure guarantee. Demonstrate deletion and retention across raw streams and history, materialized datasets, ontology indexes, logs and backups before real consumer data. See [streaming state expiry](https://www.palantir.com/docs/foundry/building-pipelines/streaming-stateful-transforms/#state-expiry) and [indexing FAQ](https://www.palantir.com/docs/foundry/object-indexing/faq/). This roadmap does not assert that these gates have passed.
+
+
+## Foundry-authoritative candidate
+
+The requested target is Foundry as the database, not merely a downstream copy. The current Postgres/outbox pilot is a synthetic rehearsal and does not satisfy that target. A candidate is an action-backed Ontology on OSv2 with a trusted service invoking versioned actions for consent, contributions, linkage and deletion; keep identity resolution outside Foundry and store only purpose-scoped opaque keys. This is a proposed design, not a deployed or validated system of record.
+
+Before migration, prove with synthetic concurrent tests that acceptance, idempotency and consent state change atomically and that withdrawal fences every read and write, including retries, recovery and re-consent. Foundry actions apply Ontology edits in one transaction, but external side effects are excluded and snapshot isolation need not detect changes to read-only dependencies. Design and test a shared guard or equivalent concurrency control rather than assuming a consent lookup alone is safe. See [consistency guarantees](https://www.palantir.com/docs/foundry/action-types/consistency-guarantees/).
+
+A single action submission is limited to 10,000 objects and 50 object types. For larger withdrawals, first establish a durable fail-closed fence, then chunk, reconcile and verify completion without exposing unfenced records. Prove physical erasure across all storage, history, indexes, logs and backups; logical unlinking is not erasure. See [action limits](https://www.palantir.com/docs/foundry/action-types/scale-property-limits/).
+
+Version the Ontology and actions, client contract, migrations and tests in the repository, and prove a reviewed build, deployment, rollback and drift-detection path into an isolated dev environment. A pinned link or a GitHub metadata connector is not source-code sync. Validate recovery, throughput, access and deletion evidence, then explicitly migrate and reconcile before changing the existing ADR or routing real consumer data. No such sync or migration is established yet.
