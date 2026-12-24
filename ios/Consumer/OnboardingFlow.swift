@@ -184,7 +184,9 @@ struct OnboardingFlow: View {
                     switch answers.setBirth(month: month, day: day, year: year, now: Date()) {
                     case .invalid: problem = "Enter a real date, for example 04 / 23 / 1990."
                     case .adult: advance()
-                    case .underAge: focus = nil
+                    case .underAge:
+                        focus = nil
+                        (email, code, first, last, month, day, year, state, zip) = ("", "", "", "", "", "", "", "", "")
                     }
                 }
             }
