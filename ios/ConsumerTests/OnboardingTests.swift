@@ -1,0 +1,119 @@
+import Foundation
+import XCTest
+@testable import ConsumerStudy
+
+final class OnboardingTests: XCTestCase {
+    private let calendar = Calendar(identifier: .gregorian)
+    private var now: Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 12))! }
+
+    func testEverythingStartsOff() {
+        let answers = Onboarding()
+        XCTAssertTrue(answers.areas.isEmpty)
+        XCTAssertEqual(answers.picture, "0 of 6 areas on")
+        XCTAssertFalse(answers.rewardProgram)
+        XCTAssertFalse(answers.preciseLocation)
+        XCTAssertFalse(answers.analytics)
+        XCTAssertEqual(answers.location, .notAsked)
+        XCTAssertEqual(answers.notifications, .notAsked)
+        XCTAssertFalse(Onboarding.LifeArea.allCases.map(\.rawValue).contains { $0.contains("health") })
+    }
+
+    func testAppleSignInSkipsTheEmailCode() {
+        var answers = Onboarding()
+        XCTAssertEqual(answers.step(after: .account), .code)
+        XCTAssertFalse(answers.signIn(email: "not an email"))
+        XCTAssertFalse(answers.signIn(email: "a@b"))
+        XCTAssertTrue(answers.signIn(email: " Pat@Example.com "))
+        XCTAssertEqual(answers.signIn, .email("pat@example.com"))
+        XCTAssertFalse(answers.accepts(code: "000000"))
+        XCTAssertTrue(answers.accepts(code: Onboarding.demoCode))
+        answers.signInWithApple()
+        XCTAssertEqual(answers.step(after: .account), .name)
+        XCTAssertEqual(answers.step(before: .name), .account)
+        XCTAssertNil(answers.step(before: .welcome))
+        XCTAssertNil(answers.step(after: .review))
+    }
+
+    func testBirthDateMustBeRealAndAdult() {
+        var answers = Onboarding()
+        for (month, day, year) in [("2", "30", "1990"), ("13", "1", "1990"), ("1", "1", "2030"), ("1", "1", "1800"), ("", "1", "1990"), ("1", "1", "90")] {
+            XCTAssertEqual(answers.setBirth(month: month, day: day, year: year, now: now, calendar: calendar), .invalid)
+        }
+        XCTAssertNil(answers.birth)
+        XCTAssertEqual(answers.setBirth(month: "12", day: "23", year: "2008", now: now, calendar: calendar), .adult)
+        XCTAssertNotNil(answers.birth)
+        XCTAssertFalse(answers.ineligible)
+    }
+
+    func testUnderAgeAnswerKeepsNothing() {
+        var answers = Onboarding()
+        XCTAssertTrue(answers.signIn(email: "pat@example.com"))
+        XCTAssertTrue(answers.setName(first: "Pat", last: "Lee"))
+        XCTAssertEqual(answers.setBirth(month: "12", day: "24", year: "2008", now: now, calendar: calendar), .underAge)
+        XCTAssertTrue(answers.ineligible)
+        XCTAssertNil(answers.birth)
+        XCTAssertNil(answers.name)
+        XCTAssertNil(answers.signIn)
+    }
+
+    func testHomeIsAUnitedStatesStateAndZIP() {
+        var answers = Onboarding()
+        XCTAssertFalse(answers.setHome(state: "Ontario", zip: "63130"))
+        XCTAssertFalse(answers.setHome(state: "MO", zip: "6313"))
+        XCTAssertFalse(answers.setHome(state: "MO", zip: "63130-1234"))
+        XCTAssertTrue(answers.setHome(state: " mo ", zip: "63130"))
+        XCTAssertEqual(answers.state, "Missouri")
+        XCTAssertTrue(answers.setHome(state: "district of columbia", zip: "20001"))
+        XCTAssertEqual(Onboarding.states.count, 51)
+    }
+
+    func testEachLifeAreaIsItsOwnChoice() {
+        var answers = Onboarding()
+        answers.connect(.bills, route: "Link a card")
+        answers.toggle(.claude)
+        XCTAssertTrue(answers.areas.isEmpty)
+        XCTAssertTrue(answers.assistants.isEmpty)
+        answers.turnOn(.assistants, at: now)
+        answers.turnOn(.assistants, at: now.addingTimeInterval(60))
+        XCTAssertEqual(answers.areas[.assistants]?.consentedAt, now)
+        answers.toggle(.claude)
+        answers.toggle(.muse)
+        answers.toggle(.muse)
+        answers.connect(.assistants, route: "Link a card")
+        XCTAssertEqual(answers.status(of: .assistants), "On · Not connected yet")
+        answers.connect(.assistants, route: "Use Molterra AI chat")
+        XCTAssertEqual(answers.status(of: .assistants), "On · Use Molterra AI chat")
+        XCTAssertEqual(answers.assistants, [.claude])
+        XCTAssertEqual(answers.picture, "1 of 6 areas on")
+        XCTAssertEqual(answers.status(of: .purchases), "Off")
+        answers.turnOff(.assistants)
+        XCTAssertTrue(answers.assistants.isEmpty)
+        XCTAssertEqual(answers.picture, "0 of 6 areas on")
+    }
+
+    func testReceiptListsEveryAnswerAndChoice() {
+        var answers = Onboarding()
+        XCTAssertTrue(answers.signIn(email: "pat@example.com"))
+        XCTAssertTrue(answers.setName(first: " Pat ", last: "Lee"))
+        XCTAssertEqual(answers.setBirth(month: "4", day: "23", year: "1990", now: now, calendar: calendar), .adult)
+        XCTAssertTrue(answers.setHome(state: "MO", zip: "63130"))
+        answers.location = .skipped
+        answers.notifications = .denied
+        answers.turnOn(.purchases, at: now)
+        answers.rewardProgram = true
+        let receipt = Dictionary(uniqueKeysWithValues: answers.receipt(calendar: calendar).map { ($0.title, $0.value) })
+        XCTAssertEqual(receipt["Sign-in"], "Email (demo) · pat@example.com")
+        XCTAssertEqual(receipt["Legal name"], "Pat Lee")
+        XCTAssertEqual(receipt["Date of birth"], "04/23/1990 · 18 or over")
+        XCTAssertEqual(receipt["Home"], "Missouri 63130")
+        XCTAssertEqual(receipt["Location services"], "Skipped · Typed ZIP used")
+        XCTAssertEqual(receipt["Notifications"], "Not allowed · Offers wait in the inbox")
+        XCTAssertEqual(receipt["Data picture"], "1 of 6 areas on")
+        XCTAssertEqual(receipt["Purchases and receipts"], "On · Not connected yet")
+        XCTAssertEqual(receipt["Partner merchants"], "Off")
+        XCTAssertEqual(receipt["Reward program"], "Joined · $0.25 simulated USD per accepted offer")
+        XCTAssertEqual(receipt["Precise location"], "Not agreed")
+        XCTAssertEqual(receipt["App analytics"], "Not agreed")
+        XCTAssertNil(receipt["Assistants you use"])
+    }
+}

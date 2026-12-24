@@ -3,18 +3,38 @@ import SwiftUI
 @main
 struct ConsumerApp: App {
     var body: some Scene {
-        WindowGroup { ParticipantHome() }
+        WindowGroup { Root() }
+    }
+}
+
+private struct Root: View {
+    @State private var answers = Onboarding()
+    // UI tests of the tabs pass this argument to start past sign-up.
+    @State private var signedUp = ProcessInfo.processInfo.arguments.contains("--skip-onboarding")
+
+    var body: some View {
+        if signedUp {
+            ParticipantHome(answers: $answers) {
+                answers = Onboarding()
+                signedUp = false
+            }
+        } else {
+            OnboardingFlow(answers: $answers) { signedUp = true }
+        }
     }
 }
 
 private enum SectionTab { case services, inbox, history, privacy }
 private enum Detail: String, Identifiable {
-    case source, study, policy, review
+    case source, study, policy, review, picture, choices, receipt
     var id: String { rawValue }
 }
 
 private struct ParticipantHome: View {
+    @Binding var answers: Onboarding
+    let deleteAccount: () -> Void
     @State private var study = SampleStudy()
+    @State private var confirmDeletion = false
     @State private var tab = SectionTab.services
     @State private var detail: Detail?
     @State private var confirmRemoval = false
@@ -43,14 +63,16 @@ private struct ParticipantHome: View {
                     VStack(alignment: .leading, spacing: 22) {
                         switch item {
                         case .source: source
-                        case .policy:
-                            Heading("Privacy policy")
-                            Text("Molterra Data · Offline demo")
-                                .font(.headline)
-                            Text("This build uses fictional examples. Your selection, decision, timestamps and simulated credit stay in memory on this device. The app sends nothing to Molterra or other companies. It uses no tracking, advertising or analytics.")
-                            Text("An approved category appears on your sample receipt for up to 30 days. Choose Remove category in Privacy at any time. The decision and credit remain until you reset the demo or quit the app.")
-                            Text("Connecting a source simulates a checkout. The demo cannot read your purchases, messages or recordings. Disconnecting closes a pending offer.")
-                            Text("If you use TestFlight, Apple handles beta diagnostics and feedback separately. Send questions through TestFlight without including personal information.")
+                        case .policy: PolicyText()
+                        case .picture:
+                            Heading("Your data picture")
+                            LifeAreas(answers: $answers)
+                        case .choices:
+                            Heading("Privacy choices")
+                            PrivacyChoices(answers: $answers)
+                        case .receipt:
+                            Heading("Sign-up receipt")
+                            ConsentReceipt(answers: answers)
                         case .study:
                             Heading("Purchase study")
                             Text("Try a fictional purchase. Only the category you choose appears on the sample receipt. You can decline without choosing anything.")
@@ -237,10 +259,17 @@ private struct ParticipantHome: View {
         Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
         Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
         Row("Privacy policy", "How the demo handles your data", "hand.raised") { detail = .policy }
+        Row("Your data picture", answers.picture, "circle.grid.2x2") { detail = .picture }
+        Row("Privacy choices", "Reward program, precise location, analytics", "checklist") { detail = .choices }
+        Row("Sign-up receipt", "Your answers and choices", "doc.plaintext") { detail = .receipt }
         demoNotice
         Action("Reset demo", secondary: true) { confirmReset = true }
             .confirmationDialog("Clear the sample offer, decision and credit?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Reset", role: .destructive) { study = SampleStudy(); tab = .services }
             }
+        Action("Delete my account and answers", secondary: true) { confirmDeletion = true }
+            .confirmationDialog("Delete your sign-up answers, choices, offer and credit?", isPresented: $confirmDeletion, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { deleteAccount() }
+            } message: { Text("This cannot be undone. You return to the start.") }
     }
 }

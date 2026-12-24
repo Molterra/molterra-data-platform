@@ -30,6 +30,8 @@
 		538217D56B2FC03666EECDAA /* LogoDataCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA6B33BD68EFA1097517942 /* LogoDataCache.swift */; };
 		557194842CE3F199CD0FB4CF /* RecordingDeletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FBE5F69F3E4DF82AB06E78D /* RecordingDeletion.swift */; };
 		5B8381292D275837DAEA3C80 /* AudioImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC5B59CD790EB6E8706AD885 /* AudioImportView.swift */; };
+		5EBD9AAE32EEEA84DDE60FAD /* ConsumerOnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD6EDA1258CDCEE01A4A920 /* ConsumerOnboardingTests.swift */; };
+		638423108F337AFE1762326A /* Permissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8844262B536B635D4010EF71 /* Permissions.swift */; };
 		6416EC11E5B2230FD2A71A0C /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = B354E2A1EFE90A0CB1F8B671 /* OFL.txt */; };
 		65B5478C23ADECAD6D96DA57 /* MolterraApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F73A942D12DA25A873EEFC6 /* MolterraApp.swift */; };
 		663ACFF0464E36557E6594DE /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2772F86274F5F894C8D0F48 /* DesignSystem.swift */; };
@@ -48,6 +50,7 @@
 		91A7AD9B8BD570DA2778C933 /* ConsumerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6F51F958AA07775EC6E4460 /* ConsumerApp.swift */; };
 		9458728AAC887461E483F0CD /* AudioWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C6931EB915CDEE77CE9DE1C /* AudioWaveform.swift */; };
 		96A1B09BF779A9E1D88376A7 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DCF37AA259EB35A360DC1D8 /* APIClient.swift */; };
+		9729E3D783FCCC0BAE7C915E /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = A182E6052A8294549914AB64 /* Onboarding.swift */; };
 		97D6FCCE83DE060FD0DEBE35 /* NoteExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71E6419EC7C78919B74ABBFD /* NoteExport.swift */; };
 		9C4389C12810F4CD0F723CED /* RecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCB11A88CA1C74D33EF50969 /* RecorderView.swift */; };
 		9D0C9185649C21266DE5FAF9 /* WorkspaceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30D733F263D98312B88751DC /* WorkspaceModels.swift */; };
@@ -68,6 +71,7 @@
 		D0FA99C0A6125B04ADDEFCAF /* UITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CDA17D225CA12B5AFA751E2 /* UITestSupport.swift */; };
 		D9BBC19551B7700BA5BA98D8 /* RecordingInventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36F44960AA2062DC6662D444 /* RecordingInventory.swift */; };
 		DCF22CF99A241943091E1215 /* LogoDataCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA6B33BD68EFA1097517942 /* LogoDataCache.swift */; };
+		EA5DFC3AB06B41CF6D91A536 /* OnboardingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8D20F841D25110AF2193C09 /* OnboardingFlow.swift */; };
 		EB24F01164650AA3A26FA714 /* CaptureReadiness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8D63B9775079D891863FD1 /* CaptureReadiness.swift */; };
 		ECB4BE61F2270301161E88F7 /* BrandResolutionCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B785330BD3FBB3A23BD26DDB /* BrandResolutionCache.swift */; };
 		ECF3FBE0596C36E87CA0D0A9 /* SampleStudy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D43E5A6E029297D159C47A53 /* SampleStudy.swift */; };
@@ -128,11 +132,13 @@
 		7C6931EB915CDEE77CE9DE1C /* AudioWaveform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioWaveform.swift; sourceTree = "<group>"; };
 		7D2011D877EFB611479C081F /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		84EE898952E6216F930FB9FC /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
+		8844262B536B635D4010EF71 /* Permissions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Permissions.swift; sourceTree = "<group>"; };
 		8AC3175FA31ADAF9DE91B33F /* AudioImportUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioImportUITests.swift; sourceTree = "<group>"; };
 		8CA39531D9CF03D73427D1D6 /* AccountTransitionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountTransitionTests.swift; sourceTree = "<group>"; };
 		8DCF37AA259EB35A360DC1D8 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		991537A869918BA49EEBA8BD /* Store.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Store.xcconfig; sourceTree = "<group>"; };
 		9FE1EF6015B6796C5E54AE9D /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		A182E6052A8294549914AB64 /* Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
 		A3E8D88A6FC5B152B65D69AC /* MolterraConsumerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MolterraConsumerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A58A0C70E1317E9B1C0CB6E1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B2772F86274F5F894C8D0F48 /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
@@ -143,9 +149,11 @@
 		C7995407917188C1AE1115E6 /* MolterraConsumer.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MolterraConsumer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C828AD3DDD860BF96E4A8B7B /* AudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCapture.swift; sourceTree = "<group>"; };
 		C89B0FD16E8C934722B54C56 /* Studies.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Studies.xcassets; sourceTree = "<group>"; };
+		CBD6EDA1258CDCEE01A4A920 /* ConsumerOnboardingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerOnboardingTests.swift; sourceTree = "<group>"; };
 		D43E5A6E029297D159C47A53 /* SampleStudy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleStudy.swift; sourceTree = "<group>"; };
 		DC5B59CD790EB6E8706AD885 /* AudioImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioImportView.swift; sourceTree = "<group>"; };
 		DCB11A88CA1C74D33EF50969 /* RecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderView.swift; sourceTree = "<group>"; };
+		E8D20F841D25110AF2193C09 /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlow.swift; sourceTree = "<group>"; };
 		E93C75BD91FA6EBF58F65412 /* LiveAssistance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveAssistance.swift; sourceTree = "<group>"; };
 		F438B3FFBC6961B923F04950 /* MolterraDev.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MolterraDev.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F6F51F958AA07775EC6E4460 /* ConsumerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerApp.swift; sourceTree = "<group>"; };
@@ -188,6 +196,8 @@
 			children = (
 				083CD2E7016A3EF31B3B7A10 /* Components.swift */,
 				F6F51F958AA07775EC6E4460 /* ConsumerApp.swift */,
+				E8D20F841D25110AF2193C09 /* OnboardingFlow.swift */,
+				8844262B536B635D4010EF71 /* Permissions.swift */,
 				A58A0C70E1317E9B1C0CB6E1 /* PrivacyInfo.xcprivacy */,
 				C89B0FD16E8C934722B54C56 /* Studies.xcassets */,
 				FDC36A8B5A4DBA85CB4CCEB5 /* Study */,
@@ -199,6 +209,7 @@
 			isa = PBXGroup;
 			children = (
 				51B8DF5C4883434C752A8FC6 /* ConsumerFlowTests.swift */,
+				CBD6EDA1258CDCEE01A4A920 /* ConsumerOnboardingTests.swift */,
 			);
 			path = ConsumerUITests;
 			sourceTree = "<group>";
@@ -273,6 +284,7 @@
 		FDC36A8B5A4DBA85CB4CCEB5 /* Study */ = {
 			isa = PBXGroup;
 			children = (
+				A182E6052A8294549914AB64 /* Onboarding.swift */,
 				D43E5A6E029297D159C47A53 /* SampleStudy.swift */,
 			);
 			path = Study;
@@ -500,6 +512,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				181A54D304B9EF22A641FE99 /* ConsumerFlowTests.swift in Sources */,
+				5EBD9AAE32EEEA84DDE60FAD /* ConsumerOnboardingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -554,6 +567,9 @@
 			files = (
 				3CCC461A48136F1DD9EE06EE /* Components.swift in Sources */,
 				91A7AD9B8BD570DA2778C933 /* ConsumerApp.swift in Sources */,
+				9729E3D783FCCC0BAE7C915E /* Onboarding.swift in Sources */,
+				EA5DFC3AB06B41CF6D91A536 /* OnboardingFlow.swift in Sources */,
+				638423108F337AFE1762326A /* Permissions.swift in Sources */,
 				ECF3FBE0596C36E87CA0D0A9 /* SampleStudy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -622,6 +638,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Molterra Data";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Molterra Data uses your location while the app is open to show offers near you. You can skip this and use your ZIP code instead.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -682,6 +699,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Molterra Data";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Molterra Data uses your location while the app is open to show offers near you. You can skip this and use your ZIP code instead.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
