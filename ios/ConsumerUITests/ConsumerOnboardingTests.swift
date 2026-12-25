@@ -40,6 +40,13 @@ final class ConsumerOnboardingTests: XCTestCase {
         }
     }
 
+    /// Ticks an assistant. Scrolling to it can brush the chip, so the tick is checked rather than assumed.
+    private func pick(_ name: String) {
+        let chip = app.buttons[name].firstMatch
+        for _ in 0..<3 where !chip.isSelected { tap(name) }
+        XCTAssertTrue(chip.isSelected, name)
+    }
+
     private func type(_ text: String, into name: String) {
         let field = app.textFields[name].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), name)
@@ -194,8 +201,8 @@ final class ConsumerOnboardingTests: XCTestCase {
         XCTAssertEqual(value(of: "purchases"), "On · Create a receipt forwarding address")
         tap("assistants")
         tap("Share this area")
-        tap("Claude")
-        tap("Gemini")
+        pick("Claude")
+        pick("Gemini")
         tap("Use Molterra AI chat")
         capture("AI assistants")
         tap("Confirm")
@@ -278,7 +285,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         see("No areas on")
         tap("assistants")
         tap("Share this area")
-        tap("ChatGPT")
+        pick("ChatGPT")
         tap("Add the Safari extension")
         tap("Cancel")
         XCTAssertEqual(value(of: "assistants"), "Off")
@@ -286,7 +293,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("assistants")
         XCTAssertFalse(app.buttons["ChatGPT"].exists)
         tap("Share this area")
-        tap("Muse")
+        pick("Muse")
         tap("Confirm")
         XCTAssertEqual(value(of: "assistants"), "On · Not connected yet")
         see("1 area on")
@@ -328,7 +335,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         XCTAssertTrue(app.buttons["Share this area"].firstMatch.isSelected)
         XCTAssertTrue(app.buttons["Gemini"].firstMatch.waitForExistence(timeout: 5))
         capture("Large type, area sheet")
-        tap("Gemini")
+        pick("Gemini")
         tap("Confirm")
         XCTAssertEqual(value(of: "assistants"), "On · Not connected yet")
         tap("Continue")
