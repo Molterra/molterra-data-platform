@@ -25,6 +25,7 @@ Update the relevant row when a source, field, recipient, purpose, reward, vendor
 | Database access is least-privilege. | Separate group roles for the service, the deletion jobs and reporting. Migrations run as a non-superuser schema owner. Tests drive the full offer journey as the service role and verify each denied read and write. A test fails on any table without a declared grant and erasure decision. [Role tests](../packages/db/governance.test.ts) · [Role setup](development.md#database-roles) |
 | Reads of contributed categories are logged. | Reporting reads categories only through a function that appends login, role, purpose, participant filter and row count, never the value, to an append-only table and the server log. The service role cannot read categories. [Access log test](../packages/db/governance.test.ts) |
 | Analytics is optional and off by default. | Revocation removes unsent events. The publisher uses an offer-scoped ID and an allowlist that excludes the category, participant ID and reward amount. Previously sent events have a separate lifecycle in OPEN-04. [Dispatcher tests](../packages/analytics/dispatch.test.ts) · [Payload test](../packages/analytics/transport.test.ts) |
+| Foundry sync is one-way, consent-rechecked and tombstone-safe. | Accepted decisions enqueue an opaque outbox reference in the same transaction; `foundry_outbox` never stores contributed values. A dedicated `molterra_consumer_foundry_sync` role rechecks non-erasure, absence of tombstones and unexpired retention before publishing an allowlisted event (`purchase_category` + grant metadata, no participant/Core/merchant IDs). Erasure and retention sweeps supersede unsent upserts and enqueue monotonic delete tombstones that take dispatch priority over upserts. Live Foundry/AIP stack execution awaits scoped credentials. [Sync tests](../packages/foundry-sync/sync.test.ts) · [Data flow](foundry/data-flow.md) |
 
 ### What erasure keeps
 
@@ -38,6 +39,7 @@ These rows survive `erase_participant`. They carry no category, merchant referen
 | `reward_transfers` | Balanced ledger entries. Needed for payout reconciliation and accounting |
 | `participant_erasures` | Proves when erasure happened and blocks re-intake for the ID |
 | `contribution_access_log` rows naming the participant | Security record of who read their data. No values |
+| `foundry_outbox` rows (superseded upserts and `delete` tombstones) | Append-only sync ledger and terminal tombstones needed to prove deletion reached Foundry and prevent stale replays from resurrecting data. No contributed values |
 
 Outside this database, erasure does not reach backups (OPEN-03 restore drill), PostHog events already sent (the command lists every original analytics ID; OPEN-04), or Molterra Core's own account.
 

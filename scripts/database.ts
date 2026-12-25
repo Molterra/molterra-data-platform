@@ -8,6 +8,8 @@ import { coreApiOrigin } from '../apps/api/core-identity.ts';
 import { sourceHealth } from '../packages/db/sources.ts';
 import { dispatchNext } from '../packages/analytics/dispatch.ts';
 import { posthogSender } from '../packages/analytics/transport.ts';
+import { dispatchNextFoundry, foundryOutboxAlerts, foundryOutboxStatus } from '../packages/foundry-sync/dispatch.ts';
+import { foundryStreamSenderFromEnv } from '../packages/foundry-sync/transport.ts';
 
 class ConfigurationError extends Error {}
 
@@ -82,8 +84,33 @@ async function run() {
         if (counts.deferred) process.exitCode = 1;
         break;
       }
+      case 'foundry-dispatch': {
+        const send = foundryStreamSenderFromEnv(process.env);
+        const counts = { sent: 0, superseded: 0, deferred: 0 };
+        for (let i = 0; i < 100; i++) {
+          const result = await dispatchNextFoundry(db, send);
+          if (result === 'idle') break;
+          counts[result]++;
+        }
+        console.log(counts);
+        if (counts.deferred) process.exitCode = 1;
+        break;
+      }
+      case 'foundry-status': {
+        const status = await foundryOutboxStatus(db);
+        console.log({
+          pendingUpserts: String(status.pendingUpserts),
+          pendingDeletes: String(status.pendingDeletes),
+          oldestPendingSeconds: String(status.oldestPendingSeconds),
+          deferredRows: String(status.deferredRows),
+        });
+        const alerts = foundryOutboxAlerts(status);
+        for (const alert of alerts) console.error('Foundry outbox alert: ' + alert);
+        if (alerts.length) process.exitCode = 1;
+        break;
+      }
       default:
-        throw new ConfigurationError('Expected migrate, retention, retention-status, erase, dispatch, synthetic-offer or health.');
+        throw new ConfigurationError('Expected migrate, retention, retention-status, erase, dispatch, foundry-dispatch, foundry-status, synthetic-offer or health.');
     }
   } finally {
     await db.destroy();
@@ -95,7 +122,7 @@ run().catch((error: unknown) => {
   // distinguish authentication, connectivity and schema failures without exposing values.
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
   const safeCode = typeof code === 'string' && /^[A-Z0-9_]{3,24}$/.test(code) ? code : 'UNKNOWN';
-  const operation = ['migrate', 'purge', 'retention', 'retention-status', 'erase', 'dispatch', 'health'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
+  const operation = ['migrate', 'purge', 'retention', 'retention-status', 'erase', 'dispatch', 'foundry-dispatch', 'foundry-status', 'health'].includes(process.argv[2] ?? '') ? process.argv[2] : 'command';
   console.error(error instanceof ConfigurationError ? error.message : 'Consumer ' + operation + ' failed (' + safeCode + ').');
   process.exitCode = 1;
 });

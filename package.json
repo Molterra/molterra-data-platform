@@ -18,8 +18,10 @@
     "db:erase": "node scripts/database.ts erase",
     "analytics:dispatch": "node scripts/database.ts dispatch",
     "analytics:dashboard": "node packages/analytics/provision.ts",
+    "foundry:dispatch": "node scripts/database.ts foundry-dispatch",
+    "foundry:status": "node scripts/database.ts foundry-status",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/mobile/tsconfig.json",
-    "test": "node --test packages/analytics/*.test.ts packages/db/*.test.ts packages/sources/*.test.ts apps/api/*.test.ts"
+    "test": "node --test packages/analytics/*.test.ts packages/db/*.test.ts packages/foundry-sync/*.test.ts packages/sources/*.test.ts apps/api/*.test.ts"
   },
   "dependencies": {
     "kysely": "~0.28.8",
