@@ -725,6 +725,10 @@ const foundryOutbox: Migration = {
           count(*) FILTER (WHERE operation = 'delete' AND sent_at IS NULL AND superseded_at IS NULL)::bigint AS pending_deletes,
           coalesce(floor(extract(epoch FROM statement_timestamp() - min(occurred_at)
             FILTER (WHERE sent_at IS NULL AND superseded_at IS NULL))), 0)::bigint AS oldest_pending_seconds,
+          coalesce(floor(extract(epoch FROM statement_timestamp() - min(occurred_at)
+            FILTER (WHERE operation = 'upsert' AND sent_at IS NULL AND superseded_at IS NULL))), 0)::bigint AS oldest_pending_upsert_seconds,
+          coalesce(floor(extract(epoch FROM statement_timestamp() - min(occurred_at)
+            FILTER (WHERE operation = 'delete' AND sent_at IS NULL AND superseded_at IS NULL))), 0)::bigint AS oldest_pending_delete_seconds,
           count(*) FILTER (WHERE last_error_code IS NOT NULL AND sent_at IS NULL AND superseded_at IS NULL)::bigint AS deferred_rows
         FROM foundry_outbox;
 

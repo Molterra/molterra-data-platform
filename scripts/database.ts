@@ -102,6 +102,8 @@ async function run() {
           pendingUpserts: String(status.pendingUpserts),
           pendingDeletes: String(status.pendingDeletes),
           oldestPendingSeconds: String(status.oldestPendingSeconds),
+          oldestPendingUpsertSeconds: String(status.oldestPendingUpsertSeconds),
+          oldestPendingDeleteSeconds: String(status.oldestPendingDeleteSeconds),
           deferredRows: String(status.deferredRows),
         });
         const alerts = foundryOutboxAlerts(status);

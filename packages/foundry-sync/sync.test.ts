@@ -313,3 +313,27 @@ test('threshold-gated aggregate readback releases at threshold and withholds aft
   });
   assert.deepEqual(withheld, { status: 'withheld', reason: 'below_threshold' });
 });
+
+test('foundryOutboxAlerts evaluates upsert and delete lag independently', () => {
+  // An older upsert (400s) with a fresh delete (5s) must not trigger a false delete-lag alert.
+  assert.deepEqual(foundryOutboxAlerts({
+    pendingUpserts: 1n,
+    pendingDeletes: 1n,
+    oldestPendingSeconds: 400n,
+    oldestPendingUpsertSeconds: 400n,
+    oldestPendingDeleteSeconds: 5n,
+    deferredRows: 0n,
+  }, 300), []);
+
+  // An overdue delete (1500s) with a fresh upsert (10s) must alert only on deletes, not upserts.
+  const alerts = foundryOutboxAlerts({
+    pendingUpserts: 1n,
+    pendingDeletes: 1n,
+    oldestPendingSeconds: 1500n,
+    oldestPendingUpsertSeconds: 10n,
+    oldestPendingDeleteSeconds: 1500n,
+    deferredRows: 0n,
+  }, 300);
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0], /delete tombstone/);
+});

@@ -15,6 +15,8 @@ export interface FoundryOutboxStatus {
   pendingUpserts: bigint;
   pendingDeletes: bigint;
   oldestPendingSeconds: bigint;
+  oldestPendingUpsertSeconds: bigint;
+  oldestPendingDeleteSeconds: bigint;
   deferredRows: bigint;
 }
 
@@ -150,6 +152,8 @@ export async function foundryOutboxStatus(db: Db): Promise<FoundryOutboxStatus> 
     pendingUpserts: BigInt(row.pending_upserts),
     pendingDeletes: BigInt(row.pending_deletes),
     oldestPendingSeconds: BigInt(row.oldest_pending_seconds),
+    oldestPendingUpsertSeconds: BigInt(row.oldest_pending_upsert_seconds),
+    oldestPendingDeleteSeconds: BigInt(row.oldest_pending_delete_seconds),
     deferredRows: BigInt(row.deferred_rows),
   };
 }
@@ -157,14 +161,14 @@ export async function foundryOutboxStatus(db: Db): Promise<FoundryOutboxStatus> 
 /** Counts and ages only, so alert text never carries contributed values. */
 export function foundryOutboxAlerts(status: FoundryOutboxStatus, maxLagSeconds = 300): string[] {
   const alerts: string[] = [];
-  if (status.pendingDeletes > 0n && status.oldestPendingSeconds > BigInt(maxLagSeconds)) {
-    alerts.push(`${status.pendingDeletes} Foundry delete tombstone(s) pending; oldest ${status.oldestPendingSeconds}s`);
+  if (status.pendingDeletes > 0n && status.oldestPendingDeleteSeconds > BigInt(maxLagSeconds)) {
+    alerts.push(`${status.pendingDeletes} Foundry delete tombstone(s) pending; oldest ${status.oldestPendingDeleteSeconds}s`);
   }
   if (status.deferredRows > 0n) {
     alerts.push(`${status.deferredRows} Foundry outbox row(s) deferred after delivery errors`);
   }
-  if (status.pendingUpserts > 0n && status.oldestPendingSeconds > BigInt(maxLagSeconds * 4)) {
-    alerts.push(`${status.pendingUpserts} Foundry upsert(s) lagging; oldest ${status.oldestPendingSeconds}s`);
+  if (status.pendingUpserts > 0n && status.oldestPendingUpsertSeconds > BigInt(maxLagSeconds * 4)) {
+    alerts.push(`${status.pendingUpserts} Foundry upsert(s) lagging; oldest ${status.oldestPendingUpsertSeconds}s`);
   }
   return alerts;
 }

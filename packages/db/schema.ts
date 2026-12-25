@@ -114,6 +114,8 @@ export interface Database {
     pending_upserts: string;
     pending_deletes: string;
     oldest_pending_seconds: string;
+    oldest_pending_upsert_seconds: string;
+    oldest_pending_delete_seconds: string;
     deferred_rows: string;
   };
   source_links: {
