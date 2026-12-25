@@ -18,6 +18,7 @@ Start here if you are new. Read in this order:
 | Local and hosted environments | [development.md](development.md) |
 | Consumer API contract | [consumer-api.md](consumer-api.md) |
 | Square intake | [square-intake.md](square-intake.md) |
+| Apple agreements, submission and review risks | [Submission runbook](ios/app-store-submission.md) · [Risk register](ios/app-review-risk-register.md) · [Evidence packet](ios/app-review-evidence.md) |
 | Native iPhone app and TestFlight | [../ios/README.md](../ios/README.md) |
 | Foundry ontology design | [foundry/ontology.md](foundry/ontology.md) |
 | Postgres to Foundry data flow, consent and erasure | [foundry/data-flow.md](foundry/data-flow.md) |

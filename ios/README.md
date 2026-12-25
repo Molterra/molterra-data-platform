@@ -15,15 +15,19 @@ Run `swift test --package-path ios` for the Swift package tests, or select the d
 
 The development API defaults to `https://consumer.invalid`; the Debug scheme uses in-process fixtures. For a compatible development backend, set `MOLTERRA_API_URL` in the ignored `Config/Local.xcconfig` and disable the fixture launch argument. The [Expo app](../apps/mobile/) prototypes the consumer offer and consent flow. Implement the screens to be delivered in the native app in SwiftUI.
 
+## Public App Store submission
+
+For a candidate intended for public distribution, start with the [submission runbook](../docs/ios/app-store-submission.md), resolve the [review risks](../docs/ios/app-review-risk-register.md) and record the results in the [release evidence packet](../docs/ios/app-review-evidence.md). The internal-only distribution workflow below serves the internal tester group.
+
 ## Internal TestFlight for the existing app
 
-The release target uses Apple team `HPCAZT5385` and [Molterra’s existing App Store record, 6810521901](https://apps.apple.com/us/app/molterra-meeting-notes/id6810521901). Its [release configuration](Config/Store.xcconfig) preserves the shipped API and website addresses. Existing sign-in, recording ownership and consent are scoped to the exact API address. Company marks use initials or icons by default. The consumer project can enable remote company logos with its own Logo.dev publishable key.
+The release target uses Apple team `HPCAZT5385` and the intended App Store Connect record `6810521901`. Its [release configuration](Config/Store.xcconfig) preserves the shipped API and website addresses. Existing sign-in, recording ownership and consent are scoped to the exact API address. Company marks use initials or icons by default. The consumer project can enable remote company logos with its own Logo.dev publishable key.
 
 To configure automatic beta delivery, sign in to the app’s Apple team in Xcode and open **Integrate → Create Workflow** (or **Manage Workflows** for an existing workflow). Use the following settings:
 
 | Xcode Cloud setting | Value |
 | --- | --- |
-| Product and primary repository | Existing Molterra app, `akmathur1/molterra-data-platform` |
+| Product and primary repository | Existing Molterra app, [Molterra/molterra-data-platform](https://github.com/Molterra/molterra-data-platform) |
 | Project and scheme | `ios/Molterra.xcodeproj`, shared scheme `MolterraStore` |
 | Start condition | Branch changes on `main`, including changes under `ios/` |
 | Action | Archive for iOS, Release, **TestFlight (Internal Testing Only)** |
