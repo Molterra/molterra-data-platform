@@ -144,4 +144,14 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(answers.assistants.isEmpty)
         XCTAssertEqual(Set(answers.receipt().map(\.section)), Set(Onboarding.Section.allCases))
     }
+
+    func testAWholeDateInOneBoxIsSplit() throws {
+        let parts = try XCTUnwrap(Onboarding.birthParts(in: "4/23/1990"))
+        XCTAssertEqual([parts.month, parts.day, parts.year], ["04", "23", "1990"])
+        XCTAssertEqual(Onboarding.birthParts(in: "04-23-1990")?.day, "23")
+        XCTAssertNil(Onboarding.birthParts(in: "04231990"))
+        XCTAssertNil(Onboarding.birthParts(in: "4/23/90"))
+        var answers = Onboarding()
+        XCTAssertEqual(answers.setBirth(month: parts.month, day: parts.day, year: parts.year, now: now), .adult)
+    }
 }

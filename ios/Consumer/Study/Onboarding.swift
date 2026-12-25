@@ -197,6 +197,15 @@ struct Onboarding: Equatable {
         }
     }
 
+    /// A whole date in one box, such as 4/23/1990, split into two-digit month and day and a four-digit year.
+    static func birthParts(in text: String) -> (month: String, day: String, year: String)? {
+        let pieces = text.split { !($0.isASCII && $0.isNumber) }.map(String.init)
+        guard pieces.count == 3, (1...2).contains(pieces[0].count), (1...2).contains(pieces[1].count),
+              pieces[2].count == 4 else { return nil }
+        func padded(_ piece: String) -> String { piece.count == 1 ? "0" + piece : piece }
+        return (padded(pieces[0]), padded(pieces[1]), pieces[2])
+    }
+
     mutating func signIn(email: String) -> Bool {
         guard let email = Self.validEmail(email) else { return false }
         method = .email
