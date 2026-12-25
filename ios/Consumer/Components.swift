@@ -14,28 +14,26 @@ struct Heading: View {
 }
 
 struct Tile: View {
-    let title: String, image: String, small: Bool, action: () -> Void
+    let title: String, art: Art, small: Bool, action: () -> Void
 
-    init(_ title: String, image: String, small: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, art: Art, small: Bool = false, action: @escaping () -> Void) {
         self.title = title
-        self.image = image
+        self.art = art
         self.small = small
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: small ? 8 : 0) {
-                Image(image).resizable().scaledToFit().accessibilityHidden(true)
-                    .frame(width: small ? 56 : 78, height: small ? 56 : 78)
-                    .frame(maxWidth: .infinity, minHeight: small ? 82 : 88, alignment: small ? .center : .trailing)
-                    .padding(.horizontal, small ? 0 : 10)
-                    .background(Color.tile, in: RoundedRectangle(cornerRadius: 14))
-                Text(title).font(small ? .subheadline.weight(.medium) : .body.weight(.semibold))
+            VStack(alignment: .leading, spacing: 0) {
+                MiniArt(art: art, size: small ? 50 : 76)
+                    .frame(maxWidth: .infinity, minHeight: small ? 62 : 84, alignment: small ? .center : .trailing)
+                Text(title).font(small ? .subheadline.weight(.semibold) : .body.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: small ? .center : .leading)
-                    .padding(.horizontal, small ? 0 : 14).padding(.bottom, small ? 0 : 14)
-            }.background(small ? Color.clear : Color.tile, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .padding(small ? 10 : 14)
+            .background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }.buttonStyle(.plain)
     }
 }
@@ -65,8 +63,8 @@ struct Row: View {
 }
 
 struct Banner: View {
-    let label: String, value: String, art: String, footnote: String?
-    init(_ label: String, _ value: String, _ art: String, footnote: String? = nil) {
+    let label: String, value: String, art: Art, footnote: String?
+    init(_ label: String, _ value: String, _ art: Art, footnote: String? = nil) {
         self.label = label
         self.value = value
         self.art = art
@@ -74,17 +72,18 @@ struct Banner: View {
     }
     var body: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(label).font(.subheadline.weight(.medium))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label).font(.subheadline.weight(.medium)).foregroundStyle(Color.explanation)
                 Text(value).font(.title.bold()).tracking(-0.7)
-                if let footnote { Text(footnote).font(.footnote) }
+                if let footnote { Text(footnote).font(.footnote).foregroundStyle(Color.explanation) }
             }
             Spacer()
-            Image(art).resizable().scaledToFit().frame(width: 82).accessibilityHidden(true)
-        }.padding(18).background(Color.tile, in: RoundedRectangle(cornerRadius: 16))
+            MiniArt(art: art, size: 76)
+        }.padding(18).background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
+/// Black for the one main action on a screen; grey for every other answer, at the same size.
 struct Action: View {
     @Environment(\.isEnabled) private var isEnabled
     let title: String, secondary: Bool, action: () -> Void
@@ -95,13 +94,12 @@ struct Action: View {
     }
     var body: some View {
         Button(action: action) {
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                Image(systemName: "arrow.right").accessibilityHidden(true)
-            }
-            .foregroundStyle(isEnabled ? (secondary ? Color.primary : Color(uiColor: .systemBackground)) : .explanation)
-            .padding(17).background(secondary || !isEnabled ? Color.tile : .primary, in: RoundedRectangle(cornerRadius: 12))
+            Text(title).font(.headline).multilineTextAlignment(.center)
+                .foregroundStyle(isEnabled ? (secondary ? Color.primary : Color(uiColor: .systemBackground)) : .explanation)
+                .frame(maxWidth: .infinity, minHeight: 54).padding(.horizontal, 16)
+                .background(secondary || !isEnabled ? Color.tile : .primary,
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }.buttonStyle(.plain)
     }
 }

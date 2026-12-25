@@ -63,6 +63,7 @@
 		BD7FB49DD5C54FFE1DD8C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BEBBF1B7CD40ED339CEAA655 /* Assets.xcassets */; };
 		BEDC2800D3FFD3BD176AC68C /* Studies.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C89B0FD16E8C934722B54C56 /* Studies.xcassets */; };
 		C1210CE7A8301BFAAADEEEE6 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FE1EF6015B6796C5E54AE9D /* Models.swift */; };
+		C1DE04258B0B842D4313464A /* Art.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081A0D6D19C8EE2C2CB3A9AE /* Art.swift */; };
 		C2477F994AFCA211D4A1397A /* WorkspaceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30D733F263D98312B88751DC /* WorkspaceModels.swift */; };
 		CC442978C42B7C617009CD11 /* CompanyLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310BDF4AC55893043CB4349D /* CompanyLogo.swift */; };
 		CC8A6CBDF00449BB736BEBCF /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6756367D5C7069060521E46 /* AccountView.swift */; };
@@ -106,6 +107,7 @@
 
 /* Begin PBXFileReference section */
 		036A31657B03F37B50D66C8F /* MolterraUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MolterraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		081A0D6D19C8EE2C2CB3A9AE /* Art.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Art.swift; sourceTree = "<group>"; };
 		083CD2E7016A3EF31B3B7A10 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		10DEC71C7CDFE4DBC8CF3188 /* RecordingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingStore.swift; sourceTree = "<group>"; };
 		169F73D020B5720D38F60329 /* WorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
@@ -194,6 +196,7 @@
 		3651A3B891B52BD5569205BF /* Consumer */ = {
 			isa = PBXGroup;
 			children = (
+				081A0D6D19C8EE2C2CB3A9AE /* Art.swift */,
 				083CD2E7016A3EF31B3B7A10 /* Components.swift */,
 				F6F51F958AA07775EC6E4460 /* ConsumerApp.swift */,
 				E8D20F841D25110AF2193C09 /* OnboardingFlow.swift */,
@@ -565,6 +568,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C1DE04258B0B842D4313464A /* Art.swift in Sources */,
 				3CCC461A48136F1DD9EE06EE /* Components.swift in Sources */,
 				91A7AD9B8BD570DA2778C933 /* ConsumerApp.swift in Sources */,
 				9729E3D783FCCC0BAE7C915E /* Onboarding.swift in Sources */,

@@ -65,7 +65,7 @@ private struct ParticipantHome: View {
                         case .source: source
                         case .policy: PolicyText()
                         case .picture:
-                            Heading("Your data picture")
+                            Heading("What you share")
                             LifeAreas(answers: $answers)
                         case .choices:
                             Heading("Privacy choices")
@@ -151,13 +151,13 @@ private struct ParticipantHome: View {
                                                  : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             VStack(spacing: 12) {
                 layout {
-                    Tile("Find offers", image: "offer") { tab = .inbox }
-                    Tile(study.linked ? "Your source" : "Link a source", image: "merchant") { detail = .source }
+                    Tile("Find offers", art: .offer) { tab = .inbox }
+                    Tile(study.linked ? "Your source" : "Link a source", art: .source) { detail = .source }
                 }
                 layout {
-                    Tile("History", image: "history", small: true) { tab = .history }
-                    Tile("Study", image: "study", small: true) { detail = .study }
-                    Tile("Privacy", image: "privacy", small: true) { tab = .privacy }
+                    Tile("History", art: .history, small: true) { tab = .history }
+                    Tile("Study", art: .study, small: true) { detail = .study }
+                    Tile("Privacy", art: .privacy, small: true) { tab = .privacy }
                 }
             }
             Divider()
@@ -180,7 +180,7 @@ private struct ParticipantHome: View {
 
     @ViewBuilder private var source: some View {
         Heading("Sample checkout")
-        Banner("Source", study.linked ? "Connected" : "Sample store", "merchant")
+        Banner("Source", study.linked ? "Connected" : "Sample store", .source)
         Text("Try one fictional checkout. No account, payment details or real purchases are involved.")
         if study.linked {
             Text("Disconnecting closes any open offer. You can remove an approved category separately in Privacy.")
@@ -201,11 +201,11 @@ private struct ParticipantHome: View {
     @ViewBuilder private var inbox: some View {
         switch status {
         case .empty:
-            Banner("Inbox", "No offers yet", "offer")
+            Banner("Inbox", "No offers yet", .offer)
             Text("Connect a sample checkout to try your first offer.")
             Action("Try a sample offer") { detail = .source }
         case .pending:
-            Banner("Purchase category", "$0.25", "offer", footnote: "Simulated USD credit")
+            Banner("Purchase category", "$0.25", .offer, footnote: "Simulated USD credit")
             if let expiry = study.expiresAt {
                 Label("Expires \(expiry.formatted(date: .abbreviated, time: .shortened))", systemImage: "clock")
                     .font(.subheadline)
@@ -222,7 +222,7 @@ private struct ParticipantHome: View {
     @ViewBuilder private var history: some View {
         if let receipt = study.receipt {
             Banner(receipt.accepted ? "Category approved" : "Offer declined",
-                   SampleStudy.amount(receipt.participantCents), "history", footnote: "Simulated USD credit")
+                   SampleStudy.amount(receipt.participantCents), .history, footnote: "Simulated USD credit")
             Text("Decision receipt").font(.title2.bold())
             VStack(spacing: 0) {
                 Fact("Decision", receipt.accepted ? "Accepted" : "Declined")
@@ -242,14 +242,14 @@ private struct ParticipantHome: View {
             Heading(status == .expired ? "Offer expired" : "Offer withdrawn")
             Text("This offer closed without a decision. No category or credit was recorded.")
         } else {
-            Banner("Simulated credits", "$0.00", "history")
+            Banner("Simulated credits", "$0.00", .history)
             Text("After you accept or decline an offer, your receipt will appear here.")
             Action("View inbox") { tab = .inbox }
         }
     }
 
     @ViewBuilder private var privacy: some View {
-        Banner("Saved category", study.category(at: now)?.rawValue ?? "None", "privacy")
+        Banner("Saved category", study.category(at: now)?.rawValue ?? "None", .privacy)
         if study.category(at: now) != nil {
             Action("Remove category", secondary: true) { confirmRemoval = true }
                 .confirmationDialog("Remove your sample category?", isPresented: $confirmRemoval, titleVisibility: .visible) {
@@ -259,7 +259,7 @@ private struct ParticipantHome: View {
         Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
         Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
         Row("Privacy policy", "How the demo handles your data", "hand.raised") { detail = .policy }
-        Row("Your data picture", answers.picture, "circle.grid.2x2") { detail = .picture }
+        Row("What you share", answers.picture, "circle.grid.2x2") { detail = .picture }
         Row("Privacy choices", "Reward program, precise location, analytics", "checklist") { detail = .choices }
         Row("Sign-up receipt", "Your answers and choices", "doc.plaintext") { detail = .receipt }
         demoNotice

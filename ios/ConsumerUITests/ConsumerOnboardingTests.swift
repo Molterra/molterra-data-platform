@@ -15,13 +15,28 @@ final class ConsumerOnboardingTests: XCTestCase {
         let named = NSPredicate(format: "label == %@ OR identifier == %@ OR label BEGINSWITH %@", name, name, name + ",")
         let button = app.buttons.matching(named).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5), name)
-        // The pinned action bar covers the bottom of the page.
-        let page = app.scrollViews.firstMatch
-        for _ in 0..<8 where !button.isHittable || (page.exists && button.frame.maxY > page.frame.maxY - 150 && button.frame.minY > page.frame.midY) {
-            let from = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-            from.press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+        // Pinned bars cover the top and bottom of the page. A sheet's page is the last one.
+        let pages = app.scrollViews
+        let page = pages.element(boundBy: max(0, pages.count - 1))
+        func drag(from start: CGFloat, to end: CGFloat) -> Bool {
+            let before = button.frame
+            page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: start))
+                .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: end)))
+            return button.frame != before
+        }
+        if page.exists {
+            for _ in 0..<8 where !button.isHittable || button.frame.maxY > page.frame.maxY - 150 {
+                if !drag(from: 0.6, to: 0.3) { break }
+            }
+            for _ in 0..<8 where button.frame.midY < page.frame.minY + 110 {
+                if !drag(from: 0.4, to: 0.7) { break }
+            }
         }
         button.tap()
+        // A closing sheet still covers the page for a moment.
+        if name == "Confirm" || name == "Cancel" {
+            XCTAssertTrue(app.buttons["Confirm"].firstMatch.waitForNonExistence(timeout: 5), name)
+        }
     }
 
     private func type(_ text: String, into name: String) {
@@ -53,16 +68,32 @@ final class ConsumerOnboardingTests: XCTestCase {
         }
     }
 
-    private func signUp(apple: Bool = false, year: String = "1990") {
-        see("Get paid for the data you choose to share")
-        tap("Get started")
-        if apple {
-            tap("Sign in with Apple, demo")
-        } else {
+    private func toggle(_ name: String) {
+        let control = app.switches[name].firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 5), name)
+        XCTAssertEqual(control.value as? String, "0", name)
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: control)
+        XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 5), .completed, name)
+    }
+
+    private func value(of area: String) -> String? {
+        let tile = app.buttons[area].firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 5), area)
+        return tile.value as? String
+    }
+
+    private let headline = "Get paid for the data you choose to share"
+
+    private func signUp(with method: String = "Apple", year: String = "1990") {
+        see(headline)
+        XCTAssertEqual(app.textFields.count, 0)
+        XCTAssertEqual(app.keyboards.count, 0)
+        tap("Continue with \(method)")
+        if method == "email" {
             type("pat@example.com", into: "Email")
-            tap("Continue with email")
+            tap("Continue")
             type("246810", into: "6-digit code")
-            tap("Verify code")
         }
         type("Pat", into: "First name")
         type("Lee", into: "Last name")
@@ -80,46 +111,50 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     private func finishWithEverythingOff() {
-        see("Turn on location")
+        see("See offers near you")
         tap("Not now")
-        see("Turn on notifications")
+        see("Know when an offer arrives")
         tap("Not now")
-        see("0 of 6 areas on")
+        see("No areas on")
         tap("Continue")
         see("Privacy choices")
         tap("Continue")
-        see("Review your answers")
+        see("Check your answers")
     }
 
-    func testFullPath() {
-        see("Get paid for the data you choose to share")
-        capture("Welcome")
-        tap("Browse a sample offer")
+    func testEmailPath() {
+        see(headline)
+        capture("Start")
+        tap("See an example offer")
         see("Sharing terms")
-        capture("Sample offer")
+        capture("Example offer")
         tap("Done")
-        tap("Get started")
-
-        see("Create your account")
         tap("Terms")
         see("Terms")
         tap("Done")
         tap("Privacy Policy")
         see("Privacy policy")
         tap("Done")
-        tap("Continue with email")
-        see("Enter a valid email address.")
-        type("pat@example.com", into: "Email")
-        capture("Create account")
+        XCTAssertEqual(app.keyboards.count, 0)
         tap("Continue with email")
 
-        see("Enter your code")
+        see("What’s your email?")
+        tap("Continue")
+        see("Enter a valid email address.")
+        type("pat@example.com", into: "Email")
+        capture("Email")
+        tap("Continue")
+
+        see("Enter the 6-digit code")
         tap("Back")
-        see("Create your account")
-        tap("Continue with email")
-        type("246810", into: "6-digit code")
+        see("What’s your email?")
+        tap("Continue")
+        type("111111", into: "6-digit code")
+        see("That code does not match. Use the demo code shown above.")
+        for _ in 0..<6 { app.typeText(XCUIKeyboardKey.delete.rawValue) }
+        app.typeText("24681")
         capture("Email code")
-        tap("Verify code")
+        app.typeText("0")
 
         type("Pat", into: "First name")
         type("Lee", into: "Last name")
@@ -127,8 +162,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("Continue")
 
         type("02", into: "Month")
-        type("30", into: "Day")
-        type("1990", into: "Year")
+        app.typeText("301990")
         tap("Continue")
         see("Enter a real date, for example 04 / 23 / 1990.")
         app.textFields["Day"].tap()
@@ -141,71 +175,178 @@ final class ConsumerOnboardingTests: XCTestCase {
         capture("Home state and ZIP")
         tap("Continue")
 
-        see("Turn on location")
-        capture("Location explanation")
+        see("See offers near you")
+        capture("Location")
         tap("Continue")
         answerPrompt("Allow While Using App", named: "Location system prompt")
 
-        see("Turn on notifications")
-        capture("Notifications explanation")
+        see("Know when an offer arrives")
+        capture("Notifications")
         tap("Continue")
         answerPrompt("Allow", named: "Notifications system prompt")
 
-        see("0 of 6 areas on")
-        capture("Your data picture, all off")
+        see("No areas on")
+        capture("Choose what to share, all off")
         tap("purchases")
         see("Collected")
-        capture("Life area consent")
-        app.swipeUp()
-        capture("Life area consent, reward and actions")
-        tap("Turn on Purchases and receipts")
+        capture("Area sheet, terms")
+        tap("Share this area")
         tap("Create a receipt forwarding address")
-        tap("purchases")
+        capture("Area sheet, staged choice")
+        tap("Confirm")
+        XCTAssertEqual(value(of: "purchases"), "On · Create a receipt forwarding address")
         tap("assistants")
-        tap("Turn on AI assistants")
+        tap("Share this area")
         tap("Claude")
+        tap("Gemini")
         tap("Use Molterra AI chat")
         capture("AI assistants")
-        tap("assistants")
-        tap("places")
-        tap("Not now")
-        see("2 of 6 areas on")
-        app.swipeDown()
-        capture("Your data picture, two on")
+        tap("Confirm")
+        tap("rides")
+        see("Collected")
+        capture("Rides and travel")
+        tap("Cancel")
+        XCTAssertEqual(value(of: "rides"), "Off")
+        see("2 areas on")
+        capture("Choose what to share, two on")
         tap("Continue")
 
         see("Privacy choices")
         for name in ["Join the reward program", "Use my precise location", "Share app analytics"] {
-            XCTAssertFalse(app.buttons[name].isSelected, name)
+            XCTAssertEqual(app.switches[name].firstMatch.value as? String, "0", name)
         }
-        tap("Join the reward program")
-        XCTAssertTrue(app.buttons["Join the reward program"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        toggle("Join the reward program")
         capture("Privacy choices")
         tap("Continue")
 
-        see("Review your answers")
+        see("Check your answers")
         see("Email (demo) · pat@example.com")
         see("Pat Lee")
         see("02/23/1990 · 18 or over")
         see("Missouri 63130")
-        capture("Review receipt")
+        capture("Review")
         app.swipeUp()
         see("On · Create a receipt forwarding address")
         see("On · Use Molterra AI chat")
-        see("Claude")
-        capture("Review receipt, choices")
+        see("Claude, Gemini")
+        capture("Review, what you share")
         app.swipeUp()
         see("Joined · $0.25 simulated USD per accepted offer")
-        capture("Review receipt, consents")
-        tap("Finish")
+        capture("Review, privacy choices")
+        tap("Finish setup")
 
+        see("You’re set up, Pat")
+        see("2 areas on")
+        capture("Set up")
+        tap("Open Molterra")
         XCTAssertTrue(app.buttons["Find offers"].waitForExistence(timeout: 5))
-        capture("Existing app")
+        capture("Services")
+        app.tabBars.buttons["Privacy"].tap()
+        see("Saved category")
+        capture("Privacy")
+    }
+
+    func testGooglePathSkipsEmailAndBackReturnsToStart() {
+        see(headline)
+        tap("Continue with Google")
+        see("What’s your legal name?")
+        XCTAssertFalse(app.textFields["Email"].exists)
+        tap("Back")
+        see(headline)
+        signUp(with: "Google")
+        home()
+        tap("Back")
+        see("Where do you live?")
+        tap("Continue")
+        finishWithEverythingOff()
+        see("Google (demo)")
+        tap("Edit Privacy choices")
+        see("Privacy choices")
+        toggle("Share app analytics")
+        tap("Continue")
+        app.swipeUp()
+        app.swipeUp()
+        see("Agreed")
+        tap("Finish setup")
+        see("You’re set up, Pat")
+        tap("Open Molterra")
+        XCTAssertTrue(app.buttons["Find offers"].waitForExistence(timeout: 5))
+    }
+
+    func testAreaSheetChangesNothingUntilConfirmed() {
+        signUp(with: "Google")
+        home()
+        tap("Not now")
+        tap("Not now")
+        see("No areas on")
+        tap("assistants")
+        tap("Share this area")
+        tap("ChatGPT")
+        tap("Add the Safari extension")
+        tap("Cancel")
+        XCTAssertEqual(value(of: "assistants"), "Off")
+        see("No areas on")
+        tap("assistants")
+        XCTAssertFalse(app.buttons["ChatGPT"].exists)
+        tap("Share this area")
+        tap("Muse")
+        tap("Confirm")
+        XCTAssertEqual(value(of: "assistants"), "On · Not connected yet")
+        see("1 area on")
+        tap("assistants")
+        XCTAssertTrue(app.buttons["Muse"].firstMatch.isSelected)
+        tap("Not now")
+        tap("Cancel")
+        XCTAssertEqual(value(of: "assistants"), "On · Not connected yet")
+        tap("assistants")
+        tap("Not now")
+        tap("Confirm")
+        XCTAssertEqual(value(of: "assistants"), "Off")
+        see("No areas on")
+    }
+
+    func testLargeTypeKeepsEveryStepReachable() {
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        app.launch()
+        see(headline)
+        capture("Large type, start")
+        tap("Continue with Google")
+        type("Pat", into: "First name")
+        type("Lee", into: "Last name")
+        tap("Continue")
+        type("04", into: "Month")
+        type("23", into: "Day")
+        type("1990", into: "Year")
+        tap("Continue")
+        home()
+        see("See offers near you")
+        tap("Not now")
+        see("Know when an offer arrives")
+        tap("Not now")
+        see("Choose what to share")
+        capture("Large type, chooser")
+        tap("assistants")
+        tap("Share this area")
+        XCTAssertTrue(app.buttons["Share this area"].firstMatch.isSelected)
+        XCTAssertTrue(app.buttons["Gemini"].firstMatch.waitForExistence(timeout: 5))
+        capture("Large type, area sheet")
+        tap("Gemini")
+        tap("Confirm")
+        XCTAssertEqual(value(of: "assistants"), "On · Not connected yet")
+        tap("Continue")
+        see("Privacy choices")
+        tap("Continue")
+        see("Check your answers")
+        capture("Large type, review")
+        tap("Finish setup")
+        tap("Open Molterra")
+        XCTAssertTrue(app.buttons["Find offers"].waitForExistence(timeout: 5))
     }
 
     func testUnderEighteenStopsAndKeepsNothing() {
         let year = Calendar(identifier: .gregorian).component(.year, from: Date()) - 17
-        signUp(year: String(year))
+        signUp(with: "email", year: String(year))
         see("You’re not eligible right now")
         see("We have not kept your date of birth or any other answer you gave.")
         capture("Under 18 stop")
@@ -214,18 +355,19 @@ final class ConsumerOnboardingTests: XCTestCase {
         XCTAssertEqual(app.textFields.count, 0)
     }
 
-    func testSkippingPermissionsAndEveryAreaOffStillFinishes() {
-        signUp(apple: true)
+    func testApplePathSkippingPermissionsWithEveryAreaOffStillFinishes() {
+        signUp()
         home()
         finishWithEverythingOff()
         see("Apple (demo)")
         see("Skipped · Typed ZIP used")
-        app.swipeUp()
         see("Skipped · Offers wait in the inbox")
-        see("0 of 6 areas on")
+        app.swipeUp()
+        see("No areas on")
         app.swipeUp()
         see("Not joined")
-        tap("Finish")
+        tap("Finish setup")
+        tap("Open Molterra")
         XCTAssertTrue(app.buttons["Find offers"].waitForExistence(timeout: 5))
         tap("Find offers")
         tap("Try a sample offer")
@@ -234,20 +376,20 @@ final class ConsumerOnboardingTests: XCTestCase {
         see("Sharing terms")
     }
 
-    func testAccountDeletionReturnsToWelcome() {
-        signUp(apple: true)
+    func testAccountDeletionReturnsToStart() {
+        signUp()
         home()
         finishWithEverythingOff()
-        tap("Finish")
+        tap("Finish setup")
+        tap("Open Molterra")
         app.tabBars.buttons["Privacy"].tap()
         tap("Sign-up receipt")
         see("Pat Lee")
         tap("Done")
         tap("Delete my account and answers")
         tap("Delete")
-        see("Get paid for the data you choose to share")
-        tap("Get started")
-        tap("Sign in with Apple, demo")
+        see(headline)
+        tap("Continue with Google")
         XCTAssertEqual(app.textFields["First name"].value as? String, "")
     }
 }

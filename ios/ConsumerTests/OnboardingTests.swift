@@ -9,7 +9,7 @@ final class OnboardingTests: XCTestCase {
     func testEverythingStartsOff() {
         let answers = Onboarding()
         XCTAssertTrue(answers.areas.isEmpty)
-        XCTAssertEqual(answers.picture, "0 of 6 areas on")
+        XCTAssertEqual(answers.picture, "No areas on")
         XCTAssertFalse(answers.rewardProgram)
         XCTAssertFalse(answers.preciseLocation)
         XCTAssertFalse(answers.analytics)
@@ -18,19 +18,30 @@ final class OnboardingTests: XCTestCase {
         XCTAssertFalse(Onboarding.LifeArea.allCases.map(\.rawValue).contains { $0.contains("health") })
     }
 
-    func testAppleSignInSkipsTheEmailCode() {
+    func testAppleAndGoogleSkipTheEmailSteps() {
         var answers = Onboarding()
-        XCTAssertEqual(answers.step(after: .account), .code)
+        XCTAssertEqual(answers.step(after: .start), .name)
+        answers.choose(.email)
+        XCTAssertNil(answers.signIn)
+        XCTAssertEqual(answers.step(after: .start), .email)
+        XCTAssertEqual(answers.step(after: .email), .code)
         XCTAssertFalse(answers.signIn(email: "not an email"))
         XCTAssertFalse(answers.signIn(email: "a@b"))
         XCTAssertTrue(answers.signIn(email: " Pat@Example.com "))
         XCTAssertEqual(answers.signIn, .email("pat@example.com"))
         XCTAssertFalse(answers.accepts(code: "000000"))
         XCTAssertTrue(answers.accepts(code: Onboarding.demoCode))
-        answers.signInWithApple()
-        XCTAssertEqual(answers.step(after: .account), .name)
-        XCTAssertEqual(answers.step(before: .name), .account)
-        XCTAssertNil(answers.step(before: .welcome))
+        for (method, signIn) in [(Onboarding.Method.apple, Onboarding.SignIn.apple), (.google, .google)] {
+            answers.choose(method)
+            XCTAssertEqual(answers.signIn, signIn)
+            XCTAssertEqual(answers.step(after: .start), .name)
+            XCTAssertEqual(answers.step(before: .name), .start)
+            XCTAssertFalse(answers.steps.contains(.email) || answers.steps.contains(.code))
+            XCTAssertEqual(answers.receipt().first?.value, "\(method.rawValue) (demo)")
+        }
+        answers.choose(.email)
+        XCTAssertNil(answers.signIn)
+        XCTAssertNil(answers.step(before: .start))
         XCTAssertNil(answers.step(after: .review))
     }
 
@@ -84,11 +95,11 @@ final class OnboardingTests: XCTestCase {
         answers.connect(.assistants, route: "Use Molterra AI chat")
         XCTAssertEqual(answers.status(of: .assistants), "On · Use Molterra AI chat")
         XCTAssertEqual(answers.assistants, [.claude])
-        XCTAssertEqual(answers.picture, "1 of 6 areas on")
+        XCTAssertEqual(answers.picture, "1 area on")
         XCTAssertEqual(answers.status(of: .purchases), "Off")
         answers.turnOff(.assistants)
         XCTAssertTrue(answers.assistants.isEmpty)
-        XCTAssertEqual(answers.picture, "0 of 6 areas on")
+        XCTAssertEqual(answers.picture, "No areas on")
     }
 
     func testReceiptListsEveryAnswerAndChoice() {
@@ -108,12 +119,29 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(receipt["Home"], "Missouri 63130")
         XCTAssertEqual(receipt["Location services"], "Skipped · Typed ZIP used")
         XCTAssertEqual(receipt["Notifications"], "Not allowed · Offers wait in the inbox")
-        XCTAssertEqual(receipt["Data picture"], "1 of 6 areas on")
         XCTAssertEqual(receipt["Purchases and receipts"], "On · Not connected yet")
         XCTAssertEqual(receipt["Partner merchants"], "Off")
         XCTAssertEqual(receipt["Reward program"], "Joined · $0.25 simulated USD per accepted offer")
         XCTAssertEqual(receipt["Precise location"], "Not agreed")
         XCTAssertEqual(receipt["App analytics"], "Not agreed")
         XCTAssertNil(receipt["Assistants you use"])
+    }
+
+    func testAnAreaSheetAppliesOnlyWhatIsConfirmed() {
+        var answers = Onboarding()
+        answers.confirm(.assistants, share: true, route: "Link a card", assistants: [.gemini, .muse], at: now)
+        XCTAssertEqual(answers.status(of: .assistants), "On · Not connected yet")
+        XCTAssertEqual(answers.assistants, [.gemini, .muse])
+        answers.confirm(.assistants, share: true, route: "Add the Safari extension", assistants: [.claude], at: now.addingTimeInterval(60))
+        XCTAssertEqual(answers.areas[.assistants]?.consentedAt, now)
+        XCTAssertEqual(answers.status(of: .assistants), "On · Add the Safari extension")
+        XCTAssertEqual(answers.assistants, [.claude])
+        answers.confirm(.rides, share: true, route: nil, assistants: [.chatGPT], at: now)
+        XCTAssertEqual(answers.assistants, [.claude])
+        XCTAssertEqual(answers.picture, "2 areas on")
+        answers.confirm(.assistants, share: false, route: "Add the Safari extension", at: now)
+        XCTAssertNil(answers.areas[.assistants])
+        XCTAssertTrue(answers.assistants.isEmpty)
+        XCTAssertEqual(Set(answers.receipt().map(\.section)), Set(Onboarding.Section.allCases))
     }
 }

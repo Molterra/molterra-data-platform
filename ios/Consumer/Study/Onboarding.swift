@@ -4,11 +4,16 @@ import Foundation
 /// sent anywhere, and a life-area choice records the decision without collecting content.
 struct Onboarding: Equatable {
     enum Step: CaseIterable {
-        case welcome, account, code, name, birth, home, location, notifications, picture, choices, review
+        case start, email, code, name, birth, home, location, notifications, picture, choices, review
+    }
+
+    enum Method: String, CaseIterable {
+        case apple = "Apple", google = "Google", email = "Email"
     }
 
     enum SignIn: Equatable {
         case apple
+        case google
         case email(String)
     }
 
@@ -35,12 +40,24 @@ struct Onboarding: Equatable {
             }
         }
 
+        /// One line for the chooser.
+        var summary: String {
+            switch self {
+            case .purchases: return "Receipts you forward"
+            case .rides: return "Uber, Lyft and trips"
+            case .assistants: return "ChatGPT, Claude and others"
+            case .places: return "Kinds of places you visit"
+            case .bills: return "Streaming, phone, utilities"
+            case .merchants: return "Checkout at partner stores"
+            }
+        }
+
         var icon: String {
             switch self {
             case .purchases: return "envelope"
             case .rides: return "car"
             case .assistants: return "bubble.left.and.bubble.right"
-            case .places: return "mappin.and.ellipse"
+            case .places: return "mappin.circle"
             case .bills: return "creditcard"
             case .merchants: return "bag"
             }
@@ -87,8 +104,13 @@ struct Onboarding: Equatable {
         var route: String?
     }
 
+    enum Section: String, CaseIterable {
+        case account = "Account", you = "About you", permissions = "Permissions"
+        case sharing = "What you share", choices = "Privacy choices"
+    }
+
     struct Line: Equatable {
-        let title: String, value: String
+        let section: Section, title: String, value: String
     }
 
     enum BirthAnswer: Equatable {
@@ -114,6 +136,7 @@ struct Onboarding: Equatable {
         ("WA", "Washington"), ("WV", "West Virginia"), ("WI", "Wisconsin"), ("WY", "Wyoming")
     ]
 
+    private(set) var method: Method?
     private(set) var signIn: SignIn?
     private(set) var name: String?
     private(set) var birth: Date?
@@ -129,9 +152,9 @@ struct Onboarding: Equatable {
     var analytics = false
     private(set) var finishedAt: Date?
 
-    /// Sign in with Apple needs no emailed code.
+    /// Apple and Google need no email address or emailed code.
     var steps: [Step] {
-        Step.allCases.filter { $0 != .code || signIn != .apple }
+        Step.allCases.filter { ($0 != .email && $0 != .code) || method == .email }
     }
 
     func step(after step: Step) -> Step? {
@@ -164,12 +187,19 @@ struct Onboarding: Equatable {
         return zip.count == 5 && zip.allSatisfy { $0.isASCII && $0.isNumber } ? zip : nil
     }
 
-    mutating func signInWithApple() {
-        signIn = .apple
+    /// Choosing a method replaces an earlier one. Email is not signed in until an address is given.
+    mutating func choose(_ method: Method) {
+        self.method = method
+        switch method {
+        case .apple: signIn = .apple
+        case .google: signIn = .google
+        case .email: if case .email = signIn {} else { signIn = nil }
+        }
     }
 
     mutating func signIn(email: String) -> Bool {
         guard let email = Self.validEmail(email) else { return false }
+        method = .email
         signIn = .email(email)
         return true
     }
@@ -229,7 +259,21 @@ struct Onboarding: Equatable {
         if assistants.remove(assistant) == nil { assistants.insert(assistant) }
     }
 
-    var picture: String { "\(areas.count) of \(LifeArea.allCases.count) areas on" }
+    /// A decision made in an area's sheet, applied only when the person confirms it.
+    mutating func confirm(_ area: LifeArea, share: Bool, route: String?, assistants: Set<Assistant> = [], at now: Date) {
+        guard share else { return turnOff(area) }
+        turnOn(area, at: now)
+        areas[area]?.route = route.flatMap { area.routes.contains($0) ? $0 : nil }
+        if area == .assistants { self.assistants = assistants }
+    }
+
+    var picture: String {
+        switch areas.count {
+        case 0: return "No areas on"
+        case 1: return "1 area on"
+        default: return "\(areas.count) areas on"
+        }
+    }
 
     func status(of area: LifeArea) -> String {
         guard let share = areas[area] else { return "Off" }
@@ -243,36 +287,39 @@ struct Onboarding: Equatable {
     /// Every answer and choice, in the order it was asked.
     func receipt(calendar: Calendar = Calendar(identifier: .gregorian)) -> [Line] {
         var lines: [Line] = []
-        switch signIn {
-        case .apple: lines.append(Line(title: "Sign-in", value: "Apple (demo)"))
-        case .email(let email): lines.append(Line(title: "Sign-in", value: "Email (demo) · \(email)"))
-        case nil: lines.append(Line(title: "Sign-in", value: "None"))
+        func add(_ section: Section, _ title: String, _ value: String) {
+            lines.append(Line(section: section, title: title, value: value))
         }
-        lines.append(Line(title: "Terms and Privacy Policy", value: signIn == nil ? "Not shown" : "Shown at sign-up"))
-        lines.append(Line(title: "Legal name", value: name ?? "Not given"))
+        switch signIn {
+        case .apple: add(.account, "Sign-in", "Apple (demo)")
+        case .google: add(.account, "Sign-in", "Google (demo)")
+        case .email(let email): add(.account, "Sign-in", "Email (demo) · \(email)")
+        case nil: add(.account, "Sign-in", "None")
+        }
+        add(.account, "Terms and Privacy Policy", signIn == nil ? "Not shown" : "Shown at sign-up")
+        add(.you, "Legal name", name ?? "Not given")
         if let birth {
             let parts = calendar.dateComponents([.year, .month, .day], from: birth)
-            lines.append(Line(title: "Date of birth",
-                              value: String(format: "%02d/%02d/%04d · 18 or over", parts.month ?? 0, parts.day ?? 0, parts.year ?? 0)))
+            add(.you, "Date of birth",
+                String(format: "%02d/%02d/%04d · 18 or over", parts.month ?? 0, parts.day ?? 0, parts.year ?? 0))
         } else {
-            lines.append(Line(title: "Date of birth", value: "Not given"))
+            add(.you, "Date of birth", "Not given")
         }
-        lines.append(Line(title: "Home", value: [state, zip].compactMap { $0 }.joined(separator: " ").nonEmpty ?? "Not given"))
-        lines.append(Line(title: "Location services",
-                          value: location == .allowed ? "Allowed while using the app" : "\(location.rawValue) · Typed ZIP used"))
-        lines.append(Line(title: "Notifications",
-                          value: notifications == .allowed ? "Allowed" : "\(notifications.rawValue) · Offers wait in the inbox"))
-        lines.append(Line(title: "Data picture", value: picture))
+        add(.you, "Home", [state, zip].compactMap { $0 }.joined(separator: " ").nonEmpty ?? "Not given")
+        add(.permissions, "Location services",
+            location == .allowed ? "Allowed while using the app" : "\(location.rawValue) · Typed ZIP used")
+        add(.permissions, "Notifications",
+            notifications == .allowed ? "Allowed" : "\(notifications.rawValue) · Offers wait in the inbox")
         for area in LifeArea.allCases {
-            lines.append(Line(title: area.title, value: status(of: area)))
+            add(.sharing, area.title, status(of: area))
         }
         if areas[.assistants] != nil {
             let used = Assistant.allCases.filter(assistants.contains).map(\.rawValue).joined(separator: ", ")
-            lines.append(Line(title: "Assistants you use", value: used.nonEmpty ?? "None chosen"))
+            add(.sharing, "Assistants you use", used.nonEmpty ?? "None chosen")
         }
-        lines.append(Line(title: "Reward program", value: rewardProgram ? "Joined · \(Self.reward)" : "Not joined"))
-        lines.append(Line(title: "Precise location", value: preciseLocation ? "Agreed" : "Not agreed"))
-        lines.append(Line(title: "App analytics", value: analytics ? "Agreed" : "Not agreed"))
+        add(.choices, "Reward program", rewardProgram ? "Joined · \(Self.reward)" : "Not joined")
+        add(.choices, "Precise location", preciseLocation ? "Agreed" : "Not agreed")
+        add(.choices, "App analytics", analytics ? "Agreed" : "Not agreed")
         return lines
     }
 }
