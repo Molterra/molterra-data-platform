@@ -338,26 +338,28 @@ test('migrations run as a schema owner without superuser rights', async () => {
 
 // Each new table or view needs an explicit access and erasure decision here and in
 // docs/privacy-security-register.md before it can ship.
-const relationPolicies: Record<string, { app: string; reporting: string; deletion: string; erasure: string }> = {
-  participants: { app: 'INSERT, SELECT, UPDATE(analytics_enabled)', reporting: '', deletion: '', erasure: 'kept as the ledger account; analytics off' },
-  offers: { app: 'INSERT, SELECT', reporting: 'SELECT(no event links)', deletion: '', erasure: 'unpaid deleted; paid kept, links replaced' },
-  offer_decisions: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'unpaid deleted; accept kept' },
-  contributions: { app: 'INSERT', reporting: '', deletion: '', erasure: 'deleted' },
-  reward_transfers: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept' },
-  participant_identities: { app: 'INSERT, SELECT', reporting: '', deletion: '', erasure: 'deleted' },
-  source_links: { app: 'INSERT, SELECT, UPDATE(unlinked_at)', reporting: '', deletion: '', erasure: 'deleted' },
-  source_deliveries: { app: 'INSERT, SELECT', reporting: '', deletion: '', erasure: 'no participant data; purged after 7 days' },
-  source_purchases: { app: 'INSERT, SELECT, UPDATE(offer_id)', reporting: 'SELECT(timing only)', deletion: '', erasure: 'deleted' },
-  offer_withdrawals: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'deleted with the unpaid offer' },
-  source_health_counts: { app: 'INSERT, SELECT, UPDATE(count)', reporting: 'SELECT', deletion: '', erasure: 'no participant data' },
-  consumer_sessions: { app: 'DELETE, INSERT, SELECT', reporting: '', deletion: '', erasure: 'deleted' },
-  analytics_outbox: { app: 'DELETE, INSERT, SELECT, UPDATE(delivery)', reporting: '', deletion: '', erasure: 'deleted' },
-  participant_erasures: { app: 'SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept: blocks re-intake' },
-  retention_sweeps: { app: '', reporting: 'SELECT', deletion: '', erasure: 'no participant data' },
-  contribution_access_log: { app: '', reporting: 'SELECT', deletion: '', erasure: 'kept: security record' },
-  retention_status: { app: '', reporting: 'SELECT', deletion: 'SELECT', erasure: 'no participant data' },
-  kysely_migration: { app: '', reporting: '', deletion: '', erasure: 'no participant data' },
-  kysely_migration_lock: { app: '', reporting: '', deletion: '', erasure: 'no participant data' },
+const relationPolicies: Record<string, { app: string; reporting: string; deletion: string; foundrySync: string; erasure: string }> = {
+  participants: { app: 'INSERT, SELECT, UPDATE(analytics_enabled)', reporting: '', deletion: '', foundrySync: '', erasure: 'kept as the ledger account; analytics off' },
+  offers: { app: 'INSERT, SELECT', reporting: 'SELECT(no event links)', deletion: '', foundrySync: '', erasure: 'unpaid deleted; paid kept, links replaced' },
+  offer_decisions: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', foundrySync: '', erasure: 'unpaid deleted; accept kept' },
+  contributions: { app: 'INSERT', reporting: '', deletion: '', foundrySync: '', erasure: 'deleted' },
+  reward_transfers: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', foundrySync: '', erasure: 'kept' },
+  participant_identities: { app: 'INSERT, SELECT', reporting: '', deletion: '', foundrySync: '', erasure: 'deleted' },
+  source_links: { app: 'INSERT, SELECT, UPDATE(unlinked_at)', reporting: '', deletion: '', foundrySync: '', erasure: 'deleted' },
+  source_deliveries: { app: 'INSERT, SELECT', reporting: '', deletion: '', foundrySync: '', erasure: 'no participant data; purged after 7 days' },
+  source_purchases: { app: 'INSERT, SELECT, UPDATE(offer_id)', reporting: 'SELECT(timing only)', deletion: '', foundrySync: '', erasure: 'deleted' },
+  offer_withdrawals: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', foundrySync: '', erasure: 'deleted with the unpaid offer' },
+  source_health_counts: { app: 'INSERT, SELECT, UPDATE(count)', reporting: 'SELECT', deletion: '', foundrySync: '', erasure: 'no participant data' },
+  consumer_sessions: { app: 'DELETE, INSERT, SELECT', reporting: '', deletion: '', foundrySync: '', erasure: 'deleted' },
+  analytics_outbox: { app: 'DELETE, INSERT, SELECT, UPDATE(delivery)', reporting: '', deletion: '', foundrySync: '', erasure: 'deleted' },
+  foundry_outbox: { app: 'INSERT', reporting: 'SELECT(status)', deletion: '', foundrySync: 'SELECT, UPDATE(delivery)', erasure: 'unsent upserts superseded; delete tombstones queued and kept append-only' },
+  foundry_outbox_status: { app: '', reporting: 'SELECT', deletion: '', foundrySync: 'SELECT', erasure: 'no participant data' },
+  participant_erasures: { app: 'SELECT', reporting: 'SELECT', deletion: '', foundrySync: '', erasure: 'kept: blocks re-intake' },
+  retention_sweeps: { app: '', reporting: 'SELECT', deletion: '', foundrySync: '', erasure: 'no participant data' },
+  contribution_access_log: { app: '', reporting: 'SELECT', deletion: '', foundrySync: '', erasure: 'kept: security record' },
+  retention_status: { app: '', reporting: 'SELECT', deletion: 'SELECT', foundrySync: '', erasure: 'no participant data' },
+  kysely_migration: { app: '', reporting: '', deletion: '', foundrySync: '', erasure: 'no participant data' },
+  kysely_migration_lock: { app: '', reporting: '', deletion: '', foundrySync: '', erasure: 'no participant data' },
 };
 
 test('every relation has a declared role and erasure policy, and roles hold only declared table privileges', async () => {
@@ -378,7 +380,7 @@ test('every relation has a declared role and erasure policy, and roles hold only
   const held = (role: string, name: string) => grants.filter(row => row.grantee === role && row.name === name)
     .map(row => row.privilege.replace(/\(.*\)$/, '')).filter((v, i, a) => a.indexOf(v) === i).sort();
   for (const [name, policy] of Object.entries(relationPolicies)) {
-    for (const key of ['app', 'reporting', 'deletion'] as const) {
+    for (const key of ['app', 'reporting', 'deletion', 'foundrySync'] as const) {
       const declared = policy[key].split(', ').filter(Boolean).map(item => item.replace(/\(.*\)$/, '')).sort();
       assert.deepEqual(held(databaseRoles[key], name), declared, `${databaseRoles[key]} on ${name}`);
     }

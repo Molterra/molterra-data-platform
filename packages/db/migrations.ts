@@ -175,6 +175,7 @@ export const databaseRoles = {
   app: 'molterra_consumer_app',
   reporting: 'molterra_consumer_reporting',
   deletion: 'molterra_consumer_deletion',
+  foundrySync: 'molterra_consumer_foundry_sync',
 } as const;
 
 const governance: Migration = {
@@ -481,6 +482,269 @@ const governance: Migration = {
   },
 };
 
+const foundryOutbox: Migration = {
+  async up(db) {
+    const { schema } = await db.selectNoFrom(sql<string>`current_schema()`.as('schema')).executeTakeFirstOrThrow();
+    const path = sql`SET search_path = ${sql.id(schema)}, pg_temp`;
+    const s = sql.id(schema);
+    const app = sql.id(databaseRoles.app);
+    const reporting = sql.id(databaseRoles.reporting);
+    const foundrySync = sql.id(databaseRoles.foundrySync);
+    const syncRoleName = sql.raw(`'${databaseRoles.foundrySync}'`);
+    await sql`
+      DO $role$
+      DECLARE r text := ${syncRoleName};
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolcreaterole)) THEN
+            RAISE EXCEPTION 'Migration 005 creates the Foundry sync role; run it once as a login with CREATEROLE'
+              USING ERRCODE = '42501', HINT = 'Locally: ALTER ROLE <you> CREATEROLE, or migrate as the cluster superuser.';
+          END IF;
+          BEGIN
+            EXECUTE format('CREATE ROLE %I NOLOGIN', r);
+          EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+          END;
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r
+            AND (rolsuper OR rolcanlogin OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication)) THEN
+          RAISE EXCEPTION 'Role % must be a NOLOGIN group role without administrative attributes', r;
+        END IF;
+      END
+      $role$;
+
+      -- One-way outbox from Postgres (authoritative for consent, identity and credits) to Foundry.
+      -- Never stores contributed values; the sync worker reads still-valid fields at dispatch time.
+      CREATE TABLE foundry_outbox (
+        id uuid PRIMARY KEY,
+        record_id uuid NOT NULL REFERENCES offers(id),
+        participant_id uuid NOT NULL REFERENCES participants(id),
+        seq integer NOT NULL CHECK (seq > 0),
+        operation text NOT NULL CHECK (operation IN ('upsert', 'delete')),
+        schema_version text NOT NULL DEFAULT 'consumer-contribution-v1',
+        field text NOT NULL DEFAULT 'purchase_category' CHECK (field = 'purchase_category'),
+        occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        sent_at timestamptz,
+        superseded_at timestamptz,
+        attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        next_attempt_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        last_error_code text CHECK (last_error_code IS NULL OR last_error_code ~ '^[a-z0-9_]{2,48}$'),
+        CHECK (NOT (sent_at IS NOT NULL AND superseded_at IS NOT NULL)),
+        UNIQUE (record_id, seq)
+      );
+      CREATE UNIQUE INDEX foundry_outbox_one_upsert ON foundry_outbox (record_id) WHERE operation = 'upsert';
+      CREATE UNIQUE INDEX foundry_outbox_one_delete ON foundry_outbox (record_id) WHERE operation = 'delete';
+      CREATE INDEX foundry_outbox_due ON foundry_outbox (participant_id, next_attempt_at)
+        WHERE sent_at IS NULL AND superseded_at IS NULL;
+
+      CREATE FUNCTION guard_foundry_outbox_insert() RETURNS trigger LANGUAGE plpgsql ${path} AS $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM offers WHERE id = NEW.record_id AND participant_id = NEW.participant_id) THEN
+          RAISE EXCEPTION 'outbox record must match offer participant' USING ERRCODE = '23503';
+        END IF;
+        IF NEW.operation = 'upsert' THEN
+          PERFORM 1 FROM participants WHERE id = NEW.participant_id FOR KEY SHARE;
+          IF EXISTS (SELECT 1 FROM participant_erasures WHERE participant_id = NEW.participant_id) THEN
+            RAISE EXCEPTION 'participant account was erased' USING ERRCODE = 'MTE01';
+          END IF;
+          IF NOT EXISTS (SELECT 1 FROM offer_decisions WHERE offer_id = NEW.record_id AND decision = 'accept'
+              AND xmin = pg_current_xact_id()::xid) THEN
+            RAISE EXCEPTION 'a Foundry upsert is queued only with its acceptance' USING ERRCODE = 'MTE03';
+          END IF;
+        ELSIF NEW.operation = 'delete' THEN
+          IF current_user <> (SELECT r.rolname FROM pg_roles r JOIN pg_class c ON c.relowner = r.oid WHERE c.oid = TG_RELID) THEN
+            RAISE EXCEPTION 'a Foundry delete tombstone is queued only by authorized deletion routines' USING ERRCODE = '42501';
+          END IF;
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER foundry_outbox_insert_guard BEFORE INSERT ON foundry_outbox
+        FOR EACH ROW EXECUTE FUNCTION guard_foundry_outbox_insert();
+
+      CREATE FUNCTION reject_foundry_outbox_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'foundry outbox records and tombstones cannot be deleted';
+      END;
+      $$;
+      CREATE TRIGGER foundry_outbox_no_delete BEFORE DELETE ON foundry_outbox
+        FOR EACH ROW EXECUTE FUNCTION reject_foundry_outbox_delete();
+      CREATE TRIGGER foundry_outbox_no_truncate BEFORE TRUNCATE ON foundry_outbox
+        FOR EACH STATEMENT EXECUTE FUNCTION reject_foundry_outbox_delete();
+
+      -- Rechecks consent, erasure, tombstone and retention at dispatch time so stale data never leaves Postgres.
+      CREATE FUNCTION read_foundry_sync_payload(p_outbox_id uuid) RETURNS TABLE (
+        outbox_id uuid, record_id uuid, seq integer, operation text, schema_version text, field text,
+        eligible boolean, terms_version text, recipient text, purpose text, retain_until timestamptz, value text
+      ) LANGUAGE plpgsql STABLE SECURITY DEFINER ${path} AS $$
+      DECLARE row foundry_outbox;
+      BEGIN
+        SELECT * INTO row FROM foundry_outbox WHERE id = p_outbox_id;
+        IF NOT FOUND THEN RETURN; END IF;
+        IF row.operation = 'delete' THEN
+          IF NOT EXISTS (SELECT 1 FROM participant_erasures WHERE participant_id = row.participant_id)
+             AND EXISTS (SELECT 1 FROM contributions WHERE offer_id = row.record_id AND delete_after > statement_timestamp()) THEN
+            RETURN QUERY SELECT row.id, row.record_id, row.seq, row.operation, row.schema_version, row.field,
+              false, NULL::text, NULL::text, NULL::text, NULL::timestamptz, NULL::text;
+            RETURN;
+          END IF;
+          RETURN QUERY SELECT row.id, row.record_id, row.seq, row.operation, row.schema_version, row.field,
+            true, NULL::text, NULL::text, NULL::text, NULL::timestamptz, NULL::text;
+          RETURN;
+        END IF;
+        IF EXISTS (SELECT 1 FROM participant_erasures WHERE participant_id = row.participant_id)
+           OR EXISTS (SELECT 1 FROM foundry_outbox d WHERE d.record_id = row.record_id AND d.operation = 'delete') THEN
+          RETURN QUERY SELECT row.id, row.record_id, row.seq, row.operation, row.schema_version, row.field,
+            false, NULL::text, NULL::text, NULL::text, NULL::timestamptz, NULL::text;
+          RETURN;
+        END IF;
+        RETURN QUERY
+          SELECT row.id, row.record_id, row.seq, row.operation, row.schema_version, row.field,
+            true, o.terms_version, o.recipient, o.purpose, c.delete_after, c.category
+          FROM offers o
+          JOIN contributions c ON c.offer_id = o.id
+          WHERE o.id = row.record_id AND c.delete_after > statement_timestamp();
+        IF NOT FOUND THEN
+          RETURN QUERY SELECT row.id, row.record_id, row.seq, row.operation, row.schema_version, row.field,
+            false, NULL::text, NULL::text, NULL::text, NULL::timestamptz, NULL::text;
+        END IF;
+      END;
+      $$;
+
+      -- Update retention sweep so expired contributions also emit Foundry tombstones atomically.
+      -- Lock affected participants FOR KEY SHARE first to match erase_participant's lock order (participants -> contributions).
+      CREATE OR REPLACE FUNCTION run_retention_sweep() RETURNS retention_sweeps
+        LANGUAGE plpgsql SECURITY DEFINER ${path} AS $$
+      DECLARE
+        result retention_sweeps;
+        cutoff timestamptz := statement_timestamp();
+        locked_participants uuid[];
+      BEGIN
+        SELECT coalesce(array_agg(id ORDER BY id), '{}') INTO locked_participants
+        FROM (
+          SELECT p.id
+          FROM participants p
+          WHERE EXISTS (
+            SELECT 1 FROM offers o
+            JOIN contributions c ON c.offer_id = o.id
+            WHERE o.participant_id = p.id AND c.delete_after <= cutoff
+          )
+          ORDER BY p.id
+          FOR KEY SHARE OF p
+        ) locked;
+
+        WITH removed AS (
+          DELETE FROM contributions c
+          USING offers o
+          WHERE c.offer_id = o.id
+            AND o.participant_id = ANY(locked_participants)
+            AND c.delete_after <= cutoff
+          RETURNING c.offer_id, c.delete_after, o.participant_id, o.permitted_field
+        ),
+        superseded AS (
+          UPDATE foundry_outbox f SET superseded_at = clock_timestamp()
+          FROM removed r
+          WHERE f.record_id = r.offer_id AND f.operation = 'upsert' AND f.sent_at IS NULL AND f.superseded_at IS NULL
+        ),
+        tombstones AS (
+          INSERT INTO foundry_outbox (id, record_id, participant_id, seq, operation, schema_version, field)
+          SELECT gen_random_uuid(), r.offer_id, r.participant_id,
+            (SELECT coalesce(max(f.seq), 0) + 1 FROM foundry_outbox f WHERE f.record_id = r.offer_id),
+            'delete', 'consumer-contribution-v1', r.permitted_field
+          FROM removed r
+          WHERE EXISTS (SELECT 1 FROM foundry_outbox f WHERE f.record_id = r.offer_id AND f.operation = 'upsert')
+            AND NOT EXISTS (SELECT 1 FROM foundry_outbox f WHERE f.record_id = r.offer_id AND f.operation = 'delete')
+        )
+        INSERT INTO retention_sweeps (deleted, late, max_late_seconds)
+        SELECT count(*),
+          count(*) FILTER (WHERE delete_after <= cutoff - interval '2 hours'),
+          coalesce(floor(extract(epoch FROM cutoff - min(delete_after))), 0)
+        FROM removed
+        RETURNING * INTO result;
+        RETURN result;
+      END;
+      $$;
+
+      -- Update whole-account erasure so every accepted offer gets a terminal Foundry tombstone atomically.
+      CREATE OR REPLACE FUNCTION erase_participant(target uuid) RETURNS TABLE (
+        erased_at timestamptz, contributions_deleted integer, offers_deleted integer,
+        analytics_events_deleted integer, ledger_offers_retained integer, analytics_ids uuid[]
+      ) LANGUAGE plpgsql SECURITY DEFINER ${path} AS $$
+      DECLARE
+        n_contributions integer; n_offers integer; n_events integer; n_retained integer; ids uuid[] := '{}';
+        repeat boolean;
+      BEGIN
+        PERFORM 1 FROM source_purchases p JOIN offers o ON o.id = p.offer_id WHERE o.participant_id = target FOR UPDATE OF p;
+        PERFORM 1 FROM participants WHERE id = target FOR UPDATE;
+        IF NOT FOUND THEN RAISE EXCEPTION 'participant not found' USING ERRCODE = 'P0002'; END IF;
+        repeat := EXISTS (SELECT 1 FROM participant_erasures WHERE participant_id = target);
+        PERFORM set_config('molterra.erasing_participant', target::text, true);
+        IF NOT repeat THEN
+          SELECT coalesce(array_agg(analytics_id ORDER BY analytics_id), '{}') INTO ids
+            FROM offers WHERE participant_id = target;
+        END IF;
+        DELETE FROM consumer_sessions WHERE participant_id = target;
+        DELETE FROM participant_identities WHERE participant_id = target;
+        DELETE FROM source_links WHERE participant_id = target;
+        DELETE FROM source_purchases p USING offers o WHERE p.offer_id = o.id AND o.participant_id = target;
+        DELETE FROM offer_withdrawals w USING offers o WHERE w.offer_id = o.id AND o.participant_id = target;
+        DELETE FROM analytics_outbox WHERE participant_id = target;
+        GET DIAGNOSTICS n_events = ROW_COUNT;
+        DELETE FROM contributions c USING offers o WHERE c.offer_id = o.id AND o.participant_id = target;
+        GET DIAGNOSTICS n_contributions = ROW_COUNT;
+        UPDATE foundry_outbox SET superseded_at = clock_timestamp()
+          WHERE participant_id = target AND operation = 'upsert' AND sent_at IS NULL AND superseded_at IS NULL;
+        INSERT INTO foundry_outbox (id, record_id, participant_id, seq, operation, schema_version, field)
+        SELECT gen_random_uuid(), o.id, target,
+          (SELECT coalesce(max(f.seq), 0) + 1 FROM foundry_outbox f WHERE f.record_id = o.id),
+          'delete', 'consumer-contribution-v1', o.permitted_field
+        FROM offers o
+        JOIN offer_decisions d ON d.offer_id = o.id AND d.decision = 'accept'
+        WHERE o.participant_id = target
+          AND NOT EXISTS (SELECT 1 FROM foundry_outbox f WHERE f.record_id = o.id AND f.operation = 'delete');
+        DELETE FROM offer_decisions d USING offers o WHERE d.offer_id = o.id AND o.participant_id = target
+          AND NOT EXISTS (SELECT 1 FROM reward_transfers t WHERE t.offer_id = o.id);
+        DELETE FROM offers o WHERE o.participant_id = target
+          AND NOT EXISTS (SELECT 1 FROM reward_transfers t WHERE t.offer_id = o.id);
+        GET DIAGNOSTICS n_offers = ROW_COUNT;
+        IF NOT repeat THEN
+          UPDATE offers SET source_event_id = gen_random_uuid(), analytics_id = gen_random_uuid()
+            WHERE participant_id = target;
+        END IF;
+        SELECT count(*) INTO n_retained FROM offers WHERE participant_id = target;
+        UPDATE participants SET analytics_enabled = false WHERE id = target AND analytics_enabled;
+        INSERT INTO participant_erasures (participant_id) VALUES (target) ON CONFLICT DO NOTHING;
+        PERFORM set_config('molterra.erasing_participant', '', true);
+        RETURN QUERY SELECT e.erased_at, n_contributions, n_offers, n_events, n_retained, ids
+          FROM participant_erasures e WHERE e.participant_id = target;
+      END;
+      $$;
+
+      CREATE VIEW foundry_outbox_status AS
+        SELECT
+          count(*) FILTER (WHERE operation = 'upsert' AND sent_at IS NULL AND superseded_at IS NULL)::bigint AS pending_upserts,
+          count(*) FILTER (WHERE operation = 'delete' AND sent_at IS NULL AND superseded_at IS NULL)::bigint AS pending_deletes,
+          coalesce(floor(extract(epoch FROM statement_timestamp() - min(occurred_at)
+            FILTER (WHERE sent_at IS NULL AND superseded_at IS NULL))), 0)::bigint AS oldest_pending_seconds,
+          coalesce(floor(extract(epoch FROM statement_timestamp() - min(occurred_at)
+            FILTER (WHERE operation = 'upsert' AND sent_at IS NULL AND superseded_at IS NULL))), 0)::bigint AS oldest_pending_upsert_seconds,
+          coalesce(floor(extract(epoch FROM statement_timestamp() - min(occurred_at)
+            FILTER (WHERE operation = 'delete' AND sent_at IS NULL AND superseded_at IS NULL))), 0)::bigint AS oldest_pending_delete_seconds,
+          count(*) FILTER (WHERE last_error_code IS NOT NULL AND sent_at IS NULL AND superseded_at IS NULL)::bigint AS deferred_rows
+        FROM foundry_outbox;
+
+      REVOKE ALL ON FUNCTION read_foundry_sync_payload(uuid) FROM PUBLIC;
+      GRANT USAGE ON SCHEMA ${s} TO ${foundrySync};
+      GRANT INSERT ON foundry_outbox TO ${app};
+      GRANT SELECT ON foundry_outbox, foundry_outbox_status TO ${foundrySync};
+      GRANT UPDATE (sent_at, superseded_at, attempts, next_attempt_at, last_error_code) ON foundry_outbox TO ${foundrySync};
+      GRANT EXECUTE ON FUNCTION read_foundry_sync_payload(uuid) TO ${foundrySync};
+      GRANT SELECT (id, record_id, seq, operation, schema_version, field, occurred_at, sent_at, superseded_at,
+        attempts, next_attempt_at, last_error_code) ON foundry_outbox TO ${reporting};
+      GRANT SELECT ON foundry_outbox_status TO ${reporting};
+    `.execute(db);
+  },
+};
+
 export async function migrate(db: Kysely<Database>): Promise<void> {
   // Kysely introspects all PostgreSQL schemas. Scope its history and lock to
   // the same schema that will own the application tables.
@@ -494,6 +758,7 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
       '002_participant_identity': participantIdentity,
       '003_square_source_intake': sourceIntake,
       '004_data_governance': governance,
+      '005_foundry_outbox': foundryOutbox,
     }) },
   });
   const { error } = await migrator.migrateToLatest();

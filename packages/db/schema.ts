@@ -70,6 +70,21 @@ export interface Database {
     attempts: Generated<number>;
     next_attempt_at: Generated<Date>;
   };
+  foundry_outbox: {
+    id: string;
+    record_id: string;
+    participant_id: string;
+    seq: number;
+    operation: 'upsert' | 'delete';
+    schema_version: Generated<string>;
+    field: Generated<'purchase_category'>;
+    occurred_at: Instant;
+    sent_at: Date | null;
+    superseded_at: Date | null;
+    attempts: Generated<number>;
+    next_attempt_at: Generated<Date>;
+    last_error_code: string | null;
+  };
   participant_erasures: {
     participant_id: string;
     erased_at: Instant;
@@ -94,6 +109,14 @@ export interface Database {
     overdue_rows: string;
     oldest_overdue_seconds: string;
     last_sweep_at: Date | null;
+  };
+  foundry_outbox_status: {
+    pending_upserts: string;
+    pending_deletes: string;
+    oldest_pending_seconds: string;
+    oldest_pending_upsert_seconds: string;
+    oldest_pending_delete_seconds: string;
+    deferred_rows: string;
   };
   source_links: {
     id: string;
