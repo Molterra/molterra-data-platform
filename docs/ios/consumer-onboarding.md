@@ -1,6 +1,6 @@
 # Molterra Data sign-up
 
-Sign-up starts on one screen with three ways in, then asks one question per screen with a progress bar and **Back** on every step. An example offer can be read before signing up. Everything in this build is simulated and stays in memory on the phone: no account, sign-in, email, link or network call is made, and quitting the app clears every answer. Code: [OnboardingFlow.swift](../../ios/Consumer/OnboardingFlow.swift), artwork in [Art.swift](../../ios/Consumer/Art.swift), rules and receipt in [Onboarding.swift](../../ios/Consumer/Study/Onboarding.swift).
+Sign-up starts on one screen with three ways in, then asks one question per screen with a progress bar and **Back** on every step. Everything in this build is simulated and stays in memory on the phone: no account, sign-in, email, link or network call is made, and quitting the app clears every answer. Code: [OnboardingFlow.swift](../../ios/Consumer/OnboardingFlow.swift), artwork in [Art.swift](../../ios/Consumer/Art.swift), rules and receipt in [Onboarding.swift](../../ios/Consumer/Study/Onboarding.swift).
 
 This page records the rule each screen was built against. It is an engineering note, not legal advice; the items under [Open for counsel](#open-for-counsel) need a lawyer before real data or money is involved.
 
@@ -8,7 +8,7 @@ This page records the rule each screen was built against. It is an engineering n
 
 | # | Screen | Captures | Rule behind it |
 | --- | --- | --- | --- |
-| 1 | Start: **Continue with Apple**, **Continue with Google**, **Continue with email**, **See an example offer**, links to Terms and Privacy Policy | Sign-in method (demo) | Apple 5.1.1(v): features that do not need an account work without one, so the offer terms are readable first. Apple 5.1.1(i): the privacy policy is reachable before any data is asked for. Apple 4.8: Sign in with Apple is offered with equal weight beside Google and email. No keyboard opens until email is chosen. |
+| 1 | Start: **Continue with Apple**, **Continue with Google**, **Continue with email**, links to Terms and Privacy Policy | Sign-in method (demo) | Apple 5.1.1(v): features that do not need an account work without one, so the offer terms are readable first. Apple 5.1.1(i): the privacy policy is reachable before any data is asked for. Apple 4.8: Sign in with Apple is offered with equal weight beside Google and email. No keyboard opens until email is chosen. |
 | 2 | Email (email only) | Email (demo) | Asked only when the person chose email. |
 | 3 | Email code (email only) | Nothing kept | Confirms the address belongs to the person. The demo shows the code on screen and sends no email. Apple and Google skip screens 2 and 3. |
 | 4 | Legal name | First and last name | Needed to match a payout to a person. Apple 5.1.1(iii): ask only for data the feature needs. |
@@ -49,6 +49,15 @@ Every picture is drawn in SwiftUI in [Art.swift](../../ios/Consumer/Art.swift) o
 | `brand-muse` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/muse.ai` | 2026-12-24 |
 | `brand-uber` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/uber.com` | 2026-12-24 |
 | `brand-lyft` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/lyft.com` | 2026-12-24 |
+| `brand-amazon` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/amazon.com` | 2026-12-24 |
+| `brand-doordash` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/doordash.com` | 2026-12-24 |
+| `brand-instacart` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/instacart.com` | 2026-12-24 |
+| `brand-spotify` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/spotify.com` | 2026-12-24 |
+| `brand-netflix` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/netflix.com` | 2026-12-24 |
+| `brand-airbnb` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/airbnb.com` | 2026-12-24 |
+| `brand-walmart` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/walmart.com` | 2026-12-24 |
+| `brand-target` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/target.com` | 2026-12-24 |
+| `brand-starbucks` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/starbucks.com` | 2026-12-24 |
 | `google-g` | Google's sign-in branding package, `https://developers.google.com/static/identity/images/signin-assets.zip` (the G from the iOS button artwork). Logo.dev's Google page offered no individual download. | 2026-12-24 |
 | Apple logo | The system `apple.logo` symbol, as Apple's Sign in with Apple guidelines allow. | n/a |
 | Molterra mark | `MolterraMark` in `ios/Molterra/Assets.xcassets`, already in the repo. | n/a |

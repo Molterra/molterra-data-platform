@@ -13,14 +13,17 @@ struct BrandMark: View {
     enum Brand: String {
         case chatGPT = "brand-chatgpt", claude = "brand-claude", gemini = "brand-gemini", muse = "brand-muse"
         case uber = "brand-uber", lyft = "brand-lyft", google = "google-g"
-        var bleeds: Bool { self == .uber || self == .lyft }
+        case amazon = "brand-amazon", doorDash = "brand-doordash", instacart = "brand-instacart"
+        case spotify = "brand-spotify", netflix = "brand-netflix", airbnb = "brand-airbnb"
+        case walmart = "brand-walmart", target = "brand-target", starbucks = "brand-starbucks"
+        var bleeds: Bool { [.uber, .lyft, .amazon, .spotify].contains(self) }
     }
     let brand: Brand
     var size: CGFloat = 44
 
     var body: some View {
         Image(brand.rawValue).resizable().scaledToFit()
-            .padding(brand.bleeds ? 0 : size * 0.2)
+            .padding(brand.bleeds ? 0 : size * (brand == .netflix ? 0.04 : 0.2))
             .frame(width: size, height: size)
             .background(Color.paper)
             .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
@@ -78,10 +81,7 @@ struct OfferTicket: View {
             Line().stroke(Color.ink.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 .frame(height: 1).padding(.horizontal, 16)
             HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("$0.25").font(.system(size: 26, weight: .bold)).tracking(-0.8).foregroundStyle(Color.brandGreen).fixedSize()
-                    Text("simulated credit").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.ink.opacity(0.6)).fixedSize()
-                }
+                Text("$0.25").font(.system(size: 26, weight: .bold)).tracking(-0.8).foregroundStyle(Color.brandGreen).fixedSize()
                 Spacer()
                 Text("Decline").font(.system(size: 12, weight: .semibold)).fixedSize()
                     .padding(.horizontal, 12).padding(.vertical, 8).background(Color.black.opacity(0.06), in: Capsule())
@@ -106,40 +106,49 @@ private struct Line: Shape {
     }
 }
 
+/// A source mark that drifts gently in place unless motion is reduced.
 private struct Chip: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let brand: BrandMark.Brand
-    var on = false
+    let size: CGFloat, x: CGFloat, y: CGFloat, tilt: Double, seconds: Double
+    @State private var up = false
+
     var body: some View {
-        BrandMark(brand: brand, size: 46)
-            .shadow(color: .black.opacity(0.16), radius: 10, y: 5)
-            .overlay(alignment: .bottomTrailing) {
-                if on {
-                    Image(systemName: "checkmark").font(.system(size: 9, weight: .black)).foregroundStyle(.white)
-                        .frame(width: 18, height: 18).background(Color.brandGreen, in: Circle())
-                        .overlay(Circle().stroke(.white, lineWidth: 2)).offset(x: 5, y: 5)
-                }
+        BrandMark(brand: brand, size: size)
+            .shadow(color: .black.opacity(0.07), radius: 2, y: 1)
+            .shadow(color: .black.opacity(0.16), radius: size * 0.26, y: size * 0.16)
+            .rotationEffect(.degrees(tilt + (up ? 2 : -2)))
+            .offset(x: x, y: y + (up ? -size * 0.11 : size * 0.11))
+            .onAppear {
+                guard !reduceMotion, !ProcessInfo.processInfo.arguments.contains("--still") else { return }
+                withAnimation(.easeInOut(duration: seconds).repeatForever(autoreverses: true)) { up = true }
             }
     }
 }
 
-/// First-screen artwork: an offer on a stack of offers, with the sources a person can choose to share.
+/// First-screen artwork: one offer, and around it the apps a person can choose to be paid for.
 struct OfferArt: View {
     var body: some View {
-        Canvas(width: 350, height: 270) {
+        Canvas(width: 350, height: 330) {
             ZStack {
-                RoundedRectangle(cornerRadius: 34, style: .continuous).fill(Color.brandGreen)
-                    .frame(width: 318, height: 206).offset(y: 18)
-                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.paleGreen)
-                    .frame(width: 270, height: 160).rotationEffect(.degrees(9)).offset(x: 22, y: 6)
-                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white.opacity(0.55))
-                    .frame(width: 278, height: 162).rotationEffect(.degrees(3)).offset(x: 8, y: 10)
-                OfferTicket().rotationEffect(.degrees(-4))
-                    .shadow(color: .black.opacity(0.28), radius: 22, y: 14).offset(x: -6, y: 18)
-                Chip(brand: .chatGPT, on: true).offset(x: -140, y: -78)
-                Chip(brand: .uber).rotationEffect(.degrees(-8)).offset(x: -64, y: -106)
-                Chip(brand: .gemini).offset(x: 24, y: -100)
-                Chip(brand: .claude, on: true).rotationEffect(.degrees(6)).offset(x: 104, y: -84)
-                Chip(brand: .muse).offset(x: 146, y: -18)
+                Ellipse().fill(Color.brandGreen.opacity(0.22)).frame(width: 300, height: 220).blur(radius: 46)
+                Chip(brand: .amazon, size: 54, x: -122, y: -112, tilt: -8, seconds: 3.4)
+                Chip(brand: .uber, size: 42, x: -52, y: -138, tilt: 5, seconds: 2.8)
+                Chip(brand: .chatGPT, size: 50, x: 18, y: -122, tilt: -3, seconds: 3.8)
+                Chip(brand: .spotify, size: 40, x: 84, y: -140, tilt: 8, seconds: 3.0)
+                Chip(brand: .doorDash, size: 52, x: 134, y: -98, tilt: 6, seconds: 3.6)
+                Chip(brand: .instacart, size: 40, x: -152, y: -44, tilt: 6, seconds: 3.1)
+                Chip(brand: .netflix, size: 40, x: 153, y: -30, tilt: -7, seconds: 2.7)
+                Chip(brand: .starbucks, size: 38, x: -154, y: 26, tilt: -5, seconds: 3.7)
+                Chip(brand: .muse, size: 38, x: 155, y: 38, tilt: 7, seconds: 3.3)
+                Chip(brand: .airbnb, size: 52, x: -124, y: 96, tilt: 7, seconds: 3.9)
+                Chip(brand: .gemini, size: 42, x: -54, y: 132, tilt: -6, seconds: 2.9)
+                Chip(brand: .claude, size: 50, x: 16, y: 116, tilt: 4, seconds: 3.5)
+                Chip(brand: .target, size: 40, x: 84, y: 136, tilt: -8, seconds: 3.2)
+                Chip(brand: .walmart, size: 50, x: 132, y: 96, tilt: -4, seconds: 4.0)
+                OfferTicket().scaleEffect(0.8).rotationEffect(.degrees(-3))
+                    .shadow(color: .black.opacity(0.10), radius: 3, y: 2)
+                    .shadow(color: Color.brandGreen.opacity(0.35), radius: 26, y: 18)
             }
         }
     }

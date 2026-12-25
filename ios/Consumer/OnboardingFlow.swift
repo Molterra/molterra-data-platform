@@ -5,7 +5,7 @@ struct OnboardingFlow: View {
     let finish: () -> Void
 
     private enum Sheet: String, Identifiable {
-        case sample, terms, policy
+        case terms, policy
         var id: String { rawValue }
     }
     private enum Field { case email, code, first, last, month, day, year, state, zip }
@@ -53,18 +53,6 @@ struct OnboardingFlow: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         switch item {
-                        case .sample:
-                            Heading("Example offer")
-                            Text("An offer asks for one thing, tells you who gets it and why, and waits for your answer. Decline and nothing is shared.")
-                                .foregroundStyle(Color.explanation)
-                            Canvas(width: 320, height: 200) {
-                                OfferTicket().shadow(color: .black.opacity(0.16), radius: 14, y: 8)
-                            }
-                            .frame(maxWidth: .infinity).padding(.vertical, 6)
-                            .background(Color.paleGreen, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            Terms(expires: nil)
-                            Text("This example is fictional. Sign up to answer offers.")
-                                .font(.footnote).foregroundStyle(Color.explanation)
                         case .terms: TermsText()
                         case .policy: PolicyText()
                         }
@@ -124,32 +112,15 @@ struct OnboardingFlow: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 8) {
-                        Wordmark()
-                        Spacer()
-                        DemoTag()
-                    }
-                    .padding(.top, 10)
+                    Wordmark().padding(.top, 10)
                     if !size.isAccessibilitySize {
-                        Button { sheet = .sample } label: { OfferArt() }
-                            .buttonStyle(.plain).accessibilityHidden(true)
-                            .frame(height: min(290, max(140, proxy.size.height - 490))).frame(maxWidth: .infinity)
-                            .padding(.top, 10).layoutPriority(-1)
+                        OfferArt().accessibilityHidden(true)
+                            .frame(height: min(340, max(150, proxy.size.height - 450))).frame(maxWidth: .infinity)
+                            .padding(.top, 6).layoutPriority(-1)
                     }
                     Text("Get paid for the data you choose to share")
                         .font(.largeTitle.bold()).tracking(-1.2).accessibilityAddTraits(.isHeader)
-                        .fixedSize(horizontal: false, vertical: true).padding(.top, 18)
-                    Text("You pick what to share, one area at a time. Everything starts off.")
-                        .foregroundStyle(Color.explanation).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
-                    Button { sheet = .sample } label: {
-                        HStack(spacing: 5) {
-                            Text("See an example offer")
-                            Image(systemName: "arrow.right").font(.footnote.weight(.bold)).accessibilityHidden(true)
-                        }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.brandGreen)
-                        .padding(.vertical, 10).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).padding(.top, 2)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
                     Spacer(minLength: 12)
                     VStack(spacing: 10) {
                         SignInButton(.apple) { choose(.apple) }
@@ -157,7 +128,7 @@ struct OnboardingFlow: View {
                         SignInButton(.email) { choose(.email) }
                     }
                     VStack(spacing: 4) {
-                        Text("Demo: sign-in is simulated and nothing leaves this phone. By continuing you agree to the Terms and Privacy Policy.")
+                        Text("Demo: sign-in and credits are simulated, on this phone only. By continuing you agree to the Terms and Privacy Policy.")
                             .multilineTextAlignment(.center).foregroundStyle(Color.explanation)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 18) {
@@ -317,6 +288,21 @@ struct OnboardingFlow: View {
 
     /// Keeps a date part to its digits and moves on, with any digits typed past the end, once it is full.
     private func carry(_ part: Binding<String>, _ length: Int, into next: Binding<String>?, _ field: Field?) {
+        if let whole = Onboarding.birthParts(in: part.wrappedValue) {
+            (month, day, year) = whole
+            focus = .year
+            return
+        }
+        // A separator, as in 4/ or 4/2, ends this part and sends the rest to the next box.
+        if let cut = part.wrappedValue.firstIndex(where: { !($0.isASCII && $0.isNumber) }), let next, let field {
+            let head = String(part.wrappedValue[..<cut].prefix(length))
+            let rest = String(part.wrappedValue[part.wrappedValue.index(after: cut)...])
+            part.wrappedValue = head.count == 1 ? "0" + head : head
+            guard !head.isEmpty else { return }
+            if !rest.isEmpty { next.wrappedValue = rest }
+            focus = field
+            return
+        }
         let digits = part.wrappedValue.filter { $0.isASCII && $0.isNumber }
         if digits != part.wrappedValue || digits.count > length { part.wrappedValue = String(digits.prefix(length)) }
         guard digits.count >= length, let next, let field, focus != field else { return }

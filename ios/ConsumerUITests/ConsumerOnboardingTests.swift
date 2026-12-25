@@ -8,6 +8,7 @@ final class ConsumerOnboardingTests: XCTestCase {
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
+        app.launchArguments = ["--still"]
         app.launch()
     }
 
@@ -125,10 +126,6 @@ final class ConsumerOnboardingTests: XCTestCase {
     func testEmailPath() {
         see(headline)
         capture("Start")
-        tap("See an example offer")
-        see("Sharing terms")
-        capture("Example offer")
-        tap("Done")
         tap("Terms")
         see("Terms")
         tap("Done")
