@@ -383,17 +383,8 @@ struct StepPage<Content: View, Actions: View>: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Heading(title).fixedSize(horizontal: false, vertical: true)
-                content
-                if size.isAccessibilitySize { VStack(spacing: 10) { actions } }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 32)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .top, spacing: 0) {
+        // The bars sit beside the page, not over it: on iOS 18 a tap on a bar over the page also reached the control beneath.
+        VStack(spacing: 0) {
             HStack(spacing: 14) {
                 if let back {
                     Button(action: back) {
@@ -418,8 +409,16 @@ struct StepPage<Content: View, Actions: View>: View {
             }
             .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 6)
             .background(Color(uiColor: .systemBackground))
-        }
-        .safeAreaInset(edge: .bottom) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Heading(title).fixedSize(horizontal: false, vertical: true)
+                    content
+                    if size.isAccessibilitySize { VStack(spacing: 10) { actions } }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 32)
+            }
+            .scrollDismissesKeyboard(.interactively)
             if !size.isAccessibilitySize {
                 VStack(spacing: 10) { actions }
                     .padding(.horizontal, 24).padding(.vertical, 12).background(Color(uiColor: .systemBackground))
@@ -682,54 +681,54 @@ struct AreaSheet: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                AreaBadge(area: area, size: 52)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(area.title).font(.title.bold()).tracking(-0.8).accessibilityAddTraits(.isHeader)
-                    Text("Read what this covers, then choose. Nothing changes until you confirm.")
-                        .foregroundStyle(Color.explanation)
-                }
-                VStack(spacing: 0) {
-                    Fact("Collected", area.collected)
-                    Fact("How", area.how)
-                    Fact("Recipient", Onboarding.recipient)
-                    Fact("Purpose", area.purpose)
-                    Fact("Retention", Onboarding.retention)
-                    Fact("Reward", Onboarding.reward)
-                }
-                Text("Your choice").font(.title3.bold())
-                VStack(spacing: 8) {
-                    Check("Share this area", ticked: share) { share = true }
-                    Check("Not now", ticked: !share) { share = false }
-                }
-                if share {
-                    if area == .assistants {
-                        Text("Which assistants do you use?").font(.title3.bold())
-                        VStack(spacing: 8) {
-                            ForEach(Onboarding.Assistant.allCases, id: \.self) { assistant in
-                                AssistantChip(assistant: assistant, picked: assistants.contains(assistant)) {
-                                    if assistants.remove(assistant) == nil { assistants.insert(assistant) }
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    AreaBadge(area: area, size: 52)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(area.title).font(.title.bold()).tracking(-0.8).accessibilityAddTraits(.isHeader)
+                        Text("Read what this covers, then choose. Nothing changes until you confirm.")
+                            .foregroundStyle(Color.explanation)
+                    }
+                    VStack(spacing: 0) {
+                        Fact("Collected", area.collected)
+                        Fact("How", area.how)
+                        Fact("Recipient", Onboarding.recipient)
+                        Fact("Purpose", area.purpose)
+                        Fact("Retention", Onboarding.retention)
+                        Fact("Reward", Onboarding.reward)
+                    }
+                    Text("Your choice").font(.title3.bold())
+                    VStack(spacing: 8) {
+                        Check("Share this area", ticked: share) { share = true }
+                        Check("Not now", ticked: !share) { share = false }
+                    }
+                    if share {
+                        if area == .assistants {
+                            Text("Which assistants do you use?").font(.title3.bold())
+                            VStack(spacing: 8) {
+                                ForEach(Onboarding.Assistant.allCases, id: \.self) { assistant in
+                                    AssistantChip(assistant: assistant, picked: assistants.contains(assistant)) {
+                                        if assistants.remove(assistant) == nil { assistants.insert(assistant) }
+                                    }
                                 }
                             }
                         }
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("How to connect").font(.title3.bold())
-                        Text("Optional. Simulated in this demo.").font(.subheadline).foregroundStyle(Color.explanation)
-                    }
-                    VStack(spacing: 8) {
-                        ForEach(area.routes, id: \.self) { item in
-                            Check(item, ticked: route == item) { route = route == item ? nil : item }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("How to connect").font(.title3.bold())
+                            Text("Optional. Simulated in this demo.").font(.subheadline).foregroundStyle(Color.explanation)
+                        }
+                        VStack(spacing: 8) {
+                            ForEach(area.routes, id: \.self) { item in
+                                Check(item, ticked: route == item) { route = route == item ? nil : item }
+                            }
                         }
                     }
+                    if size.isAccessibilitySize { buttons }
                 }
-                if size.isAccessibilitySize { buttons }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 24)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 24)
-        }
-        .safeAreaInset(edge: .bottom) {
             if !size.isAccessibilitySize {
                 buttons.padding(.horizontal, 24).padding(.vertical, 12).background(Color(uiColor: .systemBackground))
             }
