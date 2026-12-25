@@ -611,12 +611,34 @@ const foundryOutbox: Migration = {
       $$;
 
       -- Update retention sweep so expired contributions also emit Foundry tombstones atomically.
+      -- Lock affected participants FOR KEY SHARE first to match erase_participant's lock order (participants -> contributions).
       CREATE OR REPLACE FUNCTION run_retention_sweep() RETURNS retention_sweeps
         LANGUAGE plpgsql SECURITY DEFINER ${path} AS $$
-      DECLARE result retention_sweeps;
+      DECLARE
+        result retention_sweeps;
+        cutoff timestamptz := statement_timestamp();
+        locked_participants uuid[];
       BEGIN
+        SELECT coalesce(array_agg(id ORDER BY id), '{}') INTO locked_participants
+        FROM (
+          SELECT p.id
+          FROM participants p
+          WHERE EXISTS (
+            SELECT 1 FROM offers o
+            JOIN contributions c ON c.offer_id = o.id
+            WHERE o.participant_id = p.id AND c.delete_after <= cutoff
+          )
+          ORDER BY p.id
+          FOR KEY SHARE OF p
+        ) locked;
+
         WITH removed AS (
-          DELETE FROM contributions WHERE delete_after <= statement_timestamp() RETURNING offer_id, delete_after
+          DELETE FROM contributions c
+          USING offers o
+          WHERE c.offer_id = o.id
+            AND o.participant_id = ANY(locked_participants)
+            AND c.delete_after <= cutoff
+          RETURNING c.offer_id, c.delete_after, o.participant_id, o.permitted_field
         ),
         superseded AS (
           UPDATE foundry_outbox f SET superseded_at = clock_timestamp()
@@ -625,18 +647,17 @@ const foundryOutbox: Migration = {
         ),
         tombstones AS (
           INSERT INTO foundry_outbox (id, record_id, participant_id, seq, operation, schema_version, field)
-          SELECT gen_random_uuid(), o.id, o.participant_id,
-            (SELECT coalesce(max(f.seq), 0) + 1 FROM foundry_outbox f WHERE f.record_id = o.id),
-            'delete', 'consumer-contribution-v1', o.permitted_field
+          SELECT gen_random_uuid(), r.offer_id, r.participant_id,
+            (SELECT coalesce(max(f.seq), 0) + 1 FROM foundry_outbox f WHERE f.record_id = r.offer_id),
+            'delete', 'consumer-contribution-v1', r.permitted_field
           FROM removed r
-          JOIN offers o ON o.id = r.offer_id
-          WHERE EXISTS (SELECT 1 FROM foundry_outbox f WHERE f.record_id = o.id AND f.operation = 'upsert')
-            AND NOT EXISTS (SELECT 1 FROM foundry_outbox f WHERE f.record_id = o.id AND f.operation = 'delete')
+          WHERE EXISTS (SELECT 1 FROM foundry_outbox f WHERE f.record_id = r.offer_id AND f.operation = 'upsert')
+            AND NOT EXISTS (SELECT 1 FROM foundry_outbox f WHERE f.record_id = r.offer_id AND f.operation = 'delete')
         )
         INSERT INTO retention_sweeps (deleted, late, max_late_seconds)
         SELECT count(*),
-          count(*) FILTER (WHERE delete_after <= statement_timestamp() - interval '2 hours'),
-          coalesce(floor(extract(epoch FROM statement_timestamp() - min(delete_after))), 0)
+          count(*) FILTER (WHERE delete_after <= cutoff - interval '2 hours'),
+          coalesce(floor(extract(epoch FROM cutoff - min(delete_after))), 0)
         FROM removed
         RETURNING * INTO result;
         RETURN result;
