@@ -19,10 +19,12 @@ final class ConsumerOnboardingTests: XCTestCase {
         // Pinned bars cover the top and bottom of the page. A sheet's page is the last one.
         let pages = app.scrollViews
         let page = pages.element(boundBy: max(0, pages.count - 1))
+        // Drag in the page margin: a drag that starts on a control can toggle it.
+        let edge: CGFloat = 0.02
         func drag(from start: CGFloat, to end: CGFloat) -> Bool {
             let before = button.frame
-            page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: start))
-                .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: end)))
+            page.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: start))
+                .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: end)))
             return button.frame != before
         }
         if page.exists {
