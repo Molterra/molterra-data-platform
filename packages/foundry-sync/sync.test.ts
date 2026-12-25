@@ -247,6 +247,9 @@ test('single-writer role boundaries prevent Foundry sync from mutating operation
 
   // Even schema owner cannot delete rows from foundry_outbox or insert an upsert outside an accept transaction.
   const { participantId, offerId } = await acceptSyntheticOffer('groceries');
+  await assert.rejects(app.insertInto('foundry_outbox').values({
+    id: randomUUID(), record_id: offerId, participant_id: participantId, seq: 2, operation: 'delete',
+  }).execute(), /authorized deletion routines/);
   await assert.rejects(owner.deleteFrom('foundry_outbox').where('record_id', '=', offerId).execute(), /cannot be deleted/);
   await assert.rejects(owner.insertInto('foundry_outbox').values({
     id: randomUUID(), record_id: offerId, participant_id: participantId, seq: 99, operation: 'upsert',

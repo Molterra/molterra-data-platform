@@ -550,6 +550,10 @@ const foundryOutbox: Migration = {
               AND xmin = pg_current_xact_id()::xid) THEN
             RAISE EXCEPTION 'a Foundry upsert is queued only with its acceptance' USING ERRCODE = 'MTE03';
           END IF;
+        ELSIF NEW.operation = 'delete' THEN
+          IF current_user <> (SELECT r.rolname FROM pg_roles r JOIN pg_class c ON c.relowner = r.oid WHERE c.oid = TG_RELID) THEN
+            RAISE EXCEPTION 'a Foundry delete tombstone is queued only by authorized deletion routines' USING ERRCODE = '42501';
+          END IF;
         END IF;
         RETURN NEW;
       END;
@@ -577,6 +581,12 @@ const foundryOutbox: Migration = {
         SELECT * INTO row FROM foundry_outbox WHERE id = p_outbox_id;
         IF NOT FOUND THEN RETURN; END IF;
         IF row.operation = 'delete' THEN
+          IF NOT EXISTS (SELECT 1 FROM participant_erasures WHERE participant_id = row.participant_id)
+             AND EXISTS (SELECT 1 FROM contributions WHERE offer_id = row.record_id AND delete_after > statement_timestamp()) THEN
+            RETURN QUERY SELECT row.id, row.record_id, row.seq, row.operation, row.schema_version, row.field,
+              false, NULL::text, NULL::text, NULL::text, NULL::timestamptz, NULL::text;
+            RETURN;
+          END IF;
           RETURN QUERY SELECT row.id, row.record_id, row.seq, row.operation, row.schema_version, row.field,
             true, NULL::text, NULL::text, NULL::text, NULL::timestamptz, NULL::text;
           RETURN;
