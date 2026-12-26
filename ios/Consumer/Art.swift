@@ -345,9 +345,9 @@ struct NotificationArt: View {
                 Image("MolterraMark").resizable().frame(width: 18, height: 18)
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 Text("Molterra Data").fontWeight(.semibold)
-                Text("· Example offer").foregroundStyle(.secondary)
+                Text("· Example offer").foregroundStyle(Color.explanation)
                 Spacer()
-                Text("now").foregroundStyle(.secondary)
+                Text("now").foregroundStyle(Color.explanation)
             }
             .font(.system(size: 13))
             HStack(spacing: 10) {
