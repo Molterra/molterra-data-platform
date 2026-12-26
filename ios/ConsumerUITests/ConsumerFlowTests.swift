@@ -6,6 +6,7 @@ final class ConsumerFlowTests: XCTestCase {
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
+        app.launchArguments = ["--skip-onboarding"]
         app.launch()
     }
 

@@ -21,8 +21,10 @@ require("identity", info["CFBundleIdentifier"], "co.molterra.consumer")
 require("name", info["CFBundleDisplayName"], "Molterra Data")
 require("platform", info["CFBundleSupportedPlatforms"], ["iPhoneOS"])
 require("icon", info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"], "AppIcon")
+# Onboarding shows the When In Use location prompt. No other permission text is allowed.
+require("location purpose", "ZIP code" in info["NSLocationWhenInUseUsageDescription"], True)
 for key in info:
-    if key.endswith("UsageDescription") or key.startswith("Molterra") or key in {
+    if (key.endswith("UsageDescription") and key != "NSLocationWhenInUseUsageDescription") or key.startswith("Molterra") or key in {
         "UIBackgroundModes", "CFBundleDocumentTypes", "CFBundleURLTypes", "NSAppTransportSecurity"
     }:
         raise SystemExit(f"Unexpected {key} in the offline build")
