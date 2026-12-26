@@ -13,6 +13,7 @@ struct OnboardingFlow: View {
 
     @State private var step = Onboarding.Step.start
     @State private var done = false
+    @State private var confirmRestart = false
     @State private var sheet: Sheet?
     @State private var problem: String?
     @State private var prompts = PermissionPrompts()
@@ -50,6 +51,12 @@ struct OnboardingFlow: View {
             }
         }
         .tint(.primary)
+        .confirmationDialog("Sign out and clear your setup answers?", isPresented: $confirmRestart, titleVisibility: .visible) {
+            Button("Sign out and start over", role: .destructive) { restart() }
+            Button("Keep editing", role: .cancel) {}
+        } message: {
+            Text("For your privacy, answers can’t transfer to another account.")
+        }
         .onChange(of: [email, code, first, last, month, day, year, state, zip]) {
             problem = nil
             if step == .code, code.count == 6 { submitCode() }
@@ -85,7 +92,7 @@ struct OnboardingFlow: View {
 
     private var back: (() -> Void)? {
         guard let previous = answers.step(before: step) else { return nil }
-        if !account.demo && step == .name { return { restart() } }
+        if !account.demo && step == .name { return { confirmRestart = true } }
         return { go(previous) }
     }
 
@@ -314,7 +321,8 @@ struct OnboardingFlow: View {
             page("Check your answers", "This is your consent receipt. Edit anything before you finish.") {
                 ConsentReceipt(answers: answers) { section in
                     switch section {
-                    case .account: account.demo ? go(.start) : restart()
+                    case .account:
+                        if account.demo { go(.start) } else { confirmRestart = true }
                     case .you: go(.name)
                     case .permissions: go(.location)
                     case .sharing: go(.picture)
