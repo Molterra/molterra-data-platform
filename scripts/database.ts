@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { demoRewardCents } from '../packages/contracts/demo.ts';
 import {
   createOffer, eraseParticipant, migrate, openDatabase, resolveParticipant, retentionAlerts, retentionStatus,
-  sweepExpiredSessions, sweepRetention, sweepSourceDeliveries,
+  sweepExpiredSessions, sweepExpiredSignInCodes, sweepRetention, sweepSourceDeliveries,
 } from '../packages/db/index.ts';
 import { coreApiOrigin } from '../apps/api/core-identity.ts';
 import { sourceHealth } from '../packages/db/sources.ts';
@@ -27,8 +27,9 @@ async function run() {
         const sweep = await sweepRetention(db);
         const status = await retentionStatus(db);
         const sessions = await sweepExpiredSessions(db);
+        const codes = await sweepExpiredSignInCodes(db);
         const deliveries = await sweepSourceDeliveries(db);
-        console.log({ deleted: String(sweep.deleted), late: String(sweep.late), overdue: String(status.overdueRows), expiredSessions: String(sessions), sourceDeliveries: String(deliveries) });
+        console.log({ deleted: String(sweep.deleted), late: String(sweep.late), overdue: String(status.overdueRows), expiredSessions: String(sessions), expiredSignInCodes: String(codes), sourceDeliveries: String(deliveries) });
         const alerts = retentionAlerts(status, new Date(), sweep);
         for (const alert of alerts) console.error('Retention alert: ' + alert);
         if (alerts.length) process.exitCode = 1;

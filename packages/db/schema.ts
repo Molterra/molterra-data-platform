@@ -60,6 +60,13 @@ export interface Database {
     created_at: Instant;
     expires_at: Date;
   };
+  email_sign_in_codes: {
+    email_digest: string;
+    code_digest: string;
+    attempts_left: number;
+    sent_at: ColumnType<Date, Date | undefined, Date>;
+    expires_at: Date;
+  };
   analytics_outbox: {
     id: string;
     participant_id: string;

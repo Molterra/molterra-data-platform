@@ -1,6 +1,6 @@
 # Consumer API
 
-The iPhone app signs in through Molterra Core. This service accepts that sign-in once, then issues its own short-lived consumer session. Every inbox read, decision and credit is bound to the participant linked to that Core account.
+The iPhone app signs in with Apple, Google, an emailed code or Molterra Core. This service verifies that sign-in once, then issues its own short-lived consumer session. Every inbox read, decision and credit is bound to the participant linked to that account.
 
 ## Verifying a Core sign-in
 
@@ -14,6 +14,33 @@ Core access tokens are HS256 JWTs signed with Core's private `JWT_SECRET`. Core 
 The Core account is linked to one participant by `(issuer, subject)` = (Core API origin, Core user ID) in `participant_identities`. The first sign-in creates the participant. Concurrent first sign-ins create exactly one.
 
 Consumer sessions last 15 minutes. Only a SHA-256 digest of the token is stored. When the session expires the app signs in again with a current Core access token, so a Core revocation takes effect within 15 minutes. `npm run db:purge` removes expired sessions.
+
+## Apple, Google and email-code sign-in
+
+Decided in [ADR 0007](adr/0007-consumer-sign-in.md). Each route takes a JSON body of at most 8 KB and answers `201 {"token":"mcs_…","expiresAt":"…"}`. The token works like the one from `POST /v1/session` but lasts 30 days, because these sign-ins cannot be repeated without the person; `DELETE /v1/session` ends it.
+
+| Request | Body | Checks |
+| --- | --- | --- |
+| `POST /v1/session/apple` | `{"identityToken":"<JWT>"}` | RS256 signature against `https://appleid.apple.com/auth/keys`; issuer `https://appleid.apple.com`; audience `APPLE_BUNDLE_ID`; not expired |
+| `POST /v1/session/google` | `{"idToken":"<JWT>"}` | RS256 signature against `https://www.googleapis.com/oauth2/v3/certs`; issuer `accounts.google.com`; audience one of `GOOGLE_CLIENT_IDS`; not expired |
+| `POST /v1/session/email/code` | `{"email":"…"}` | `202 {}`. Emails a six-digit code that lasts 10 minutes. A second request within a minute sends nothing and gets the same answer. |
+| `POST /v1/session/email` | `{"email":"…","code":"123456"}` | The code is right, unexpired and unused. Five wrong guesses spend it. |
+
+- `401 sign_in_rejected`: the token or code did not verify. No session is issued.
+- `503 sign_in_unavailable`: the provider's signing keys or the email provider could not be reached. A code that was not delivered is not kept.
+- `400 invalid_input`, `415 json_required`: malformed body or content type.
+- `404 not_found`: that method is not configured on this deployment.
+
+Signing keys are cached and refetched for an unknown key ID at most once a minute. The first sign-in for an account creates the participant; the stored identity is the issuer plus a keyed digest of the provider account ID or the lower-cased address, so the database holds no account ID, address, token or code. Each method links its own participant: the same person signing in two ways has two accounts.
+
+| Setting | Turns on |
+| --- | --- |
+| `SIGN_IN_DIGEST_KEY` | Required with any method below; at least 32 characters. Changing it disconnects existing accounts. |
+| `APPLE_BUNDLE_ID` | Apple, e.g. `co.molterra.consumer` |
+| `GOOGLE_CLIENT_IDS` | Google; comma-separated iOS client IDs |
+| `RESEND_API_KEY` and `EMAIL_FROM` | Email codes through Resend. `RESEND_API_BASE` points at a stand-in for local tests. |
+
+`npm run db:purge` also removes expired codes.
 
 ## Endpoints
 
