@@ -541,7 +541,7 @@ private struct SignInPrivacy: View {
             Text("This offline demo creates no account and sends no email. Here’s how sign-in works when connected.")
                 .foregroundStyle(Color.explanation)
         } else {
-            Text("When sign-in is enabled, use the same method each time to return to your account.")
+            Text("Use the same sign-in method each time to return to your account.")
                 .foregroundStyle(Color.explanation)
         }
         VStack(alignment: .leading, spacing: 16) {
@@ -549,6 +549,7 @@ private struct SignInPrivacy: View {
             method(.google, "Google may share your basic profile and email. We don’t request access to your inbox, calendar or search history.")
             method(.email, "Molterra sends your address to Resend to deliver a one-time code.")
         }
+        Text("When sign-in is enabled, each method creates a separate account. Molterra keeps a coded account identifier and a session record even if you leave setup. You can delete your account in Privacy.")
         Text("The logos show examples. You choose whether to save your setup or approve each offer.")
     }
 
@@ -989,9 +990,9 @@ struct PolicyText: View {
         if account.demo {
             Text("Your answers and choices stay in memory on this phone. The offline demo sends nothing to Molterra.")
         } else {
-            Text("Each sign-in method creates a separate account. Molterra verifies your Apple or Google token, or sends your address and a one-time code to Resend for delivery. We keep a coded account identifier and a session record, not the raw address, code or provider token. Quit and sign in again to restore a saved setup.")
+            Text("Molterra verifies your Apple or Google token, or sends your address and a one-time code to Resend for delivery. We don’t keep the raw address, code or provider token. Sign in again to restore a saved setup.")
             Text("Only if you choose Save setup, Molterra keeps your legal name, birth date, state, ZIP, area and privacy choices and save time for eligibility and setup until account deletion. These records aren’t sent to Foundry. Changes to saved choices are sent when you tap Done.")
-            Text("You can delete your account in Privacy. This removes the profile and sign-in link, not any records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
+            Text("Deleting your account removes your profile and sign-in link. We keep records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
         }
         Text("Turning on a life area records that choice only. The app asks iPhone for location and notification permission but does not read your location or send notifications in this build.")
         Text("An approved category appears on your sample receipt for up to 30 days. Choose Remove category in Privacy at any time. The decision and credit remain until you reset the demo or quit the app.")

@@ -10,7 +10,7 @@ The black Molterra logo settles into focus on ivory and dissolves before the sig
 
 The start page shows **Start Earning today** below six illustrative $1 offers that rotate every 3.5 seconds. Tap to advance. Automatic changes pause while a sheet is open, sign-in is busy or the app is inactive. Reduce Motion, VoiceOver and the `--still` test argument also pause rotation. These are artwork examples only. There is no screenshot, receipt, subscription or payment import. The sample study still credits $0.25 in simulated USD.
 
-Open **Privacy Policy** to compare the three methods under **How sign-in works** without starting sign-in. **Done** or swiping down returns to the same page. The offline demo identifies itself in the sheet. It creates no account and sends no email.
+Open **Privacy Policy** to compare the three methods under **How sign-in works** without starting sign-in. **Done** or swiping down returns to the same page. Both builds explain account separation, retention after leaving setup and where to delete a connected account. The offline demo identifies itself in the sheet. It creates no account and sends no email.
 
 In a connected build, [Apple](https://developer.apple.com/documentation/signinwithapple/authenticating-users-with-sign-in-with-apple) verifies the account without a request for contact details. Google Sign-In uses its standard profile and email scopes. The app requests no [additional Google API access](https://developers.google.com/identity/sign-in/ios/api-access). Email sign-in uses Resend for code delivery. Each method identifies a separate account. Sign-in alone never saves setup answers, links an activity source or approves a study offer.
 

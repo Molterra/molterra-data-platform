@@ -122,11 +122,20 @@ final class ConsumerOnboardingTests: XCTestCase {
         XCTAssertEqual(app.textFields.count, 0)
     }
 
+    private func checkSignInDetails() {
+        see("How sign-in works")
+        for detail in ["doesn’t ask Apple", "basic profile and email", "Resend", "separate account",
+                       "coded account identifier and a session record", "even if you leave setup", "delete your account in Privacy"] {
+            let predicate = NSPredicate(format: "label CONTAINS %@", detail)
+            XCTAssertTrue(app.descendants(matching: .any).matching(predicate).firstMatch.exists, detail)
+        }
+    }
+
     func testSignInPrivacyIsOptionalAndDoesNotStartSignIn() {
         app.launch()
         capture("Sign-in")
         tap(privacyLink)
-        see("How sign-in works")
+        checkSignInDetails()
         see("This offline demo creates no account and sends no email. Here’s how sign-in works when connected.")
         capture("Sign-in privacy")
         tap("Done")
@@ -145,12 +154,8 @@ final class ConsumerOnboardingTests: XCTestCase {
         see(headline)
         XCTAssertEqual(app.textFields.count, 0)
         tap(privacyLink)
-        see("How sign-in works")
+        checkSignInDetails()
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'offline demo'")).firstMatch.exists)
-        for detail in ["doesn’t ask Apple", "basic profile and email", "Resend", "coded account identifier", "separate account"] {
-            let predicate = NSPredicate(format: "label CONTAINS %@", detail)
-            XCTAssertTrue(app.descendants(matching: .any).matching(predicate).firstMatch.exists, detail)
-        }
         tap("Done")
         see(headline)
     }
