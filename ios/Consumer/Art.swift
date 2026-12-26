@@ -274,49 +274,103 @@ private struct Streets: Shape {
     }
 }
 
-/// Notifications: the alert a person would get, and the inbox where the same offer waits without it.
+/// Static sample data for onboarding. Tapping only changes the illustration.
 struct NotificationArt: View {
-    var body: some View {
-        Canvas(width: 350, height: 210) {
-            ZStack {
-                Color.paleGreen
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Inbox").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ink.opacity(0.55))
-                    ForEach(0..<2, id: \.self) { index in
-                        HStack(spacing: 10) {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.brandGreen.opacity(index == 0 ? 0.9 : 0.25))
-                                .frame(width: 26, height: 26)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Capsule().fill(Color.ink.opacity(0.75)).frame(width: index == 0 ? 120 : 92, height: 7)
-                                Capsule().fill(Color.ink.opacity(0.18)).frame(width: index == 0 ? 78 : 110, height: 6)
-                            }
-                            Spacer()
-                        }
-                        .padding(10).background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                }
-                .frame(width: 250).offset(y: 62)
-                HStack(alignment: .top, spacing: 11) {
-                    Image("MolterraMark").resizable().frame(width: 36, height: 36)
-                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text("Molterra Data").font(.system(size: 13, weight: .semibold))
-                            Spacer()
-                            Text("now").font(.system(size: 12)).foregroundStyle(Color.ink.opacity(0.5))
-                        }
-                        Text("New offer · $0.25").font(.system(size: 14, weight: .bold))
-                        Text("Purchase category. Expires in 24 hours.").font(.system(size: 13))
-                            .foregroundStyle(Color.ink.opacity(0.7))
-                    }
-                }
-                .padding(13).frame(width: 306)
-                .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .shadow(color: .black.opacity(0.18), radius: 18, y: 10).offset(y: -44)
-            }
-            .foregroundStyle(Color.ink)
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    private struct Sample {
+        let brand: BrandMark.Brand
+        let name: String
+        let item: String
+    }
+
+    private static let samples = [
+        Sample(brand: .doorDash, name: "DoorDash", item: "Delivery receipt"),
+        Sample(brand: .youtube, name: "YouTube", item: "Premium renewal"),
+        Sample(brand: .uber, name: "Uber", item: "Airport ride receipt"),
+        Sample(brand: .wholeFoods, name: "Whole Foods", item: "Grocery receipt"),
+        Sample(brand: .netflix, name: "Netflix", item: "Subscription cancellation"),
+        Sample(brand: .booking, name: "Booking.com", item: "Trip confirmation")
+    ]
+
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var index = 0
+    private let still = ProcessInfo.processInfo.arguments.contains("--still")
+    private var sample: Sample { Self.samples[index] }
+    private var autoPlay: Bool { phase == .active && !reduceMotion && !voiceOver && !still }
+
+    private func advance() {
+        withAnimation(autoPlay ? .smooth(duration: 0.42) : nil) {
+            index = (index + 1) % Self.samples.count
         }
+    }
+
+    var body: some View {
+        Button(action: advance) {
+            Canvas(width: 350, height: 196) {
+                ZStack {
+                    Rectangle().fill(Color.paleGreen.gradient)
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(.white.opacity(0.54)).frame(width: 262, height: 90).offset(y: 12)
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(.white.opacity(0.8)).frame(width: 288, height: 98).offset(y: -3)
+                    banner.offset(y: -19)
+                    HStack(spacing: 6) {
+                        ForEach(Self.samples.indices, id: \.self) { position in
+                            Circle().fill(Color.brandGreen.opacity(position == index ? 1 : 0.22))
+                                .frame(width: 6, height: 6)
+                        }
+                    }
+                    .offset(y: 78)
+                }
+                .foregroundStyle(Color.ink)
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("notificationExample")
+        .accessibilityLabel("Example offer, \(sample.name), \(sample.item), $1")
+        .accessibilityHint("Show the next example.")
+        .task(id: autoPlay ? index : nil) {
+            guard autoPlay else { return }
+            do { try await Task.sleep(for: .seconds(3.5)) } catch { return }
+            advance()
+        }
+    }
+
+    private var banner: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 6) {
+                Image("MolterraMark").resizable().frame(width: 18, height: 18)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                Text("Molterra Data").fontWeight(.semibold)
+                Text("· Example offer").foregroundStyle(.secondary)
+                Spacer()
+                Text("now").foregroundStyle(.secondary)
+            }
+            .font(.system(size: 13))
+            HStack(spacing: 10) {
+                HStack(spacing: 11) {
+                    BrandMark(brand: sample.brand, size: 46)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sample.name).font(.system(size: 19, weight: .bold)).tracking(-0.5)
+                        Text(sample.item).font(.system(size: 14)).foregroundStyle(Color.ink.opacity(0.7))
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.86)
+                    Spacer(minLength: 0)
+                }
+                .id(index)
+                .transition(.opacity)
+                Text("$1").font(.system(size: 21, weight: .bold))
+                    .foregroundStyle(Color.brandGreen)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Color.paleGreen, in: Capsule())
+            }
+        }
+        .padding(16).frame(width: 314)
+        .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: Color.brandGreen.opacity(0.16), radius: 12, y: 7)
     }
 }
 
