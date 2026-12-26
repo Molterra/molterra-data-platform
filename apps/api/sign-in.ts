@@ -58,6 +58,7 @@ export interface OidcOptions {
 }
 
 const keyRefreshMs = 60_000;
+const keyMaxAgeMs = 3_600_000;
 const clockSkewSeconds = 60;
 
 /**
@@ -69,9 +70,11 @@ export function oidcVerifier({ issuers, audiences, fetchKeys, now = Date.now }: 
   let fetchedAt = -Infinity;
   const signingKey = async (kid: string): Promise<KeyObject | 'unavailable' | undefined> => {
     // An unknown key ID means the provider rotated keys; refetch, but at most once a minute.
-    if (!keys.has(kid) && now() - fetchedAt >= keyRefreshMs) {
+    // Known keys are refetched hourly so a key the provider withdrew stops being trusted.
+    const age = now() - fetchedAt;
+    if (age >= keyMaxAgeMs || (!keys.has(kid) && age >= keyRefreshMs)) {
       const fetched = await fetchKeys();
-      if (!fetched) return keys.size ? undefined : 'unavailable';
+      if (!fetched) return 'unavailable';
       fetchedAt = now();
       keys = new Map();
       for (const jwk of fetched) {

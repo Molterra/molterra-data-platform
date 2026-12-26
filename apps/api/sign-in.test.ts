@@ -186,7 +186,7 @@ test('a token that is forged, expired or meant for another app is rejected and o
   assert.equal(await count(), before);
 });
 
-test('signing keys are fetched once, refetched for a new key at most once a minute, and an outage is not a rejection', async () => {
+test('signing keys are refetched for a new key at most once a minute and hourly otherwise, and an outage is not a rejection', async () => {
   let now = 1_000_000_000_000;
   let fetches = 0;
   let published: unknown[] | null = null;
@@ -212,6 +212,21 @@ test('signing keys are fetched once, refetched for a new key at most once a minu
   assert.equal(fetches, 3);
   // The retired key no longer verifies.
   assert.deepEqual(await verifier(token()), { ok: false, reason: 'rejected' });
+
+  // A key the provider withdraws stops verifying within the hour, even with no new key ID to prompt a refetch.
+  published = [];
+  now += 3_599_000;
+  assert.deepEqual(await verifier(token(rotated)), { ok: true, subject: 'rotation' });
+  now += 2_000;
+  assert.deepEqual(await verifier(token(rotated)), { ok: false, reason: 'rejected' });
+  assert.equal(fetches, 4);
+  // Keys that are due a refetch are not trusted while the provider cannot be reached.
+  published = [rotated.jwk];
+  now += 61_000;
+  assert.deepEqual(await verifier(token(rotated)), { ok: true, subject: 'rotation' });
+  published = null;
+  now += 3_600_000;
+  assert.deepEqual(await verifier(token(rotated)), { ok: false, reason: 'unavailable' });
 });
 
 test('an emailed code signs in once, and the address and code are never stored', async () => {

@@ -31,7 +31,7 @@ Decided in [ADR 0007](adr/0007-consumer-sign-in.md). Each route takes a JSON bod
 - `400 invalid_input`, `415 json_required`: malformed body or content type.
 - `404 not_found`: that method is not configured on this deployment.
 
-Signing keys are cached and refetched for an unknown key ID at most once a minute. The first sign-in for an account creates the participant; the stored identity is the issuer plus a keyed digest of the provider account ID or the lower-cased address, so the database holds no account ID, address, token or code. Each method links its own participant: the same person signing in two ways has two accounts.
+Signing keys are cached, refetched for an unknown key ID at most once a minute, and refetched hourly so a withdrawn key stops being trusted. The first sign-in for an account creates the participant; the stored identity is the issuer plus a keyed digest of the provider account ID or the lower-cased address, so the database holds no account ID, address, token or code. Each method links its own participant: the same person signing in two ways has two accounts.
 
 | Setting | Turns on |
 | --- | --- |
