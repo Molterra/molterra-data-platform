@@ -10,6 +10,7 @@ import type { Kysely } from 'kysely';
 import { databaseRoles, migrate, openDatabase, sweepExpiredSignInCodes } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
 import { createConsumerServer, parseFields } from './server.ts';
+import { canErase } from './account.ts';
 import {
   appleIssuer, emailIssuer, googleIssuer, normalizeEmail, oidcVerifier, signInFromEnv, signInIdentity, SignInConfigError,
 } from './sign-in.ts';
@@ -303,6 +304,12 @@ test('sign-in routes answer 404 for a method that is not configured', async () =
     const response = await post(path, {}, { port: barePort });
     assert.deepEqual([response.status, response.json], [404, { error: 'not_found' }], path);
   }
+});
+
+test('erasure must be available in the account schema before collecting a profile', async () => {
+  assert.equal(await canErase(service, service), false);
+  assert.equal(await canErase(service, deletion), true);
+  assert.equal(await canErase(service, admin), false);
 });
 
 test('account setup is explicit, adult-only, isolated and erased with all sessions', async () => {

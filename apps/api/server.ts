@@ -14,7 +14,7 @@ import {
   appleIssuer, codeDigest, emailDigest, emailIssuer, googleIssuer, newCode, normalizeEmail, signInFromEnv, signInIdentity,
 } from './sign-in.ts';
 import type { SignIn, TokenVerifier } from './sign-in.ts';
-import { accountTerms, parseAccount, readAccount, saveAccount } from './account.ts';
+import { accountTerms, canErase, parseAccount, readAccount, saveAccount } from './account.ts';
 
 const maxBodyBytes = 256;
 // Apple and Google ID tokens are one to two kilobytes.
@@ -190,6 +190,10 @@ export function createConsumerServer({ db, verifyCore, signIn, deletion }: Consu
         if (!id || !await db.selectFrom('participant_identities').select('participant_id')
           .where('participant_id', '=', id).where('issuer', 'in', [appleIssuer, googleIssuer, emailIssuer]).executeTakeFirst()) {
           reply(res, 401, { error: 'sign_in_required' });
+          return;
+        }
+        if ((req.method === 'DELETE' || req.method === 'PUT') && !await canErase(db, deletion)) {
+          reply(res, 503, { error: 'erasure_unavailable' });
           return;
         }
         if (req.method === 'DELETE') {
