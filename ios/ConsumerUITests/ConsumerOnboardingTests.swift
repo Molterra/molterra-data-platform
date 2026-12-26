@@ -16,7 +16,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         let named = NSPredicate(format: "label == %@ OR identifier == %@ OR label BEGINSWITH %@", name, name, name + ",")
         let button = app.buttons.matching(named).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5), name)
-        // Pinned bars cover the top and bottom of the page. A sheet's page is the last one.
+        // The action bars sit outside the scroll view. Do not drag the page to reach them.
         let pages = app.scrollViews
         let page = pages.element(boundBy: max(0, pages.count - 1))
         // Drag in the page margin: a drag that starts on a control can toggle it.
@@ -27,12 +27,12 @@ final class ConsumerOnboardingTests: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: end)))
             return button.frame != before
         }
-        if page.exists {
-            for _ in 0..<8 where !button.isHittable || button.frame.maxY > page.frame.maxY - 150 {
-                if !drag(from: 0.6, to: 0.3) { break }
-            }
-            for _ in 0..<8 where button.frame.midY < page.frame.minY + 110 {
-                if !drag(from: 0.4, to: 0.7) { break }
+        if page.exists && page.buttons.matching(named).firstMatch.exists {
+            for _ in 0..<8 {
+                let frame = button.frame, bounds = page.frame
+                if button.isHittable && bounds.contains(frame) { break }
+                let above = frame.minY < bounds.minY
+                if !drag(from: above ? 0.4 : 0.6, to: above ? 0.7 : 0.3) { break }
             }
         }
         button.tap()
@@ -168,7 +168,8 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("Continue")
 
         type("02", into: "Month")
-        app.typeText("301990")
+        type("30", into: "Day")
+        type("1990", into: "Year")
         tap("Continue")
         see("Enter a real date, for example 04 / 23 / 1990.")
         app.textFields["Day"].tap()
@@ -206,6 +207,9 @@ final class ConsumerOnboardingTests: XCTestCase {
         pick("Claude")
         pick("Gemini")
         tap("Use Molterra AI chat")
+        for name in ["Claude", "Gemini"] {
+            XCTAssertTrue(app.buttons[name].firstMatch.isSelected, name)
+        }
         capture("AI assistants")
         tap("Confirm")
         tap("rides")
