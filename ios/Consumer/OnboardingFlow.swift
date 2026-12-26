@@ -128,7 +128,7 @@ struct OnboardingFlow: View {
                         SignInButton(.email) { choose(.email) }
                     }
                     VStack(spacing: 4) {
-                        Text("Demo: sign-in and credits are simulated, on this phone only. By continuing you agree to the Terms and Privacy Policy.")
+                        Text("By continuing you agree to the Terms and Privacy Policy.")
                             .multilineTextAlignment(.center).foregroundStyle(Color.explanation)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 18) {
