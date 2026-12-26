@@ -275,7 +275,7 @@ struct OnboardingFlow: View {
                 }
             }
         case .location:
-            page("See offers near you") {
+            page("Use your location?") {
                 LocationArt()
                     .frame(maxWidth: .infinity)
                 Points([

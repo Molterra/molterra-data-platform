@@ -59,7 +59,7 @@ The chooser states how many areas are on ("2 areas on"). It carries no total, ta
 
 ## Artwork and brand marks
 
-The fixed map shows Madison Square Park and surrounding streets in New York City. Its $1 offer is illustrative. The screen keeps the entered ZIP in the fallback text outside the map. Rendering the preview uses no device location, geocoding or network tiles. The attribution link opens the license page only when tapped.
+The fixed map shows Madison Square Park and surrounding streets in New York City. A person marker and a Molterra callout illustrate sharing a type of place. There is no merchant offer or live tracking. The pulse stops for Reduce Motion, still previews and inactive scenes. The entered ZIP stays in the fallback text outside the map. Rendering the preview uses no device location, geocoding or network tiles. The attribution link opens the license page only when tapped.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). The bundled FlatironMap artwork was rendered from [public street and building geometry](https://api.openstreetmap.org/api/0.6/map.json?bbox=-73.9941,40.7386,-73.9851,40.7448) on December 26, 2026. The map covers about 550 m across at 40.74208° N, 73.98960° W, with north tilted 14° counterclockwise. Keep the visible credit and license link with the map.
 

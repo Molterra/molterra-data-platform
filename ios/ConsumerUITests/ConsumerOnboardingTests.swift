@@ -186,7 +186,7 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     private func finishWithEverythingOff() {
-        see("See offers near you")
+        see("Use your location?")
         tap("Not now")
         see("Know when an offer arrives")
         tap("Not now")
@@ -248,7 +248,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         capture("Home state and ZIP")
         tap("Continue")
 
-        see("See offers near you")
+        see("Use your location?")
         capture("Location")
         tap("Continue")
         answerPrompt("Allow While Using App", named: "Location system prompt")
@@ -401,7 +401,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         type("1990", into: "Year")
         tap("Continue")
         home()
-        see("See offers near you")
+        see("Use your location?")
         tap("Not now")
         see("Know when an offer arrives")
         tap("Not now")
@@ -441,10 +441,10 @@ final class ConsumerOnboardingTests: XCTestCase {
         app.launch()
         signUp()
         home()
-        see("See offers near you")
+        see("Use your location?")
         XCTAssertFalse(app.staticTexts["Optional. Next, iPhone asks for your permission."].exists)
         XCTAssertTrue(app.descendants(matching: .any)["mapAttribution"].firstMatch.exists)
-        see("Example $1 offer near Madison Square Park in New York City.")
+        see("Example map. You can earn by sharing the types of places you visit.")
         capture("Example map before location permission")
         finishWithEverythingOff()
         see("Apple (demo)")

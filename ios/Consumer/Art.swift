@@ -226,34 +226,54 @@ struct OfferArt: View {
 
 /// Fixed example geography. Displaying the map needs no device coordinate, ZIP lookup or tile request.
 struct LocationArt: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    private let still = ProcessInfo.processInfo.arguments.contains("--still")
+
     var body: some View {
         Canvas(width: 350, height: 210) {
             ZStack {
                 Image("FlatironMap").resizable().scaledToFill()
                 ZStack {
                     Circle().fill(Color.brandGreen.opacity(0.13))
-                    Circle().stroke(Color.brandGreen.opacity(0.55), lineWidth: 1)
-                    Circle().fill(Color.ink).frame(width: 21, height: 21)
-                        .overlay(Circle().stroke(.white, lineWidth: 3))
-                        .shadow(color: .black.opacity(0.22), radius: 4, y: 2)
-                    HStack(spacing: 6) {
-                        Text("$1").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.brandGreen)
-                        Text("Example offer").font(.system(size: 13, weight: .semibold))
+                    Circle().stroke(Color.brandGreen.opacity(0.42), lineWidth: 1)
+                    if !reduceMotion && !still && phase == .active {
+                        AreaPulse()
+                    }
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background(Color.ink, in: Circle())
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+                        .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+                    HStack(spacing: 10) {
+                        Image("MolterraMark").resizable().frame(width: 30, height: 30)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("You can earn by sharing").font(.system(size: 13.5, weight: .bold))
+                            Text("the types of places you visit.").font(.system(size: 12.5, weight: .medium))
+                        }
                     }
                     .fixedSize()
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(.white, in: Capsule())
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .background(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 15, height: 15)
+                            .rotationEffect(.degrees(45)).offset(y: 6)
+                        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white)
+                    }
+                    .compositingGroup()
                     .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
-                    .offset(y: -36)
+                    .offset(y: -68)
                 }
-                .frame(width: 94, height: 94)
-                .offset(x: -38, y: 2)
+                .frame(width: 112, height: 112)
+                .offset(x: -37, y: 6)
             }
             .foregroundStyle(Color.ink)
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
         .accessibilityRepresentation {
-            Text("Example $1 offer near Madison Square Park in New York City.")
+            Text("Example map. You can earn by sharing the types of places you visit.")
         }
         .overlay(alignment: .bottomLeading) {
             if let url = URL(string: "https://www.openstreetmap.org/copyright") {
@@ -271,6 +291,20 @@ struct LocationArt: View {
                 .padding(.leading, 14).padding(.bottom, 8)
             }
         }
+    }
+}
+
+private struct AreaPulse: View {
+    @State private var expanded = false
+    var body: some View {
+        Circle().stroke(Color.brandGreen, lineWidth: 2)
+            .scaleEffect(expanded ? 1 : 0.35)
+            .opacity(expanded ? 0 : 0.55)
+            .onAppear {
+                withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) {
+                    expanded = true
+                }
+            }
     }
 }
 
