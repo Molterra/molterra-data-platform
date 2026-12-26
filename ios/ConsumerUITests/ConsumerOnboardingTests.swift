@@ -42,11 +42,16 @@ final class ConsumerOnboardingTests: XCTestCase {
         }
     }
 
-    /// Ticks an assistant. Scrolling to it can brush the chip, so the tick is checked rather than assumed.
     private func pick(_ name: String) {
-        let chip = app.buttons[name].firstMatch
-        for _ in 0..<3 where !chip.isSelected { tap(name) }
-        XCTAssertTrue(chip.isSelected, name)
+        let control = app.switches[name].firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 5), name)
+        let page = app.scrollViews.element(boundBy: app.scrollViews.count - 1)
+        for _ in 0..<8 {
+            if control.isHittable && page.frame.contains(control.frame) { break }
+            page.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.65))
+                .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35)))
+        }
+        toggle(name)
     }
 
     private func type(_ text: String, into name: String) {
@@ -207,8 +212,9 @@ final class ConsumerOnboardingTests: XCTestCase {
         pick("Claude")
         pick("Gemini")
         tap("Use Molterra AI chat")
-        for name in ["Claude", "Gemini"] {
-            XCTAssertTrue(app.buttons[name].firstMatch.isSelected, name)
+        for name in ["ChatGPT", "Claude", "Gemini", "Muse", "Other"] {
+            let expected = ["Claude", "Gemini"].contains(name) ? "1" : "0"
+            XCTAssertEqual(app.switches[name].firstMatch.value as? String, expected, name)
         }
         capture("AI assistants")
         tap("Confirm")
@@ -297,14 +303,14 @@ final class ConsumerOnboardingTests: XCTestCase {
         XCTAssertEqual(value(of: "assistants"), "Off")
         see("No areas on")
         tap("assistants")
-        XCTAssertFalse(app.buttons["ChatGPT"].exists)
+        XCTAssertFalse(app.switches["ChatGPT"].exists)
         tap("Share this area")
         pick("Muse")
         tap("Confirm")
         XCTAssertEqual(value(of: "assistants"), "On · Not connected yet")
         see("1 area on")
         tap("assistants")
-        XCTAssertTrue(app.buttons["Muse"].firstMatch.isSelected)
+        XCTAssertEqual(app.switches["Muse"].firstMatch.value as? String, "1")
         tap("Not now")
         tap("Cancel")
         XCTAssertEqual(value(of: "assistants"), "On · Not connected yet")
@@ -339,7 +345,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("assistants")
         tap("Share this area")
         XCTAssertTrue(app.buttons["Share this area"].firstMatch.isSelected)
-        XCTAssertTrue(app.buttons["Gemini"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["Gemini"].firstMatch.waitForExistence(timeout: 5))
         capture("Large type, area sheet")
         pick("Gemini")
         tap("Confirm")
