@@ -53,8 +53,8 @@ export async function readAccount(db: Kysely<Database>, id: string) {
 /** Refuse writes if the erasure connection cannot remove this database's identities. */
 export async function canErase(db: Kysely<Database>, deletion: Kysely<Database>): Promise<boolean> {
   const inspect = sql<{ target: string; allowed: boolean }>`
-    SELECT json_build_array(current_database(), current_schema(), pg_postmaster_start_time() AT TIME ZONE 'UTC',
-      'account_setup'::regclass::oid)::text AS target,
+    SELECT json_build_array(current_database(), pg_postmaster_start_time() AT TIME ZONE 'UTC',
+      'account_setup'::regclass::oid, 'erase_participant(uuid)'::regprocedure::oid)::text AS target,
       has_function_privilege('erase_participant(uuid)', 'EXECUTE') AS allowed`;
   try {
     const [service, eraser] = await Promise.all([inspect.execute(db), inspect.execute(deletion)]);

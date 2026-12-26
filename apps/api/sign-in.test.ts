@@ -59,7 +59,7 @@ before(async () => {
   await migrate(db);
   connection.searchParams.set('options', `-c search_path=${schemaName} -c role=${databaseRoles.app}`);
   service = openDatabase(connection.toString());
-  connection.searchParams.set('options', `-c search_path=${schemaName} -c role=${databaseRoles.deletion}`);
+  connection.searchParams.set('options', `-c search_path=pg_catalog,${schemaName} -c role=${databaseRoles.deletion}`);
   deletion = openDatabase(connection.toString());
   const verifyCore = async () => ({ ok: false, reason: 'rejected' } as const);
   server = createConsumerServer({
