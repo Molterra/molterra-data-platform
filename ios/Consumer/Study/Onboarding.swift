@@ -1,7 +1,6 @@
 import Foundation
 
-/// Sign-up answers and consent choices for the demo. Held in memory only: nothing is
-/// sent anywhere, and a life-area choice records the decision without collecting content.
+/// In-memory setup. Only the explicit AccountSetup projection can be saved.
 struct Onboarding: Equatable {
     enum Step: CaseIterable {
         case start, email, code, name, birth, home, location, notifications, picture, choices, review
@@ -294,15 +293,16 @@ struct Onboarding: Equatable {
     }
 
     /// Every answer and choice, in the order it was asked.
-    func receipt(calendar: Calendar = Calendar(identifier: .gregorian)) -> [Line] {
+    func receipt(calendar: Calendar = Calendar(identifier: .gregorian), demo: Bool = true) -> [Line] {
         var lines: [Line] = []
         func add(_ section: Section, _ title: String, _ value: String) {
             lines.append(Line(section: section, title: title, value: value))
         }
+        let label = demo ? " (demo)" : ""
         switch signIn {
-        case .apple: add(.account, "Sign-in", "Apple (demo)")
-        case .google: add(.account, "Sign-in", "Google (demo)")
-        case .email(let email): add(.account, "Sign-in", "Email (demo) · \(email)")
+        case .apple: add(.account, "Sign-in", "Apple\(label)")
+        case .google: add(.account, "Sign-in", "Google\(label)")
+        case .email(let email): add(.account, "Sign-in", "Email\(label) · \(email)")
         case nil: add(.account, "Sign-in", "None")
         }
         add(.account, "Terms and Privacy Policy", signIn == nil ? "Not shown" : "Shown at sign-up")

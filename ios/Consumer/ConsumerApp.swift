@@ -1,4 +1,5 @@
 import SwiftUI
+import GoogleSignIn
 
 @main
 struct ConsumerApp: App {
@@ -8,19 +9,32 @@ struct ConsumerApp: App {
 }
 
 private struct Root: View {
+    @StateObject private var account = ParticipantAccount()
     @State private var answers = Onboarding()
     // UI tests of the tabs pass this argument to start past sign-up.
-    @State private var signedUp = ProcessInfo.processInfo.arguments.contains("--skip-onboarding")
+    @State private var signedUp = false
 
     var body: some View {
-        if signedUp {
-            ParticipantHome(answers: $answers) {
-                answers = Onboarding()
-                signedUp = false
+        Group {
+            if signedUp {
+                ParticipantHome(answers: $answers) {
+                    answers = Onboarding()
+                    signedUp = false
+                }
+            } else {
+                OnboardingFlow(answers: $answers) { signedUp = true }
             }
-        } else {
-            OnboardingFlow(answers: $answers) { signedUp = true }
         }
+        .environmentObject(account)
+        .disabled(account.busy)
+        .overlay { if account.busy { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
+        .onOpenURL { _ = GIDSignIn.sharedInstance.handle($0) }
+        .onAppear {
+            if account.demo && ProcessInfo.processInfo.arguments.contains("--skip-onboarding") { signedUp = true }
+        }
+        .alert("Account", isPresented: Binding(get: { account.error != nil }, set: { if !$0 { account.error = nil } })) {
+            Button("OK") { account.error = nil }
+        } message: { Text(account.error ?? "") }
     }
 }
 
@@ -31,7 +45,9 @@ private enum Detail: String, Identifiable {
 }
 
 private struct ParticipantHome: View {
+    @EnvironmentObject private var account: ParticipantAccount
     @Binding var answers: Onboarding
+    @State private var draft = Onboarding()
     let deleteAccount: () -> Void
     @State private var study = SampleStudy()
     @State private var confirmDeletion = false
@@ -66,10 +82,10 @@ private struct ParticipantHome: View {
                         case .policy: PolicyText()
                         case .picture:
                             Heading("What you share")
-                            LifeAreas(answers: $answers)
+                            LifeAreas(answers: $draft)
                         case .choices:
                             Heading("Privacy choices")
-                            PrivacyChoices(answers: $answers)
+                            PrivacyChoices(answers: $draft)
                         case .receipt:
                             Heading("Sign-up receipt")
                             ConsentReceipt(answers: answers)
@@ -95,7 +111,21 @@ private struct ParticipantHome: View {
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") { detail = nil }.fontWeight(.semibold)
+                        Button("Done") {
+                            let editing = detail == .picture || detail == .choices
+                            if editing, let profile = account.profile {
+                                let updated = draft
+                                detail = nil
+                                account.perform {
+                                    let setup = try AccountSetup(first: profile.firstName, last: profile.lastName, answers: updated)
+                                    try await account.save(setup)
+                                    answers = updated
+                                }
+                            } else {
+                                if editing { answers = draft }
+                                detail = nil
+                            }
+                        }.fontWeight(.semibold)
                     }
                 }
             }.tint(.primary)
@@ -174,14 +204,14 @@ private struct ParticipantHome: View {
     }
 
     private var demoNotice: some View {
-        Text("This demo stays on your phone and resets when you quit. Credits have no cash value.")
+        Text("The sample study stays on your phone and resets when you quit. Credits have no cash value.")
             .font(.footnote).foregroundStyle(Color.explanation)
     }
 
     @ViewBuilder private var source: some View {
         Heading("Sample checkout")
         Banner("Source", study.linked ? "Connected" : "Sample store", .source)
-        Text("Try one fictional checkout. No account, payment details or real purchases are involved.")
+        Text("Try one fictional checkout. No merchant account, payment details or real purchases are involved.")
         if study.linked {
             Text("Disconnecting closes any open offer. You can remove an approved category separately in Privacy.")
             Action("Disconnect source", secondary: true) { study.disconnect(); detail = nil }
@@ -237,7 +267,7 @@ private struct ParticipantHome: View {
                     Fact("Category", "Withheld")
                 }
             }
-            Text("No data left your phone. This receipt and credit are simulated.").font(.footnote)
+            Text("No purchase left your phone. This receipt and credit are simulated.").font(.footnote)
         } else if status == .expired || status == .withdrawn {
             Heading(status == .expired ? "Offer expired" : "Offer withdrawn")
             Text("This offer closed without a decision. No category or credit was recorded.")
@@ -258,18 +288,25 @@ private struct ParticipantHome: View {
         }
         Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
         Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
-        Row("Privacy policy", "How the demo handles your data", "hand.raised") { detail = .policy }
-        Row("What you share", answers.picture, "circle.grid.2x2") { detail = .picture }
-        Row("Privacy choices", "Reward program, precise location, analytics", "checklist") { detail = .choices }
+        Row("Privacy policy", "How we handle your data", "hand.raised") { detail = .policy }
+        Row("What you share", answers.picture, "circle.grid.2x2") { draft = answers; detail = .picture }
+        Row("Privacy choices", "Reward program, precise location, analytics", "checklist") { draft = answers; detail = .choices }
         Row("Sign-up receipt", "Your answers and choices", "doc.plaintext") { detail = .receipt }
         demoNotice
         Action("Reset demo", secondary: true) { confirmReset = true }
             .confirmationDialog("Clear the sample offer, decision and credit?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Reset", role: .destructive) { study = SampleStudy(); tab = .services }
             }
+        if !account.demo {
+            Action("Sign out", secondary: true) {
+                account.perform { try await account.end(erase: false); deleteAccount() }
+            }
+        }
         Action("Delete my account and answers", secondary: true) { confirmDeletion = true }
             .confirmationDialog("Delete your sign-up answers, choices, offer and credit?", isPresented: $confirmDeletion, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { deleteAccount() }
+                Button("Delete", role: .destructive) {
+                    account.perform { try await account.end(erase: true); deleteAccount() }
+                }
             } message: { Text("This cannot be undone. You return to the start.") }
     }
 }

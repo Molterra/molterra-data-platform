@@ -1,0 +1,150 @@
+import AuthenticationServices
+import GoogleSignIn
+import SwiftUI
+
+@MainActor
+final class ParticipantAccount: ObservableObject {
+    @Published private(set) var busy = false
+    @Published var error: String?
+    @Published private(set) var notice = ""
+    @Published private(set) var profile: AccountSetup?
+    private var token: String?
+    private let api: AccountAPI?
+    let demo: Bool
+
+    init() {
+        var origin = Bundle.main.object(forInfoDictionaryKey: "ConsumerAPIOrigin") as? String ?? ""
+        #if DEBUG
+        demo = ProcessInfo.processInfo.arguments.contains("--offline-study")
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--local-consumer") { origin = "http://127.0.0.1:4319" }
+        #endif
+        #else
+        demo = false
+        #endif
+        api = try? AccountAPI(origin: origin)
+    }
+
+    func perform(_ operation: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do { try await operation() }
+            catch is CancellationError {}
+            catch let failure as AccountError { error = failure.localizedDescription }
+            catch { self.error = AccountError.unavailable.localizedDescription }
+        }
+    }
+
+    func requestCode(_ email: String) async throws {
+        guard let api else { throw AccountError.configuration }
+        try await api.requestCode(email)
+    }
+
+    func signIn(_ method: Onboarding.SignIn, proof: String? = nil) async throws -> Onboarding? {
+        guard let api else { throw AccountError.configuration }
+        let credential: String
+        switch method {
+        case .apple: credential = try await AppleSheet().present()
+        case .google: credential = try await google()
+        case .email:
+            guard let proof else { throw AccountError.invalid }
+            credential = proof
+        }
+        let session = try await api.signIn(method, proof: credential)
+        do {
+            let response = try await api.account(session)
+            let restored = try response.account?.restored(for: method)
+            notice = response.accountTerms.notice
+            profile = response.account
+            token = session
+            return restored
+        } catch {
+            try? await api.end(session, erase: false)
+            throw error
+        }
+    }
+
+    func save(_ setup: AccountSetup) async throws {
+        guard let api, let token else { throw AccountError.expired }
+        try await api.save(setup, token: token)
+        profile = setup
+    }
+
+    func end(erase: Bool) async throws {
+        if let token, let api {
+            do { try await api.end(token, erase: erase) }
+            catch AccountError.expired where !erase {}
+        } else if erase && !demo {
+            throw AccountError.expired
+        }
+        token = nil
+        notice = ""
+        profile = nil
+    }
+
+    private func google() async throws -> String {
+        guard let id = Bundle.main.object(forInfoDictionaryKey: "ConsumerGoogleClientID") as? String,
+              id.hasSuffix(".apps.googleusercontent.com"),
+              let types = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]],
+              let schemes = types.first?["CFBundleURLSchemes"] as? [String],
+              schemes.contains(id.split(separator: ".").reversed().joined(separator: ".")),
+              let root = keyWindow?.rootViewController else { throw AccountError.configuration }
+        let sdk = GIDSignIn.sharedInstance
+        sdk.configuration = GIDConfiguration(clientID: id)
+        defer { sdk.signOut() }
+        do {
+            let result = try await sdk.signIn(withPresenting: root)
+            guard let token = result.user.idToken?.tokenString else { throw AccountError.rejected }
+            return token
+        } catch let failure as NSError where failure.code == GIDSignInError.canceled.rawValue {
+            throw CancellationError()
+        }
+    }
+}
+
+@MainActor private var keyWindow: UIWindow? {
+    UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        .first(where: { $0.activationState == .foregroundActive })?.keyWindow
+}
+
+@MainActor
+private final class AppleSheet: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var result: CheckedContinuation<String, Error>?
+    private var controller: ASAuthorizationController?
+    private var anchor: UIWindow?
+
+    func present() async throws -> String {
+        guard let window = keyWindow else { throw AccountError.unavailable }
+        anchor = window
+        defer { controller = nil; anchor = nil }
+        return try await withCheckedThrowingContinuation { continuation in
+            result = continuation
+            let controller = ASAuthorizationController(authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()])
+            self.controller = controller
+            controller.delegate = self
+            controller.presentationContextProvider = self
+            controller.performRequests()
+        }
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor { anchor! }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        defer { result = nil }
+        guard let apple = authorization.credential as? ASAuthorizationAppleIDCredential, let data = apple.identityToken,
+              let jwt = String(data: data, encoding: .utf8) else {
+            result?.resume(throwing: AccountError.rejected)
+            return
+        }
+        result?.resume(returning: jwt)
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        defer { result = nil }
+        if (error as? ASAuthorizationError)?.code == .canceled { result?.resume(throwing: CancellationError()) }
+        else { result?.resume(throwing: AccountError.rejected) }
+    }
+}

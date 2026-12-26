@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct OnboardingFlow: View {
+    @EnvironmentObject private var account: ParticipantAccount
     @Binding var answers: Onboarding
     let finish: () -> Void
 
@@ -32,9 +33,14 @@ struct OnboardingFlow: View {
             if answers.ineligible {
                 StepPage("You’re not eligible right now") {
                     Text("Molterra Data is for people aged 18 and over.")
-                    Text("We have not kept your date of birth or any other answer you gave.")
+                    Text(account.demo ? "We have not kept your date of birth or any other answer you gave." :
+                            (account.notice.isEmpty ? "Your sign-in record was removed." : "Your setup answers weren’t saved. You can remove your sign-in record below."))
                         .foregroundStyle(Color.explanation)
-                } actions: { EmptyView() }
+                } actions: {
+                    if !account.demo && !account.notice.isEmpty {
+                        Action("Remove sign-in record") { account.perform { try await account.end(erase: true) } }
+                    }
+                }
             } else if done {
                 landing
             } else if step == .start {
@@ -79,7 +85,17 @@ struct OnboardingFlow: View {
 
     private var back: (() -> Void)? {
         guard let previous = answers.step(before: step) else { return nil }
+        if !account.demo && step == .name { return { restart() } }
         return { go(previous) }
+    }
+
+    private func restart() {
+        account.perform {
+            try await account.end(erase: false)
+            answers = Onboarding()
+            (email, code, first, last, month, day, year, state, zip) = ("", "", "", "", "", "", "", "", "")
+            go(.start)
+        }
     }
 
     private var progress: (Int, Int)? {
@@ -102,8 +118,29 @@ struct OnboardingFlow: View {
     }
 
     private func choose(_ method: Onboarding.Method) {
-        answers.choose(method)
-        advance()
+        if account.demo || method == .email {
+            answers.choose(method)
+            advance()
+        } else {
+            authenticate(method == .apple ? .apple : .google)
+        }
+    }
+
+    private func authenticate(_ method: Onboarding.SignIn, proof: String? = nil) {
+        account.perform {
+            if let restored = try await account.signIn(method, proof: proof) {
+                answers = restored
+                finish()
+            } else {
+                switch method {
+                case .apple: answers.choose(.apple)
+                case .google: answers.choose(.google)
+                case .email(let email): _ = answers.signIn(email: email)
+                }
+                code = ""
+                go(.name)
+            }
+        }
     }
 
     // MARK: Start
@@ -150,7 +187,7 @@ struct OnboardingFlow: View {
         switch step {
         case .start: EmptyView()
         case .email:
-            page("What’s your email?", "We send a 6-digit code to confirm it’s yours. In this demo no email is sent.") {
+            page("What’s your email?", account.demo ? "We send a 6-digit code to confirm it’s yours. In this demo no email is sent." : "We’ll email a 6-digit code to confirm it’s yours.") {
                 Entry("Email", text: $email, keyboard: .emailAddress, content: .emailAddress, hint: "name@example.com")
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .focused($focus, equals: .email).onAppear { focus = .email }
@@ -160,10 +197,19 @@ struct OnboardingFlow: View {
             }
         case .code:
             page("Enter the 6-digit code",
-                 "A real build would email it to \(emailAddress). In this demo the code is \(Onboarding.demoCode).") {
+                 account.demo ? "A real build would email it to \(emailAddress). In this demo the code is \(Onboarding.demoCode)." : "Check \(emailAddress). The code expires in 10 minutes.") {
                 CodeEntry(code: $code).focused($focus, equals: .code).onAppear { focus = .code }
             } actions: {
                 Action("Verify") { submitCode() }
+                if !account.demo {
+                    Action("Send another code", secondary: true) {
+                        account.perform {
+                            try await account.requestCode(emailAddress)
+                            code = ""
+                            focus = .code
+                        }
+                    }
+                }
             }
         case .name:
             page("What’s your legal name?", "Use the name on your government ID. Real payouts will need it to match.") {
@@ -176,7 +222,7 @@ struct OnboardingFlow: View {
                 Action("Continue") { submitName() }
             }
         case .birth:
-            page("When were you born?", "You must be 18 or over. If you are younger, nothing you entered is kept.") {
+            page("When were you born?", "You must be 18 or over. If you are younger, we discard your setup answers.") {
                 HStack(alignment: .top, spacing: 10) {
                     Entry("Month", text: $month, keyboard: .numberPad, hint: "MM")
                         .focused($focus, equals: .month).onAppear { focus = .month }
@@ -268,22 +314,36 @@ struct OnboardingFlow: View {
             page("Check your answers", "This is your consent receipt. Edit anything before you finish.") {
                 ConsentReceipt(answers: answers) { section in
                     switch section {
-                    case .account: go(.start)
+                    case .account: account.demo ? go(.start) : restart()
                     case .you: go(.name)
                     case .permissions: go(.location)
                     case .sharing: go(.picture)
                     case .choices: go(.choices)
                     }
                 }
+                if !account.demo {
+                    Text(account.notice).font(.subheadline)
+                    Action("Save setup to my account") {
+                        account.perform {
+                            let setup = try AccountSetup(first: first, last: last, answers: answers)
+                            try await account.save(setup)
+                            answers.finish(at: Date())
+                            done = true
+                        }
+                    }
+                    Action("Continue without saving", secondary: true) { answers.finish(at: Date()); done = true }
+                }
             } actions: {
-                Action("Finish setup") { answers.finish(at: Date()); done = true }
+                if account.demo {
+                    Action("Finish setup") { answers.finish(at: Date()); done = true }
+                }
             }
         }
     }
 
     private var emailAddress: String {
         if case .email(let address) = answers.signIn { return address }
-        return "you"
+        return email
     }
 
     /// Keeps a date part to its digits and moves on, with any digits typed past the end, once it is full.
@@ -311,10 +371,22 @@ struct OnboardingFlow: View {
     }
 
     private func submitEmail() {
-        if answers.signIn(email: email) { code = ""; advance() } else { problem = "Enter a valid email address." }
+        guard let address = Onboarding.validEmail(email) else { problem = "Enter a valid email address."; return }
+        if account.demo { _ = answers.signIn(email: address); code = ""; advance(); return }
+        account.perform {
+            try await account.requestCode(address)
+            email = address
+            code = ""
+            advance()
+        }
     }
 
     private func submitCode() {
+        if !account.demo {
+            guard code.count == 6 else { problem = "Enter all six digits."; return }
+            authenticate(.email(email), proof: code)
+            return
+        }
         if answers.accepts(code: code) { advance() } else { problem = "That code does not match. Use the demo code shown above." }
     }
 
@@ -337,7 +409,7 @@ struct OnboardingFlow: View {
             .background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             Points([
                 ("tray.fill", "Offers arrive in your inbox. Each one asks for one thing and waits for your answer."),
-                ("lock.fill", "This demo keeps everything on your phone. Credits are simulated.")
+                ("lock.fill", account.profile == nil ? "Setup stays on this phone. Credits are simulated." : "Your setup is saved with Molterra. Credits are simulated.")
             ])
         } actions: {
             Action("Open Molterra") { finish() }
@@ -358,8 +430,9 @@ struct Wordmark: View {
 }
 
 struct DemoTag: View {
+    @EnvironmentObject private var account: ParticipantAccount
     var body: some View {
-        Text("Demo").font(.footnote.weight(.semibold)).padding(.horizontal, 12)
+        Text(account.demo ? "Demo" : "Sample study").font(.footnote.weight(.semibold)).padding(.horizontal, 12)
             .padding(.vertical, 6).background(Color.tile, in: Capsule())
     }
 }
@@ -649,7 +722,7 @@ struct LifeAreas: View {
             }
         }
         Text(answers.picture).font(.subheadline.weight(.semibold)).accessibilityIdentifier("picture")
-        Text("Demo: turning an area on records your choice only. Nothing is linked or collected, and nothing leaves this phone.")
+        Text("Turning an area on records your choice only. No source is linked and no content is collected.")
             .font(.footnote).foregroundStyle(Color.explanation)
             .sheet(item: $open) { area in
                 AreaSheet(area: area, answers: answers) { share, route, assistants in
@@ -803,11 +876,12 @@ struct PrivacyChoices: View {
 }
 
 struct ConsentReceipt: View {
+    @EnvironmentObject private var account: ParticipantAccount
     let answers: Onboarding
     var edit: ((Onboarding.Section) -> Void)?
 
     var body: some View {
-        let lines = answers.receipt()
+        let lines = answers.receipt(demo: account.demo)
         ForEach(Onboarding.Section.allCases, id: \.self) { section in
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
@@ -828,16 +902,19 @@ struct ConsentReceipt: View {
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 2)
             .background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        Text("These answers are held in memory on this phone and clear when you quit. Nothing was sent to Molterra.")
+        Text(account.demo ? "These answers are held in memory on this phone and clear when you quit. Nothing was sent to Molterra." :
+                "Device permissions, connection routes and assistant names stay on this phone. Saving setup doesn’t approve an offer.")
             .font(.footnote).foregroundStyle(Color.explanation)
     }
 }
 
 struct TermsText: View {
+    @EnvironmentObject private var account: ParticipantAccount
     var body: some View {
         Heading("Terms")
-        Text("Molterra Data · Offline demo").font(.headline)
-        Text("This build is a sample. It creates no account, links no source, collects no data and pays nothing. Credits are simulated and have no cash value.")
+        Text("Molterra Data · Sample study").font(.headline)
+        Text(account.demo ? "This offline sample creates no account. Credits are simulated and have no cash value." :
+                "Signing in creates a Molterra Data account. Saving your setup is optional. The study links no real sources and credits have no cash value.")
         Text("You must be 18 or over and live in the United States.")
         Text("Joining the reward program, sharing precise location and sharing analytics are separate choices. They are not part of these terms, and you can use the app without any of them.")
         Text("Location and notification permissions are optional. Declining either does not limit the app or your rewards.")
@@ -845,13 +922,19 @@ struct TermsText: View {
 }
 
 struct PolicyText: View {
+    @EnvironmentObject private var account: ParticipantAccount
     var body: some View {
         Heading("Privacy policy")
-        Text("Molterra Data · Offline demo").font(.headline)
-        Text("This build uses fictional examples. Your sign-up answers, consent choices, selection, decision, timestamps and simulated credit stay in memory on this device. The app sends nothing to Molterra or other companies. It uses no tracking, advertising or analytics.")
-        Text("Sign-up asks for your name, date of birth, home state and ZIP code. If you are under 18 the app keeps none of your answers. Turning on a life area records that choice only. The app asks iPhone for location and notification permission but does not read your location or send notifications in this build.")
+        Text("Molterra Data · Sample study").font(.headline)
+        if account.demo {
+            Text("Your answers and choices stay in memory on this phone. The offline demo sends nothing to Molterra.")
+        } else {
+            Text("Molterra verifies your Apple or Google token, or sends your address and a one-time code to Resend for delivery. We keep a coded account identifier and a session record, not the raw address, code or provider token. Quit and sign in again to restore a saved setup.")
+            Text("Only if you choose Save setup, Molterra keeps your legal name, birth date, state, ZIP, area and privacy choices and save time for eligibility and setup until account deletion. These records aren’t sent to Foundry. Changes to saved choices are sent when you tap Done.")
+            Text("You can delete your account in Privacy. This removes the profile and sign-in link, not any records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
+        }
+        Text("Turning on a life area records that choice only. The app asks iPhone for location and notification permission but does not read your location or send notifications in this build.")
         Text("An approved category appears on your sample receipt for up to 30 days. Choose Remove category in Privacy at any time. The decision and credit remain until you reset the demo or quit the app.")
-        Text("Choose Delete my account and answers in Privacy to clear everything and start again. Quitting the app clears it too.")
         Text("Connecting a source simulates a checkout. The demo cannot read your purchases, messages or recordings. Disconnecting closes a pending offer.")
         Text("If you use TestFlight, Apple handles beta diagnostics and feedback separately. Send questions through TestFlight without including personal information.")
     }
