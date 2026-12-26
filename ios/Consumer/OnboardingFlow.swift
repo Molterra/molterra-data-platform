@@ -28,6 +28,7 @@ struct OnboardingFlow: View {
     @State private var zip = ""
     @FocusState private var focus: Field?
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -159,7 +160,7 @@ struct OnboardingFlow: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Wordmark().padding(.top, 10)
                     if !size.isAccessibilitySize {
-                        OfferArt().accessibilityHidden(true)
+                        OfferArt(paused: sheet != nil || account.busy)
                             .frame(height: min(340, max(150, proxy.size.height - 480))).frame(maxWidth: .infinity)
                             .padding(.top, 6).layoutPriority(-1)
                     }
@@ -197,6 +198,11 @@ struct OnboardingFlow: View {
                 }
                 .padding(.horizontal, 24).padding(.bottom, 12)
                 .frame(minHeight: proxy.size.height)
+            }
+        }
+        .background {
+            if colorScheme == .light {
+                Color(red: 249 / 255, green: 248 / 255, blue: 243 / 255).ignoresSafeArea()
             }
         }
     }
@@ -543,6 +549,9 @@ private struct SignInPrivacy: View {
         if demo {
             Text("This offline demo creates no account and sends no email. Here’s how sign-in works when connected.")
                 .foregroundStyle(Color.explanation)
+        } else {
+            Text("When sign-in is enabled, use the same method each time to return to your account.")
+                .foregroundStyle(Color.explanation)
         }
         VStack(alignment: .leading, spacing: 16) {
             method(.apple, "Apple confirms your identity. Molterra doesn’t ask Apple for your name or email.")
@@ -553,7 +562,7 @@ private struct SignInPrivacy: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Your account").font(.headline)
             Text("Each method creates a separate account. Molterra keeps a coded ID and a session record even if you leave setup. You can delete your account in Privacy.")
-            Text("You decide separately whether to save your setup or approve a study offer.")
+            Text("The logos show examples. Signing in doesn’t connect those apps or import your activity. You choose whether to save your setup or approve each offer.")
         }
     }
 

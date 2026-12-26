@@ -8,24 +8,35 @@ extension Color {
     static let hairline = Color.black.opacity(0.10)
 }
 
-/// A company's own mark, bundled in the app. Always drawn on white so it reads in dark mode.
+/// Bundled art only. A source's presence here never connects an account.
 struct BrandMark: View {
     enum Brand: String {
-        case chatGPT = "brand-chatgpt", claude = "brand-claude", gemini = "brand-gemini", muse = "brand-muse"
-        case uber = "brand-uber", lyft = "brand-lyft", google = "google-g"
-        case amazon = "brand-amazon", doorDash = "brand-doordash", instacart = "brand-instacart"
-        case spotify = "brand-spotify", netflix = "brand-netflix", airbnb = "brand-airbnb"
-        case walmart = "brand-walmart", target = "brand-target", starbucks = "brand-starbucks"
-        var bleeds: Bool { [.uber, .lyft, .amazon, .spotify].contains(self) }
+        case chatGPT, claude, gemini, muse, uber, lyft, doorDash, instacart, spotify, netflix
+        case airbnb, walmart, target, starbucks, booking, wholeFoods, amex
+        case delta, expedia, united, hilton, american, hotels, southwest
+        case hulu, disney, youtube, paramount, peacock, max, primeVideo
+        case kroger, publix, safeway, costco, aldi
+        case nike, sephora, ikea, macys, bestBuy, etsy, zara
+        case waymo, curb, sixt, blacklane, bolt, grab, avis
+        case uberEats, mcdonalds, grubhub, chipotle, dominos, dunkin, chickFilA, postmates
+
+        var inset: CGFloat {
+            switch self {
+            case .netflix: return 0.04
+            case .chatGPT, .claude, .gemini, .muse, .doorDash, .instacart,
+                 .airbnb, .walmart, .target, .starbucks: return 0.2
+            default: return 0
+            }
+        }
     }
     let brand: Brand
     var size: CGFloat = 44
 
     var body: some View {
-        Image(brand.rawValue).resizable().scaledToFit()
-            .padding(brand.bleeds ? 0 : size * (brand == .netflix ? 0.04 : 0.2))
+        Image("brand-" + brand.rawValue.lowercased()).resizable().scaledToFit()
+            .padding(size * brand.inset)
             .frame(width: size, height: size)
-            .background(Color.paper)
+            .background(brand == .netflix ? Color.black : Color.paper)
             .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).stroke(Color.hairline, lineWidth: 1))
             .accessibilityHidden(true)
@@ -60,40 +71,61 @@ private struct TicketShape: Shape {
     }
 }
 
-/// The product itself: one offer, what it asks for, who gets it, the reward and both answers.
-struct OfferTicket: View {
+/// Illustrations only. None of these examples starts a source link or issues a study credit.
+private struct ExampleOffer {
+    let brand: BrandMark.Brand
+    let name: String
+    let item: String
+    typealias Marks = (BrandMark.Brand, BrandMark.Brand, BrandMark.Brand, BrandMark.Brand)
+    let top: Marks
+    let bottom: Marks
+
+    static let samples = [
+        ExampleOffer(brand: .booking, name: "Booking.com", item: "Trip confirmation screenshot",
+                     top: (.airbnb, .delta, .expedia, .united), bottom: (.hilton, .american, .hotels, .southwest)),
+        ExampleOffer(brand: .netflix, name: "Netflix", item: "Subscription cancellation",
+                     top: (.spotify, .hulu, .disney, .youtube), bottom: (.paramount, .peacock, .max, .primeVideo)),
+        ExampleOffer(brand: .wholeFoods, name: "Whole Foods", item: "Grocery receipt",
+                     top: (.instacart, .kroger, .target, .walmart), bottom: (.publix, .safeway, .costco, .aldi)),
+        ExampleOffer(brand: .amex, name: "American Express", item: "Apple Pay purchase",
+                     top: (.nike, .sephora, .ikea, .starbucks), bottom: (.macys, .bestBuy, .etsy, .zara)),
+        ExampleOffer(brand: .uber, name: "Uber", item: "Airport ride receipt",
+                     top: (.lyft, .waymo, .curb, .sixt), bottom: (.blacklane, .bolt, .grab, .avis)),
+        ExampleOffer(brand: .doorDash, name: "DoorDash", item: "Delivery confirmation",
+                     top: (.uberEats, .mcdonalds, .grubhub, .chipotle), bottom: (.dominos, .dunkin, .chickFilA, .postmates))
+    ]
+}
+
+private struct OfferTicket: View {
+    let example: ExampleOffer
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 7) {
-                    Image("MolterraMark").resizable().frame(width: 20, height: 20)
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    Text("Offer").font(.system(size: 12, weight: .semibold))
-                    Spacer()
-                    Text("24h left").font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Color.black.opacity(0.06), in: Capsule())
+            HStack(spacing: 11) {
+                BrandMark(brand: example.brand, size: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Example offer").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.explanation)
+                    Text(example.name).font(.system(size: 18, weight: .bold)).tracking(-0.5)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                 }
-                Text("Purchase category").font(.system(size: 21, weight: .bold)).tracking(-0.5).padding(.top, 6)
-                Text("To Molterra · research · 30 days").font(.system(size: 12)).foregroundStyle(Color.ink.opacity(0.6))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text("$1").font(.system(size: 28, weight: .bold)).tracking(-1)
+                    .foregroundStyle(Color.brandGreen).fixedSize()
+                    .padding(.horizontal, 13).padding(.vertical, 5)
+                    .background(Color.paleGreen, in: Capsule())
             }
-            .padding(.horizontal, 18).padding(.top, 16).frame(height: 102, alignment: .top)
-            Line().stroke(Color.ink.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                .frame(height: 1).padding(.horizontal, 16)
-            HStack(alignment: .center, spacing: 8) {
-                Text("$0.25").font(.system(size: 26, weight: .bold)).tracking(-0.8).foregroundStyle(Color.brandGreen).fixedSize()
-                Spacer()
-                Text("Decline").font(.system(size: 12, weight: .semibold)).fixedSize()
-                    .padding(.horizontal, 12).padding(.vertical, 8).background(Color.black.opacity(0.06), in: Capsule())
-                Text("Approve").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).fixedSize()
-                    .padding(.horizontal, 12).padding(.vertical, 8).background(Color.ink, in: Capsule())
-            }
-            .padding(.horizontal, 18).frame(height: 62)
+            .frame(height: 86)
+            Line().stroke(Color.ink.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .frame(height: 1)
+            Text(example.item).font(.system(size: 20, weight: .semibold)).tracking(-0.6)
+                .lineLimit(1).minimumScaleFactor(0.87)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
         }
+        .padding(.horizontal, 20)
         .foregroundStyle(Color.ink)
-        .frame(width: 284, height: 165)
+        .frame(width: 300)
         .background(Color.paper)
-        .clipShape(TicketShape(notch: 102))
+        .clipShape(TicketShape(notch: 86))
     }
 }
 
@@ -114,7 +146,11 @@ private struct Chip: View {
     @State private var up = false
 
     var body: some View {
-        BrandMark(brand: brand, size: size)
+        ZStack {
+            BrandMark(brand: brand, size: size)
+                .id(brand)
+                .transition(.scale(scale: 0.78).combined(with: .opacity))
+        }
             .shadow(color: .black.opacity(0.07), radius: 2, y: 1)
             .shadow(color: .black.opacity(0.16), radius: size * 0.26, y: size * 0.16)
             .rotationEffect(.degrees(tilt + (up ? 2 : -2)))
@@ -126,30 +162,63 @@ private struct Chip: View {
     }
 }
 
-/// First-screen artwork: one offer, and around it the apps a person can choose to be paid for.
+/// The card can be advanced by hand even when auto-rotation is paused.
 struct OfferArt: View {
+    let paused: Bool
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var index = 0
+    private let still = ProcessInfo.processInfo.arguments.contains("--still")
+
+    private var example: ExampleOffer { ExampleOffer.samples[index] }
+    private var autoPlay: Bool { phase == .active && !paused && !reduceMotion && !voiceOver && !still }
+
+    private func advance() {
+        withAnimation(reduceMotion || still ? nil : .smooth(duration: 0.48)) {
+            index = (index + 1) % ExampleOffer.samples.count
+        }
+    }
+
     var body: some View {
-        Canvas(width: 350, height: 330) {
-            ZStack {
-                Ellipse().fill(Color.brandGreen.opacity(0.22)).frame(width: 300, height: 220).blur(radius: 46)
-                Chip(brand: .amazon, size: 54, x: -122, y: -112, tilt: -8, seconds: 3.4)
-                Chip(brand: .uber, size: 42, x: -52, y: -138, tilt: 5, seconds: 2.8)
-                Chip(brand: .chatGPT, size: 50, x: 18, y: -122, tilt: -3, seconds: 3.8)
-                Chip(brand: .spotify, size: 40, x: 84, y: -140, tilt: 8, seconds: 3.0)
-                Chip(brand: .doorDash, size: 52, x: 134, y: -98, tilt: 6, seconds: 3.6)
-                Chip(brand: .instacart, size: 40, x: -152, y: -44, tilt: 6, seconds: 3.1)
-                Chip(brand: .netflix, size: 40, x: 153, y: -30, tilt: -7, seconds: 2.7)
-                Chip(brand: .starbucks, size: 38, x: -154, y: 26, tilt: -5, seconds: 3.7)
-                Chip(brand: .muse, size: 38, x: 155, y: 38, tilt: 7, seconds: 3.3)
-                Chip(brand: .airbnb, size: 52, x: -124, y: 96, tilt: 7, seconds: 3.9)
-                Chip(brand: .gemini, size: 42, x: -54, y: 132, tilt: -6, seconds: 2.9)
-                Chip(brand: .claude, size: 50, x: 16, y: 116, tilt: 4, seconds: 3.5)
-                Chip(brand: .target, size: 40, x: 84, y: 136, tilt: -8, seconds: 3.2)
-                Chip(brand: .walmart, size: 50, x: 132, y: 96, tilt: -4, seconds: 4.0)
-                OfferTicket().scaleEffect(0.8).rotationEffect(.degrees(-3))
-                    .shadow(color: .black.opacity(0.10), radius: 3, y: 2)
-                    .shadow(color: Color.brandGreen.opacity(0.35), radius: 26, y: 18)
+        Button(action: advance) {
+            Canvas(width: 350, height: 320) {
+                ZStack {
+                    Ellipse().fill(Color.brandGreen.opacity(0.16)).frame(width: 300, height: 220).blur(radius: 46)
+                    Chip(brand: example.top.0, size: 46, x: -129, y: -116, tilt: -9, seconds: 3.4)
+                    Chip(brand: example.top.1, size: 43, x: -46, y: -131, tilt: 6, seconds: 3.8)
+                    Chip(brand: example.top.2, size: 44, x: 39, y: -123, tilt: -7, seconds: 3.0)
+                    Chip(brand: example.top.3, size: 45, x: 126, y: -122, tilt: 8, seconds: 3.1)
+                    Chip(brand: example.bottom.0, size: 48, x: -124, y: 120, tilt: 7, seconds: 3.9)
+                    Chip(brand: example.bottom.1, size: 40, x: -35, y: 128, tilt: -7, seconds: 3.5)
+                    Chip(brand: example.bottom.2, size: 44, x: 46, y: 120, tilt: 8, seconds: 3.2)
+                    Chip(brand: example.bottom.3, size: 42, x: 131, y: 117, tilt: -5, seconds: 4.0)
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(Color.paleGreen).frame(width: 292, height: 144)
+                        .rotationEffect(.degrees(4)).offset(y: 3)
+                        .shadow(color: Color.brandGreen.opacity(0.24), radius: 24, y: 13)
+                    OfferTicket(example: example)
+                        .compositingGroup()
+                        .rotationEffect(.degrees(-3))
+                        .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                        .shadow(color: .black.opacity(0.10), radius: 14, y: 7)
+                        .id(index)
+                        .transition(.asymmetric(
+                            insertion: .scale(scale: 0.9).combined(with: .opacity),
+                            removal: .offset(x: -28, y: -16).combined(with: .opacity)
+                        ))
+                }
             }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("exampleOffer")
+        .accessibilityLabel("Example offer, \(example.name), \(example.item), $1")
+        .accessibilityHint("Show the next example.")
+        .task(id: autoPlay ? index : nil) {
+            guard autoPlay else { return }
+            do { try await Task.sleep(for: .seconds(3.5)) } catch { return }
+            advance()
         }
     }
 }
