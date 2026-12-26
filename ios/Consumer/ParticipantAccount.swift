@@ -69,8 +69,9 @@ final class ParticipantAccount: ObservableObject {
 
     func save(_ setup: AccountSetup) async throws {
         guard let api, let token else { throw AccountError.expired }
-        try await api.save(setup, token: token)
-        profile = setup
+        var update = setup
+        update.savedAt = profile?.savedAt
+        profile = try await api.save(update, token: token)
     }
 
     func end(erase: Bool) async throws {

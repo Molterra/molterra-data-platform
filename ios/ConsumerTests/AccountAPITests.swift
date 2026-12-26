@@ -47,6 +47,10 @@ private final class MockAPI: URLProtocol {
             XCTAssertNil(fields?["location"])
             XCTAssertNil(fields?["notifications"])
             status = 200
+            if fields?["savedAt"] != nil { status = 409 }
+            var receipt = fields!
+            receipt["savedAt"] = "2026-12-26T15:00:00.123456Z"
+            body = String(decoding: try! JSONSerialization.data(withJSONObject: ["account": receipt]), as: UTF8.self)
         case ("DELETE", "/v1/account"), ("DELETE", "/v1/session"): status = 204; body = ""
         default: XCTFail("Unexpected request"); status = 404
         }
@@ -87,7 +91,12 @@ final class AccountAPITests: XCTestCase {
         XCTAssertEqual(answers.setBirth(month: "4", day: "23", year: "1990", now: Date()), .adult)
         answers.confirm(.assistants, share: true, route: "Use Molterra AI chat", assistants: [.muse], at: Date())
         let setup = try AccountSetup(first: "Pat", last: "Lee", answers: answers)
-        try await api.save(setup, token: token)
+        let saved = try await api.save(setup, token: token)
+        XCTAssertNotNil(saved.savedAt)
+        do {
+            _ = try await api.save(saved, token: token)
+            XCTFail("Do not overwrite a newer choice")
+        } catch AccountError.conflict {}
         let restored = try setup.restored(for: method)
         XCTAssertEqual(restored.name, "Pat Lee")
         XCTAssertTrue(restored.assistants.isEmpty)

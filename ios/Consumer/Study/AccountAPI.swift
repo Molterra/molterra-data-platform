@@ -5,6 +5,7 @@ struct AccountSetup: Codable, Equatable {
     let firstName, lastName, birthDate, state, zip: String
     var areas: [String]
     var rewardProgram, preciseLocation, analytics: Bool
+    var savedAt: String?
 
     init(first: String, last: String, answers: Onboarding) throws {
         guard let birth = answers.birth, let home = answers.state, let match = Onboarding.state(matching: home),
@@ -46,7 +47,7 @@ struct AccountSetup: Codable, Equatable {
 }
 
 enum AccountError: LocalizedError {
-    case configuration, invalid, rejected, unavailable, expired
+    case configuration, invalid, rejected, unavailable, expired, conflict
 
     var errorDescription: String? {
         switch self {
@@ -55,6 +56,7 @@ enum AccountError: LocalizedError {
         case .rejected: return "That sign-in didn’t work. Try again or request a new code."
         case .unavailable: return "Molterra couldn’t connect. Please try again."
         case .expired: return "Your session ended. Sign in again."
+        case .conflict: return "Setup changed elsewhere. Your edits weren’t saved. Sign in again to load the latest choices."
         }
     }
 }
@@ -70,6 +72,7 @@ struct AccountAPI {
     struct Session: Decodable { let token: String }
     struct Terms: Decodable { let version, notice: String }
     struct Response: Decodable { let account: AccountSetup?; let accountTerms: Terms }
+    private struct Saved: Decodable { let account: AccountSetup }
     private let origin: URL
     private let transport: URLSession
 
@@ -98,6 +101,7 @@ struct AccountAPI {
         case 400: throw AccountError.invalid
         case 401: throw token == nil ? AccountError.rejected : AccountError.expired
         case 404: throw AccountError.configuration
+        case 409: throw AccountError.conflict
         default: throw AccountError.unavailable
         }
     }
@@ -126,11 +130,14 @@ struct AccountAPI {
         return result
     }
 
-    func save(_ setup: AccountSetup, token: String) async throws {
+    func save(_ setup: AccountSetup, token: String) async throws -> AccountSetup {
         let data = try JSONEncoder().encode(setup)
         guard var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw AccountError.invalid }
         body["acceptAccountStorage"] = true
-        _ = try await call("PUT", "account", token: token, data: JSONSerialization.data(withJSONObject: body), status: 200)
+        let bytes = try await call("PUT", "account", token: token, data: JSONSerialization.data(withJSONObject: body), status: 200)
+        let saved = try JSONDecoder().decode(Saved.self, from: bytes).account
+        guard saved.savedAt != nil else { throw AccountError.unavailable }
+        return saved
     }
 
     func end(_ token: String, erase: Bool) async throws {
