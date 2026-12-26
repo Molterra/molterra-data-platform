@@ -139,8 +139,11 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     func testSignInPrivacyWithoutOfflineFixture() {
-        app.launchArguments = ["--still"]
+        // Use a regular launch so this also exercises the automatic handoff to sign-in.
+        app.launchArguments = []
         app.launch()
+        see(headline)
+        XCTAssertEqual(app.textFields.count, 0)
         tap(privacyLink)
         see("Sign-in & privacy")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'offline demo'")).firstMatch.exists)

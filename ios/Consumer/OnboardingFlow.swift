@@ -200,11 +200,7 @@ struct OnboardingFlow: View {
                 .frame(minHeight: proxy.size.height)
             }
         }
-        .background {
-            if colorScheme == .light {
-                Color(red: 249 / 255, green: 248 / 255, blue: 243 / 255).ignoresSafeArea()
-            }
-        }
+        .background((colorScheme == .light ? Color.ivory : Color(uiColor: .systemBackground)).ignoresSafeArea())
     }
 
     // MARK: Questions
@@ -447,11 +443,17 @@ struct OnboardingFlow: View {
 // MARK: - Page
 
 struct Wordmark: View {
+    var large = false
+
     var body: some View {
-        HStack(spacing: 8) {
-            Image("MolterraMark").resizable().frame(width: 28, height: 28)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous)).accessibilityHidden(true)
-            Text("Molterra").font(.title3.bold()).tracking(-0.8)
+        HStack(spacing: large ? 12 : 8) {
+            Image("MolterraMark").resizable()
+                .frame(width: large ? 54 : 28, height: large ? 54 : 28)
+                .clipShape(RoundedRectangle(cornerRadius: large ? 15 : 8, style: .continuous))
+                .accessibilityHidden(true)
+            Text("Molterra")
+                .font(large ? .system(size: 44, weight: .bold) : .title3.bold())
+                .tracking(large ? -2 : -0.8)
         }
     }
 }

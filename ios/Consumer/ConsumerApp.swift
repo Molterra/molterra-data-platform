@@ -11,18 +11,24 @@ struct ConsumerApp: App {
 private struct Root: View {
     @StateObject private var account = ParticipantAccount()
     @State private var answers = Onboarding()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var opening = !ProcessInfo.processInfo.arguments.contains("--still")
     // UI tests of the tabs pass this argument to start past sign-up.
     @State private var signedUp = false
 
     var body: some View {
-        Group {
+        ZStack {
             if signedUp {
                 ParticipantHome(answers: $answers) {
                     answers = Onboarding()
                     signedUp = false
                 }
+            } else if opening && !reduceMotion && !voiceOver {
+                openingWordmark
             } else {
                 OnboardingFlow(answers: $answers) { signedUp = true }
+                    .onAppear { opening = false }
             }
         }
         .environmentObject(account)
@@ -30,11 +36,31 @@ private struct Root: View {
         .overlay { if account.busy { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
         .onOpenURL { _ = GIDSignIn.sharedInstance.handle($0) }
         .onAppear {
-            if account.demo && ProcessInfo.processInfo.arguments.contains("--skip-onboarding") { signedUp = true }
+            if account.demo && ProcessInfo.processInfo.arguments.contains("--skip-onboarding") {
+                opening = false
+                signedUp = true
+            }
         }
         .alert("Account", isPresented: Binding(get: { account.error != nil }, set: { if !$0 { account.error = nil } })) {
             Button("OK") { account.error = nil }
         } message: { Text(account.error ?? "") }
+    }
+
+    private var openingWordmark: some View {
+        Wordmark(large: true)
+            .foregroundStyle(.black)
+            .saturation(0).contrast(1.3)
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .padding(.horizontal, 28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.ivory)
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture { opening = false }
+            .task {
+                do { try await Task.sleep(for: .milliseconds(2500)) } catch { return }
+                withAnimation(.easeInOut(duration: 0.28)) { opening = false }
+            }
     }
 }
 

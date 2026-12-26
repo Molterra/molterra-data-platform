@@ -6,6 +6,8 @@ This page records the rule each screen was built against. It is an engineering n
 
 ## Before sign-in
 
+The black Molterra logo appears on ivory for 2.5 seconds on launch, then fades into sign-in. A tap skips it. Reduce Motion, VoiceOver and the `--still` test argument skip it automatically. Returning to sign-in within a session does not replay it.
+
 The start page rotates through six illustrative $1 offers every 3.5 seconds. Tap to advance. Automatic changes pause while a sheet is open, sign-in is busy or the app is inactive. Reduce Motion, VoiceOver and the `--still` test argument also pause rotation. These are artwork examples only. There is no screenshot, receipt, subscription or payment import. The sample study still credits $0.25 in simulated USD.
 
 Tap **Signing in won’t sync your activity** to compare the three methods without starting sign-in. **Done** or swiping down returns to the same page. The offline demo identifies itself in the sheet. It creates no account and sends no email.
