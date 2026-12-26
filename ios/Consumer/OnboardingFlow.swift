@@ -28,6 +28,7 @@ struct OnboardingFlow: View {
     @State private var zip = ""
     @FocusState private var focus: Field?
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -158,14 +159,16 @@ struct OnboardingFlow: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Wordmark().padding(.top, 10)
                     if !size.isAccessibilitySize {
-                        OfferArt().accessibilityHidden(true)
-                            .frame(height: min(340, max(150, proxy.size.height - 450))).frame(maxWidth: .infinity)
+                        OfferArt(paused: sheet != nil || account.busy)
+                            .frame(height: min(370, max(150, proxy.size.height - 430))).frame(maxWidth: .infinity)
                             .padding(.top, 6).layoutPriority(-1)
                     }
-                    Text("Get paid for the data you choose to share")
+                    Spacer(minLength: 16)
+                    Text("Start Earning today")
                         .font(.largeTitle.bold()).tracking(-1.2).accessibilityAddTraits(.isHeader)
-                        .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
-                    Spacer(minLength: 12)
+                        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 26)
                     VStack(spacing: 10) {
                         SignInButton(.apple) { choose(.apple) }
                         SignInButton(.google) { choose(.google) }
@@ -186,6 +189,7 @@ struct OnboardingFlow: View {
                 .frame(minHeight: proxy.size.height)
             }
         }
+        .background((colorScheme == .light ? Color.ivory : Color(uiColor: .systemBackground)).ignoresSafeArea())
     }
 
     // MARK: Questions
@@ -428,11 +432,17 @@ struct OnboardingFlow: View {
 // MARK: - Page
 
 struct Wordmark: View {
+    var large = false
+
     var body: some View {
-        HStack(spacing: 8) {
-            Image("MolterraMark").resizable().frame(width: 28, height: 28)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous)).accessibilityHidden(true)
-            Text("Molterra").font(.title3.bold()).tracking(-0.8)
+        HStack(spacing: large ? 12 : 8) {
+            Image("MolterraMark").resizable()
+                .frame(width: large ? 54 : 28, height: large ? 54 : 28)
+                .clipShape(RoundedRectangle(cornerRadius: large ? 15 : 8, style: .continuous))
+                .accessibilityHidden(true)
+            Text("Molterra")
+                .font(large ? .system(size: 44, weight: .bold) : .title3.bold())
+                .tracking(large ? -2 : -0.8)
         }
     }
 }
@@ -508,6 +518,53 @@ struct StepPage<Content: View, Actions: View>: View {
     }
 }
 
+private struct SignInMark: View {
+    let method: Onboarding.Method
+
+    var body: some View {
+        Group {
+            switch method {
+            case .apple: Image(systemName: "apple.logo").font(.title3)
+            case .google: Image("google-g").resizable().scaledToFit().frame(width: 22, height: 22)
+            case .email: Image(systemName: "envelope.fill").font(.body)
+            }
+        }.frame(width: 28).accessibilityHidden(true)
+    }
+}
+
+private struct SignInPrivacy: View {
+    let demo: Bool
+
+    var body: some View {
+        Text("How sign-in works").font(.headline).accessibilityAddTraits(.isHeader)
+        if demo {
+            Text("This offline demo creates no account and sends no email. Here’s how sign-in works when connected.")
+                .foregroundStyle(Color.explanation)
+        } else {
+            Text("Use the same sign-in method each time to return to your account.")
+                .foregroundStyle(Color.explanation)
+        }
+        VStack(alignment: .leading, spacing: 16) {
+            method(.apple, "Apple confirms your identity. Molterra doesn’t ask Apple for your name or email.")
+            method(.google, "Google may share your basic profile and email. We don’t request access to your inbox, calendar or search history.")
+            method(.email, "Molterra sends your address to Resend to deliver a one-time code.")
+        }
+        Text("When sign-in is enabled, each method creates a separate account. Molterra keeps a coded account identifier and a session record even if you leave setup. You can delete your account in Privacy.")
+        Text("The logos show examples. You choose whether to save your setup or approve each offer.")
+    }
+
+    private func method(_ method: Onboarding.Method, _ description: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            SignInMark(method: method)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(method.rawValue).font(.headline)
+                Text(description).foregroundStyle(Color.explanation)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Apple, Google and email carry the same weight: one height, one shape, each with its own mark.
 struct SignInButton: View {
     let method: Onboarding.Method, action: () -> Void
@@ -523,13 +580,7 @@ struct SignInButton: View {
                 Text("Continue with \(method == .email ? "email" : method.rawValue)").font(.headline)
                     .frame(maxWidth: .infinity).padding(.horizontal, 44)
                 HStack {
-                    Group {
-                        switch method {
-                        case .apple: Image(systemName: "apple.logo").font(.title3)
-                        case .google: Image("google-g").resizable().scaledToFit().frame(width: 22, height: 22)
-                        case .email: Image(systemName: "envelope.fill").font(.body)
-                        }
-                    }.frame(width: 28).accessibilityHidden(true)
+                    SignInMark(method: method)
                     Spacer()
                 }
             }
@@ -933,12 +984,15 @@ struct PolicyText: View {
     var body: some View {
         Heading("Privacy policy")
         Text("Molterra Data · Sample study").font(.headline)
+        SignInPrivacy(demo: account.demo)
+        Divider()
+        Text("Your account and setup").font(.headline).accessibilityAddTraits(.isHeader)
         if account.demo {
             Text("Your answers and choices stay in memory on this phone. The offline demo sends nothing to Molterra.")
         } else {
-            Text("Molterra verifies your Apple or Google token, or sends your address and a one-time code to Resend for delivery. We keep a coded account identifier and a session record, not the raw address, code or provider token. Quit and sign in again to restore a saved setup.")
+            Text("Molterra verifies your Apple or Google token, or sends your address and a one-time code to Resend for delivery. We don’t keep the raw address, code or provider token. Sign in again to restore a saved setup.")
             Text("Only if you choose Save setup, Molterra keeps your legal name, birth date, state, ZIP, area and privacy choices and save time for eligibility and setup until account deletion. These records aren’t sent to Foundry. Changes to saved choices are sent when you tap Done.")
-            Text("You can delete your account in Privacy. This removes the profile and sign-in link, not any records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
+            Text("Deleting your account removes your profile and sign-in link. We keep records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
         }
         Text("Turning on a life area records that choice only. The app asks iPhone for location and notification permission but does not read your location or send notifications in this build.")
         Text("An approved category appears on your sample receipt for up to 30 days. Choose Remove category in Privacy at any time. The decision and credit remain until you reset the demo or quit the app.")

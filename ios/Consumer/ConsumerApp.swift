@@ -11,18 +11,24 @@ struct ConsumerApp: App {
 private struct Root: View {
     @StateObject private var account = ParticipantAccount()
     @State private var answers = Onboarding()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var opening = !ProcessInfo.processInfo.arguments.contains("--still")
     // UI tests of the tabs pass this argument to start past sign-up.
     @State private var signedUp = false
 
     var body: some View {
-        Group {
+        ZStack {
             if signedUp {
                 ParticipantHome(answers: $answers) {
                     answers = Onboarding()
                     signedUp = false
                 }
+            } else if opening && !reduceMotion && !voiceOver {
+                OpeningLogo { opening = false }
             } else {
                 OnboardingFlow(answers: $answers) { signedUp = true }
+                    .onAppear { opening = false }
             }
         }
         .environmentObject(account)
@@ -30,11 +36,56 @@ private struct Root: View {
         .overlay { if account.busy { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
         .onOpenURL { _ = GIDSignIn.sharedInstance.handle($0) }
         .onAppear {
-            if account.demo && ProcessInfo.processInfo.arguments.contains("--skip-onboarding") { signedUp = true }
+            if account.demo && ProcessInfo.processInfo.arguments.contains("--skip-onboarding") {
+                opening = false
+                signedUp = true
+            }
         }
         .alert("Account", isPresented: Binding(get: { account.error != nil }, set: { if !$0 { account.error = nil } })) {
             Button("OK") { account.error = nil }
         } message: { Text(account.error ?? "") }
+    }
+}
+
+private struct OpeningLogo: View {
+    private struct Phase {
+        let scale, offset, blur: CGFloat
+        let opacity: Double
+
+        static let entering = Phase(scale: 0.96, offset: 5, blur: 4, opacity: 0)
+        static let resting = Phase(scale: 1, offset: 0, blur: 0, opacity: 1)
+        static let dissolving = Phase(scale: 1.035, offset: -6, blur: 9, opacity: 0)
+    }
+
+    @State private var phase = Phase.entering
+    let finish: () -> Void
+
+    var body: some View {
+        Wordmark(large: true)
+            .foregroundStyle(.black)
+            .saturation(0).contrast(1.3)
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .padding(.horizontal, 28)
+            .compositingGroup()
+            .scaleEffect(phase.scale)
+            .offset(y: phase.offset)
+            .blur(radius: phase.blur)
+            .opacity(phase.opacity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.ivory)
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture(perform: finish)
+            .task {
+                do {
+                    withAnimation(.smooth(duration: 0.56)) { phase = .resting }
+                    try await Task.sleep(for: .seconds(2))
+                    withAnimation(.easeInOut(duration: 0.68)) { phase = .dissolving }
+                    // Fade the lettering almost completely before the sign-in headline appears.
+                    try await Task.sleep(for: .milliseconds(530))
+                    withAnimation(.easeInOut(duration: 0.52)) { finish() }
+                } catch { return }
+            }
     }
 }
 

@@ -4,6 +4,16 @@ Sign-up starts on one screen with three ways in, then asks one question per scre
 
 This page records the rule each screen was built against. It is an engineering note, not legal advice; the items under [Open for counsel](#open-for-counsel) need a lawyer before real data or money is involved.
 
+## Before sign-in
+
+The black Molterra logo settles into focus on ivory and dissolves before the sign-in page fades in. The logo sequence lasts about 2.5 seconds. A tap skips it. Reduce Motion, VoiceOver and the `--still` test argument skip it automatically. Returning to sign-in within a session does not replay it.
+
+The start page shows **Start Earning today** below six illustrative $1 offers that rotate every 3.5 seconds. Tap to advance. Automatic changes pause while a sheet is open, sign-in is busy or the app is inactive. Reduce Motion, VoiceOver and the `--still` test argument also pause rotation. These are artwork examples only. There is no screenshot, receipt, subscription or payment import. The sample study still credits $0.25 in simulated USD.
+
+Open **Privacy Policy** to compare the three methods under **How sign-in works** without starting sign-in. **Done** or swiping down returns to the same page. Both builds explain account separation, retention after leaving setup and where to delete a connected account. The offline demo identifies itself in the sheet. It creates no account and sends no email.
+
+In a connected build, [Apple](https://developer.apple.com/documentation/signinwithapple/authenticating-users-with-sign-in-with-apple) verifies the account without a request for contact details. Google Sign-In uses its standard profile and email scopes. The app requests no [additional Google API access](https://developers.google.com/identity/sign-in/ios/api-access). Email sign-in uses Resend for code delivery. Each method identifies a separate account. Sign-in alone never saves setup answers, links an activity source or approves a study offer.
+
 ## Connected setup (synthetic tests only)
 
 Use the consumer backend from [PR #40](https://github.com/Molterra/molterra-data-platform/pull/40). Configure native sign-in and the matching deletion role. Do not deploy this against real users yet. No Core account, workspace, session or keys are used.
@@ -18,7 +28,7 @@ Use the consumer backend from [PR #40](https://github.com/Molterra/molterra-data
 
 | # | Screen | Captures | Rule behind it |
 | --- | --- | --- | --- |
-| 1 | Start: **Continue with Apple**, **Continue with Google**, **Continue with email**, links to Terms and Privacy Policy | Sign-in method; Apple or Google ID token exchanged for a session | Apple 5.1.1(v): features that do not need an account work without one, so the offer terms are readable first. Apple 5.1.1(i): the privacy policy is reachable before any data is asked for. Apple 4.8: Sign in with Apple is offered with equal weight beside Google and email. No keyboard opens until email is chosen. |
+| 1 | Start with Apple, Google or email. Review sign-in details, Terms and Privacy Policy first. | Reading the sheets submits nothing. Apple or Google sign-in exchanges an ID token for a session. | The privacy policy is reachable before sign-in. Apple, Google and email have equal prominence. No keyboard opens until email is chosen. |
 | 2 | Email (email only) | Address sent to the API and Resend | Asked only when the person chose email. |
 | 3 | Email code (email only) | Nothing kept | Confirms the address belongs to the person. Only the Debug offline fixture shows a code on screen. Apple and Google skip screens 2 and 3. |
 | 4 | Legal name | First and last name | Needed to match a payout to a person. Apple 5.1.1(iii): ask only for data the feature needs. |
@@ -53,6 +63,9 @@ Every picture is drawn in SwiftUI in [Art.swift](../../ios/Consumer/Art.swift) o
 
 | Asset | Source | Fetched |
 | --- | --- | --- |
+| Booking.com | [App Store artwork](https://apps.apple.com/us/app/booking-com-hotels-travel/id367003839) | 2026-12-26 |
+| Whole Foods Market | [App Store artwork](https://apps.apple.com/us/app/whole-foods-market/id320029256) | 2026-12-26 |
+| American Express | [Amex app artwork](https://apps.apple.com/us/app/amex/id362348516) | 2026-12-26 |
 | `brand-chatgpt` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/chatgpt.com` | 2026-12-24 |
 | `brand-claude` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/claude.ai` | 2026-12-24 |
 | `brand-gemini` | Logo.dev free download, "Logo", from `https://www.logo.dev/search/brands/gemini.google.com` | 2026-12-24 |
@@ -72,7 +85,18 @@ Every picture is drawn in SwiftUI in [Art.swift](../../ios/Consumer/Art.swift) o
 | Apple logo | The system `apple.logo` symbol, as Apple's Sign in with Apple guidelines allow. | n/a |
 | Molterra mark | `MolterraMark` in `ios/Molterra/Assets.xcassets`, already in the repo. | n/a |
 
-Each file was downloaded by hand through the page's own download dialog and checked by eye against the product's current mark. The marks identify the services a person may choose to share from; they do not imply a partnership, and their use needs sign-off from the brand owners' guidelines before a public release.
+The three new card icons use the 512-pixel artwork from the US App Store lookup. Each card changes all eight surrounding marks with it. Linked marks below use 100-pixel artwork from those US App Store listings, retrieved 2026-12-26. The others reuse the assets above.
+
+| Example | Surrounding brands in display order |
+| --- | --- |
+| Booking.com trip confirmation | Airbnb, [Delta](https://apps.apple.com/us/app/id388491656), [Expedia](https://apps.apple.com/us/app/id427916203), [United](https://apps.apple.com/us/app/id449945214), [Hilton](https://apps.apple.com/us/app/id635150066), [American Airlines](https://apps.apple.com/us/app/id382698565), [Hotels.com](https://apps.apple.com/us/app/id284971959), [Southwest](https://apps.apple.com/us/app/id344542975) |
+| Netflix cancellation | Spotify, [Hulu](https://apps.apple.com/us/app/id376510438), [Disney+](https://apps.apple.com/us/app/id1446075923), [YouTube](https://apps.apple.com/us/app/id544007664), [Paramount+](https://apps.apple.com/us/app/id530168168), [Peacock](https://apps.apple.com/us/app/id1508186374), [HBO Max](https://apps.apple.com/us/app/id1666653815), [Prime Video](https://apps.apple.com/us/app/id545519333) |
+| Whole Foods receipt | Instacart, [Kroger](https://apps.apple.com/us/app/id403901186), Target, Walmart, [Publix](https://apps.apple.com/us/app/id562794249), [Safeway](https://apps.apple.com/us/app/id521487551), [Costco](https://apps.apple.com/us/app/id535509415), [ALDI](https://apps.apple.com/us/app/id429396645) |
+| American Express purchase via Apple Pay | [Nike](https://apps.apple.com/us/app/id1095459556), [Sephora](https://apps.apple.com/us/app/id393328150), [IKEA](https://apps.apple.com/us/app/id1452164827), Starbucks, [Macy’s](https://apps.apple.com/us/app/id341036067), [Best Buy](https://apps.apple.com/us/app/id314855255), [Etsy](https://apps.apple.com/us/app/id477128284), [Zara](https://apps.apple.com/us/app/id547951480) |
+| Uber airport ride | Lyft, [Waymo](https://apps.apple.com/us/app/id1343524838), [Curb](https://apps.apple.com/us/app/id299226386), [SIXT](https://apps.apple.com/us/app/id295079411), [Blacklane](https://apps.apple.com/us/app/id524123600), [Bolt](https://apps.apple.com/us/app/id675033630), [Grab](https://apps.apple.com/us/app/id647268330), [Avis](https://apps.apple.com/us/app/id308342527) |
+| DoorDash delivery | [Uber Eats](https://apps.apple.com/us/app/id1058959277), [McDonald’s](https://apps.apple.com/us/app/id922103212), [Grubhub](https://apps.apple.com/us/app/id302920553), [Chipotle](https://apps.apple.com/us/app/id327228455), [Domino’s](https://apps.apple.com/us/app/id436491861), [Dunkin’](https://apps.apple.com/us/app/id1056813463), [Chick-fil-A](https://apps.apple.com/us/app/id488818252), [Postmates](https://apps.apple.com/us/app/id512393983) |
+
+These marks illustrate fictional examples. They imply no partnership or live integration. Check each brand’s usage rights before public release. The Apple Pay illustration shows retailers and requests no payment data or Wallet access.
 
 ## What changed in the build checks
 

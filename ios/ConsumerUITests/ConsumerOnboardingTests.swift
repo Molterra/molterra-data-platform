@@ -9,7 +9,23 @@ final class ConsumerOnboardingTests: XCTestCase {
         super.setUp()
         continueAfterFailure = false
         app.launchArguments = ["--offline-study", "--still"]
-        app.launch()
+    }
+
+    private func reveal(_ element: XCUIElement, in page: XCUIElement) {
+        // Drag in the page margin: a drag that starts on a control can toggle it.
+        let edge: CGFloat = 0.02
+        func drag(from start: CGFloat, to end: CGFloat) -> Bool {
+            let before = element.frame
+            page.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: start))
+                .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: end)))
+            return element.frame != before
+        }
+        for _ in 0..<8 {
+            let frame = element.frame, bounds = page.frame
+            if element.isHittable && bounds.contains(frame) { break }
+            let above = frame.minY < bounds.minY
+            if !drag(from: above ? 0.4 : 0.6, to: above ? 0.7 : 0.3) { break }
+        }
     }
 
     private func tap(_ name: String) {
@@ -19,21 +35,8 @@ final class ConsumerOnboardingTests: XCTestCase {
         // The action bars sit outside the scroll view. Do not drag the page to reach them.
         let pages = app.scrollViews
         let page = pages.element(boundBy: max(0, pages.count - 1))
-        // Drag in the page margin: a drag that starts on a control can toggle it.
-        let edge: CGFloat = 0.02
-        func drag(from start: CGFloat, to end: CGFloat) -> Bool {
-            let before = button.frame
-            page.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: start))
-                .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: end)))
-            return button.frame != before
-        }
         if page.exists && page.buttons.matching(named).firstMatch.exists {
-            for _ in 0..<8 {
-                let frame = button.frame, bounds = page.frame
-                if button.isHittable && bounds.contains(frame) { break }
-                let above = frame.minY < bounds.minY
-                if !drag(from: above ? 0.4 : 0.6, to: above ? 0.7 : 0.3) { break }
-            }
+            reveal(button, in: page)
         }
         button.tap()
         // A closing sheet still covers the page for a moment.
@@ -57,6 +60,9 @@ final class ConsumerOnboardingTests: XCTestCase {
     private func type(_ text: String, into name: String) {
         let field = app.textFields[name].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), name)
+        // With the software keyboard visible, a partial field can be hittable behind the action bar.
+        let page = app.scrollViews.firstMatch
+        if page.exists && !page.frame.contains(field.frame) { reveal(field, in: page) }
         field.tap()
         field.typeText(text)
     }
@@ -98,7 +104,61 @@ final class ConsumerOnboardingTests: XCTestCase {
         return tile.value as? String
     }
 
-    private let headline = "Get paid for the data you choose to share"
+    private let headline = "Start Earning today"
+    private let privacyLink = "Privacy Policy"
+
+    func testSampleOffersCycleWithoutStartingSignIn() {
+        app.launch()
+        let offer = app.buttons["exampleOffer"]
+        XCTAssertTrue(offer.waitForExistence(timeout: 5))
+        for name in ["Booking.com", "Netflix", "Whole Foods", "American Express", "Uber", "DoorDash"] {
+            XCTAssertTrue(offer.label.contains(name), offer.label)
+            XCTAssertTrue(offer.label.contains("$1"), offer.label)
+            capture(name)
+            offer.tap()
+        }
+        XCTAssertTrue(offer.label.contains("Booking.com"))
+        see(headline)
+        XCTAssertEqual(app.textFields.count, 0)
+    }
+
+    private func checkSignInDetails() {
+        see("How sign-in works")
+        for detail in ["doesn’t ask Apple", "basic profile and email", "Resend", "separate account",
+                       "coded account identifier and a session record", "even if you leave setup", "delete your account in Privacy"] {
+            let predicate = NSPredicate(format: "label CONTAINS %@", detail)
+            XCTAssertTrue(app.descendants(matching: .any).matching(predicate).firstMatch.exists, detail)
+        }
+    }
+
+    func testSignInPrivacyIsOptionalAndDoesNotStartSignIn() {
+        app.launch()
+        capture("Sign-in")
+        tap(privacyLink)
+        checkSignInDetails()
+        see("This offline demo creates no account and sends no email. Here’s how sign-in works when connected.")
+        capture("Sign-in privacy")
+        tap("Done")
+        see(headline)
+        XCTAssertEqual(app.textFields.count, 0)
+        XCTAssertEqual(app.keyboards.count, 0)
+        for method in ["Apple", "Google", "email"] {
+            XCTAssertTrue(app.buttons["Continue with \(method)"].isHittable, method)
+        }
+    }
+
+    func testSignInPrivacyWithoutOfflineFixture() {
+        // Use a regular launch so this also exercises the automatic handoff to sign-in.
+        app.launchArguments = []
+        app.launch()
+        see(headline)
+        XCTAssertEqual(app.textFields.count, 0)
+        tap(privacyLink)
+        checkSignInDetails()
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'offline demo'")).firstMatch.exists)
+        tap("Done")
+        see(headline)
+    }
 
     private func signUp(with method: String = "Apple", year: String = "1990") {
         see(headline)
@@ -138,6 +198,7 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     func testEmailPath() {
+        app.launch()
         see(headline)
         capture("Start")
         tap("Terms")
@@ -263,6 +324,7 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     func testGooglePathSkipsEmailAndBackReturnsToStart() {
+        app.launch()
         see(headline)
         tap("Continue with Google")
         see("What’s your legal name?")
@@ -290,6 +352,7 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     func testAreaSheetChangesNothingUntilConfirmed() {
+        app.launch()
         signUp(with: "Google")
         home()
         tap("Not now")
@@ -322,11 +385,13 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     func testLargeTypeKeepsEveryStepReachable() {
-        app.terminate()
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         app.launch()
         see(headline)
         capture("Large type, start")
+        tap(privacyLink)
+        see("How sign-in works")
+        tap("Done")
         tap("Continue with Google")
         type("Pat", into: "First name")
         type("Lee", into: "Last name")
@@ -361,6 +426,7 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     func testUnderEighteenStopsAndKeepsNothing() {
+        app.launch()
         let year = Calendar(identifier: .gregorian).component(.year, from: Date()) - 17
         signUp(with: "email", year: String(year))
         see("You’re not eligible right now")
@@ -372,6 +438,7 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     func testApplePathSkippingPermissionsWithEveryAreaOffStillFinishes() {
+        app.launch()
         signUp()
         home()
         finishWithEverythingOff()
@@ -393,6 +460,7 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     func testAccountDeletionReturnsToStart() {
+        app.launch()
         signUp()
         home()
         finishWithEverythingOff()
