@@ -345,6 +345,7 @@ const relationPolicies: Record<string, { app: string; reporting: string; deletio
   contributions: { app: 'INSERT', reporting: '', deletion: '', erasure: 'deleted' },
   reward_transfers: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept' },
   participant_identities: { app: 'INSERT, SELECT', reporting: '', deletion: '', erasure: 'deleted' },
+  account_setup: { app: 'INSERT, SELECT, UPDATE(choices)', reporting: '', deletion: '', erasure: 'cascades on identity deletion' },
   source_links: { app: 'INSERT, SELECT, UPDATE(unlinked_at)', reporting: '', deletion: '', erasure: 'deleted' },
   source_deliveries: { app: 'INSERT, SELECT', reporting: '', deletion: '', erasure: 'no participant data; purged after 7 days' },
   source_purchases: { app: 'INSERT, SELECT, UPDATE(offer_id)', reporting: 'SELECT(timing only)', deletion: '', erasure: 'deleted' },

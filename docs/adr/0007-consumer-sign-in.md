@@ -30,5 +30,5 @@ The Core route (`POST /v1/session`) stays until the consumer app no longer uses 
 ## Alternatives considered
 
 - Signing consumers in through Core: creates Meeting Notes workspaces and trials for consumers, has no Apple, and needs Core changes.
-- Storing the email address: simpler support and account recovery, but adds a direct identifier to a database that so far holds none.
+- Storing the email address: simpler support and account recovery, but adds another direct identifier. Optional account setup is separate from sign-in and never authorizes a Foundry export.
 - A hosted identity service: fewer lines here, but one more processor of participant identity.

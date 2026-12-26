@@ -512,6 +512,30 @@ const emailSignIn: Migration = {
   },
 };
 
+const accountSetup: Migration = {
+  async up(db) {
+    const app = sql.id(databaseRoles.app);
+    await sql`
+      CREATE TABLE account_setup (
+        participant_id uuid PRIMARY KEY REFERENCES participant_identities(participant_id) ON DELETE CASCADE,
+        terms text NOT NULL CHECK (terms = 'account-v1'),
+        first_name text NOT NULL CHECK (length(first_name) BETWEEN 1 AND 60),
+        last_name text NOT NULL CHECK (length(last_name) BETWEEN 1 AND 60),
+        birth_date date NOT NULL,
+        state text NOT NULL CHECK (state ~ '^[A-Z]{2}$'),
+        zip text NOT NULL CHECK (zip ~ '^[0-9]{5}$'),
+        areas text[] NOT NULL CHECK (areas <@ ARRAY['purchases','rides','assistants','places','bills','merchants']),
+        reward_program boolean NOT NULL,
+        precise_location boolean NOT NULL,
+        saved_at timestamptz NOT NULL DEFAULT clock_timestamp()
+      );
+      CREATE TRIGGER setup_not_erased BEFORE INSERT OR UPDATE ON account_setup
+        FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
+      GRANT SELECT, INSERT, UPDATE (areas, reward_program, precise_location, saved_at) ON account_setup TO ${app};
+    `.execute(db);
+  },
+};
+
 export async function migrate(db: Kysely<Database>): Promise<void> {
   // Kysely introspects all PostgreSQL schemas. Scope its history and lock to
   // the same schema that will own the application tables.
@@ -526,6 +550,7 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
       '003_square_source_intake': sourceIntake,
       '004_data_governance': governance,
       '005_email_sign_in': emailSignIn,
+      '006_account_setup': accountSetup,
     }) },
   });
   const { error } = await migrator.migrateToLatest();

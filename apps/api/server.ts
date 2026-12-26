@@ -5,7 +5,7 @@ import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import {
   authenticateSession, closeSession, creditSummary, decideOffer, discardEmailCode, getOffer, issueEmailCode, listOffers,
-  openDatabase, openSession, redeemEmailCode, resolveParticipant, signInSessionTtlMs, StoreError,
+  eraseParticipant, openDatabase, openSession, redeemEmailCode, resolveParticipant, signInSessionTtlMs, StoreError,
 } from '../../packages/db/index.ts';
 import type { Database, Offer, PurchaseCategory } from '../../packages/db/index.ts';
 import { coreApiOrigin, coreVerifier } from './core-identity.ts';
@@ -14,6 +14,7 @@ import {
   appleIssuer, codeDigest, emailDigest, emailIssuer, googleIssuer, newCode, normalizeEmail, signInFromEnv, signInIdentity,
 } from './sign-in.ts';
 import type { SignIn, TokenVerifier } from './sign-in.ts';
+import { parseAccount, readAccount, saveAccount } from './account.ts';
 
 const maxBodyBytes = 256;
 // Apple and Google ID tokens are one to two kilobytes.
@@ -27,6 +28,7 @@ export interface ConsumerApi {
   verifyCore: CoreVerifier;
   /** Apple, Google and email-code sign-in. Omitted: those routes answer 404. */
   signIn?: SignIn;
+  deletion?: Kysely<Database>;
 }
 
 function publicOffer(offer: Offer) {
@@ -95,7 +97,7 @@ export function parseFields<K extends string>(raw: string | null, names: readonl
   return fields as Record<K, string>;
 }
 
-export function createConsumerServer({ db, verifyCore, signIn }: ConsumerApi) {
+export function createConsumerServer({ db, verifyCore, signIn, deletion }: ConsumerApi) {
   const startSession = async (res: ServerResponse, issuer: string, value: string) => {
     const session = await openSession(db, await resolveParticipant(db, signInIdentity(signIn!.digestKey, issuer, value)), signInSessionTtlMs);
     reply(res, 201, { token: session.token, expiresAt: session.expiresAt.toISOString() });
@@ -183,6 +185,28 @@ export function createConsumerServer({ db, verifyCore, signIn }: ConsumerApi) {
       }
 
       if (await handleSignIn(req, res, path)) return;
+      if (path === '/v1/account' && signIn && deletion) {
+        const id = token ? await authenticateSession(db, token) : null;
+        if (!id || !await db.selectFrom('participant_identities').select('participant_id')
+          .where('participant_id', '=', id).where('issuer', 'in', [appleIssuer, googleIssuer, emailIssuer]).executeTakeFirst()) {
+          reply(res, 401, { error: 'sign_in_required' });
+          return;
+        }
+        if (req.method === 'DELETE') {
+          await eraseParticipant(deletion, id);
+          reply(res, 204);
+        } else if (req.method === 'GET') {
+          reply(res, 200, { account: await readAccount(db, id) });
+        } else if (req.method === 'PUT') {
+          if (!jsonType.test(req.headers['content-type'] ?? '')) { reply(res, 415, { error: 'json_required' }); return; }
+          const account = parseAccount(await readBody(req, 2048));
+          if (!account) { reply(res, 400, { error: 'invalid_input' }); return; }
+          reply(res, 200, { account: await saveAccount(db, id, account) });
+        } else {
+          reply(res, 405, { error: 'method_not_allowed' }, { Allow: 'GET, PUT, DELETE' });
+        }
+        return;
+      }
 
       const offer = offerPath.exec(path);
       const route = path === '/v1/offers' ? 'inbox' : path === '/v1/credits' ? 'credits'
@@ -238,25 +262,27 @@ async function main(): Promise<void> {
   const host = process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT || 4319);
   const db = openDatabase(url);
+  const deletion = process.env.DELETION_DATABASE_URL ? openDatabase(process.env.DELETION_DATABASE_URL) : undefined;
+  const shutdown = () => Promise.all([db.destroy(), deletion?.destroy()]);
   try {
-    await sql`SELECT 1 FROM participant_erasures, consumer_sessions, email_sign_in_codes LIMIT 0`.execute(db).catch((error: unknown) => {
+    await sql`SELECT 1 FROM participant_erasures, consumer_sessions, email_sign_in_codes, account_setup LIMIT 0`.execute(db).catch((error: unknown) => {
       // 42P01: a relation from the latest migration is missing.
       if (error && typeof error === 'object' && 'code' in error && error.code === '42P01') {
         throw Object.assign(new Error('Consumer schema is not current'), { code: 'SCHEMA_NOT_MIGRATED' });
       }
       throw error;
     });
-    const server = createConsumerServer({ db, verifyCore: coreVerifier(origin), ...(signIn ? { signIn } : {}) });
+    const server = createConsumerServer({ db, verifyCore: coreVerifier(origin), signIn, deletion });
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, host, resolve);
     });
     console.log(`Consumer API listening on http://${host}:${port}, verifying sign-ins with ${origin}`);
-    const stop = () => server.close(() => { void db.destroy(); });
+    const stop = () => server.close(() => { void shutdown(); });
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
   } catch (error) {
-    await db.destroy();
+    await shutdown();
     throw error;
   }
 }

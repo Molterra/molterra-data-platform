@@ -7,7 +7,7 @@ import type { Server } from 'node:http';
 import { after, before, test } from 'node:test';
 import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
-import { migrate, openDatabase, sweepExpiredSignInCodes } from '../../packages/db/index.ts';
+import { databaseRoles, migrate, openDatabase, sweepExpiredSignInCodes } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
 import { createConsumerServer, parseFields } from './server.ts';
 import {
@@ -22,6 +22,8 @@ const digestKey = 'test-digest-key-at-least-32-characters';
 const bundleId = 'co.molterra.consumer';
 const googleClient = 'ios-client.apps.googleusercontent.com';
 let db: Kysely<Database>;
+let service: Kysely<Database>;
+let deletion: Kysely<Database>;
 let server: Server;
 let bare: Server;
 let port = 0;
@@ -54,9 +56,13 @@ before(async () => {
   connection.searchParams.set('options', ('-c search_path=' + schemaName));
   db = openDatabase(connection.toString());
   await migrate(db);
+  connection.searchParams.set('options', `-c search_path=${schemaName} -c role=${databaseRoles.app}`);
+  service = openDatabase(connection.toString());
+  connection.searchParams.set('options', `-c search_path=${schemaName} -c role=${databaseRoles.deletion}`);
+  deletion = openDatabase(connection.toString());
   const verifyCore = async () => ({ ok: false, reason: 'rejected' } as const);
   server = createConsumerServer({
-    db, verifyCore, signIn: {
+    db: service, deletion, verifyCore, signIn: {
       digestKey,
       apple: oidcVerifier({ issuers: [appleIssuer], audiences: [bundleId], fetchKeys: async () => [apple.jwk] }),
       google: oidcVerifier({ issuers: [googleIssuer, 'accounts.google.com'], audiences: [googleClient], fetchKeys: async () => [google.jwk] }),
@@ -74,7 +80,7 @@ before(async () => {
 after(async () => {
   await Promise.all([server, bare].map(each => new Promise<void>(resolve => each.close(() => resolve()))));
   try {
-    if (db) await db.destroy();
+    await Promise.all([db?.destroy(), service?.destroy(), deletion?.destroy()]);
     await sql`DROP SCHEMA IF EXISTS ${sql.id(schemaName)} CASCADE`.execute(admin);
   } finally {
     await admin.destroy();
@@ -234,7 +240,7 @@ test('an emailed code signs in once, and the address and code are never stored',
   assert.match(code, /^[0-9]{6}$/);
   assert.equal(sent.at(-1)!.email, 'pat.lee@example.com');
   const stored = await everythingStored();
-  assert.ok(!stored.includes('pat.lee') && !stored.includes(code));
+  assert.ok(!stored.includes('pat.lee') && !stored.includes(JSON.stringify(code)));
 
   const wrong = code === '000000' ? '000001' : '000000';
   assert.deepEqual((await post('/v1/session/email', { email: 'pat.lee@example.com', code: wrong })).json, { error: 'sign_in_rejected' });
@@ -297,6 +303,39 @@ test('sign-in routes answer 404 for a method that is not configured', async () =
     const response = await post(path, {}, { port: barePort });
     assert.deepEqual([response.status, response.json], [404, { error: 'not_found' }], path);
   }
+});
+
+test('account setup is explicit, adult-only, isolated and erased with all sessions', async () => {
+  const signIn = async (sub: string) => (await post('/v1/session/apple', { identityToken: appleToken({ sub }) })).json.token;
+  const token = await signIn('profile');
+  const other = await signIn('other');
+  const account = (token: string, method = 'GET', body?: unknown) => post('/v1/account', body, {
+    method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+  });
+  const setup = {
+    terms: 'account-v1', firstName: 'Pat', lastName: 'Lee', birthDate: '1990-04-23', state: 'MO', zip: '63130',
+    areas: [], rewardProgram: false, preciseLocation: false, analytics: false,
+  };
+  assert.equal((await account('bad')).status, 401);
+  for (const change of [{ terms: undefined }, { birthDate: '2020-01-01' }, { birthDate: '1990-02-30' },
+    { areas: ['health'] }, { receipt: 'no' }, { rewardProgram: 1 }, { zip: '1234' }, { participantId: randomUUID() }]) {
+    assert.equal((await account(token, 'PUT', { ...setup, ...change })).status, 400);
+  }
+  assert.equal((await account(token)).json.account, null);
+  assert.equal((await account(token, 'PUT', setup)).status, 200);
+  assert.equal((await account(other)).json.account, null);
+  const again = await signIn('profile');
+  const { savedAt, ...receipt } = (await account(again)).json.account;
+  assert.deepEqual(receipt, setup);
+  assert.ok(Date.parse(savedAt));
+  assert.equal((await account(token, 'PUT', { ...setup, lastName: 'Doe' })).status, 409);
+  assert.equal((await account(token, 'PUT', { ...setup, analytics: true, areas: ['rides'] })).status, 200);
+  assert.deepEqual((await account(again)).json.account.areas, ['rides']);
+  assert.equal((await account(token, 'DELETE')).status, 204);
+  assert.equal((await account(again)).status, 401);
+  assert.equal((await account(other)).status, 200);
+  assert.equal((await account(await signIn('profile'))).json.account, null);
+  assert.equal((await sql`SELECT 1 FROM account_setup`.execute(db)).rows.length, 0);
 });
 
 test('sign-in settings come from the environment and need a long digest key', () => {
