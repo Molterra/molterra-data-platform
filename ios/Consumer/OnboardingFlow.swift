@@ -275,8 +275,8 @@ struct OnboardingFlow: View {
                 }
             }
         case .location:
-            page("See offers near you", "Optional. Next, iPhone asks for your permission.") {
-                LocationArt(zip: answers.zip ?? "")
+            page("Use your location?") {
+                LocationArt()
                     .frame(maxWidth: .infinity)
                 Points([
                     ("location.fill", "Used only while the app is open."),

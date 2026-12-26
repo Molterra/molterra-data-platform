@@ -34,7 +34,7 @@ Use the consumer backend from [PR #40](https://github.com/Molterra/molterra-data
 | 4 | Legal name | First and last name | Needed to match a payout to a person. Apple 5.1.1(iii): ask only for data the feature needs. |
 | 5 | Date of birth | Birth date if 18 or over | 18 and over only. An under-18 answer ends at a neutral screen, clears every earlier answer and keeps no birth date. The existing sign-in record is separate and can be removed on this screen. |
 | 6 | Home state and ZIP, typed | State, 5-digit ZIP | United States only; the state decides which privacy law applies. Apple 5.1.1(iv): a typed address is always accepted in place of location. |
-| 7 | Location: explanation, then the system When In Use prompt | Allowed, not allowed or skipped | Apple 5.1.1(iv), 5.1.5 and 5.1.2(i): explain the use first, never require location to use the app or earn a reward. **Not now** keeps the typed ZIP. |
+| 7 | Location with a sample street map. **Continue** requests When In Use permission. | Allowed, not allowed or skipped | Apple 5.1.1(iv), 5.1.5 and 5.1.2(i) cover optional location use. **Not now** keeps the typed ZIP and the same rewards. |
 | 8 | Notifications: explanation, then the system prompt | Allowed, not allowed or skipped | Apple 4.5.4 and 5.1.2(i): push is never required and is not used for advertising. **Not now** says offers wait in the inbox. |
 | 9 | Choose what to share: six life areas | For each area: on or off, time of consent, chosen connect route; for AI assistants, which ones the person uses | Apple 5.1.1(ii) and 5.1.2(i): separate consent per use. Each tile starts off and opens its own sheet showing what is collected, how, recipient, purpose, retention and the simulated reward. Choices in the sheet are staged: **Confirm** applies them, **Cancel** or swiping the sheet away changes nothing. **Share this area** and **Not now** have equal weight (Maryland 14-4707 and CCPA rules on consent bar designs that steer the answer). |
 | 10 | Privacy choices: three switches, all off | Reward program, precise location, analytics | CCPA 1798.125(b)(3): a financial incentive needs opt-in consent given after a clear description of its terms, revocable at any time, so it is its own box and not part of the Terms. CCPA treats precise geolocation as sensitive personal information and Maryland 14-4707 limits sensitive data to what is strictly necessary, so it has its own box. Analytics is optional and never affects rewards. |
@@ -58,6 +58,10 @@ Turning an area on records the choice only. No route is built, nothing is collec
 The chooser states how many areas are on ("2 areas on"). It carries no total, target, streak or warning.
 
 ## Artwork and brand marks
+
+The fixed map shows Madison Square Park and surrounding streets in New York City. A person marker and a Molterra callout illustrate sharing a type of place. There is no merchant offer or live tracking. The pulse stops for Reduce Motion, still previews and inactive scenes. The entered ZIP stays in the fallback text outside the map. Rendering the preview uses no device location, geocoding or network tiles. The attribution link opens the license page only when tapped.
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). The bundled FlatironMap artwork was rendered from [public street and building geometry](https://api.openstreetmap.org/api/0.6/map.json?bbox=-73.9941,40.7386,-73.9851,40.7448) on December 26, 2026. The map covers about 550 m across at 40.74208° N, 73.98960° W, with north tilted 14° counterclockwise. Keep the visible credit and license link with the map.
 
 Every picture is drawn in SwiftUI in [Art.swift](../../ios/Consumer/Art.swift) or is a bundled image in `ios/Consumer/Studies.xcassets`. The artwork requests nothing at run time and holds no Logo.dev token.
 

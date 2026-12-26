@@ -224,53 +224,87 @@ struct OfferArt: View {
     }
 }
 
-/// Location: a neighbourhood, an area rather than a trail, and the ZIP code that works instead.
+/// Fixed example geography. Displaying the map needs no device coordinate, ZIP lookup or tile request.
 struct LocationArt: View {
-    let zip: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    private let still = ProcessInfo.processInfo.arguments.contains("--still")
+
     var body: some View {
         Canvas(width: 350, height: 210) {
             ZStack {
-                Color.paleGreen
-                Streets().stroke(Color.white, style: StrokeStyle(lineWidth: 11, lineCap: .round))
-                Streets().stroke(Color.brandGreen.opacity(0.10), style: StrokeStyle(lineWidth: 1))
-                Circle().fill(Color.brandGreen.opacity(0.16)).frame(width: 132, height: 132).offset(x: 34, y: -18)
-                Circle().stroke(Color.brandGreen.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
-                    .frame(width: 132, height: 132).offset(x: 34, y: -18)
-                Circle().fill(Color.ink).frame(width: 26, height: 26)
-                    .overlay(Circle().fill(.white).frame(width: 9, height: 9))
-                    .shadow(color: .black.opacity(0.25), radius: 6, y: 3).offset(x: 34, y: -18)
-                HStack(spacing: 8) {
-                    Text("$0.25").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.brandGreen)
-                    Text("Offer near you").font(.system(size: 13, weight: .semibold))
+                Image("FlatironMap").resizable().scaledToFill()
+                ZStack {
+                    Circle().fill(Color.brandGreen.opacity(0.13))
+                    Circle().stroke(Color.brandGreen.opacity(0.42), lineWidth: 1)
+                    if !reduceMotion && !still && phase == .active {
+                        AreaPulse()
+                    }
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background(Color.ink, in: Circle())
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+                        .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+                    HStack(spacing: 10) {
+                        Image("MolterraMark").resizable().frame(width: 30, height: 30)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("You can earn by sharing").font(.system(size: 13.5, weight: .bold))
+                            Text("the types of places you visit.").font(.system(size: 12.5, weight: .medium))
+                        }
+                    }
+                    .fixedSize()
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .background(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 15, height: 15)
+                            .rotationEffect(.degrees(45)).offset(y: 6)
+                        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white)
+                    }
+                    .compositingGroup()
+                    .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
+                    .offset(y: -68)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 9).background(.white, in: Capsule())
-                .shadow(color: .black.opacity(0.14), radius: 10, y: 5).offset(x: -78, y: -62)
-                HStack(spacing: 6) {
-                    Text("or ZIP").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.ink.opacity(0.6))
-                    Text(zip).font(.system(size: 13, weight: .bold).monospacedDigit())
-                }
-                .padding(.horizontal, 12).padding(.vertical, 9).background(.white, in: Capsule())
-                .shadow(color: .black.opacity(0.14), radius: 10, y: 5).offset(x: 96, y: 70)
+                .frame(width: 112, height: 112)
+                .offset(x: -37, y: 6)
             }
             .foregroundStyle(Color.ink)
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
+        .accessibilityRepresentation {
+            Text("Example map. You can earn by sharing the types of places you visit.")
+        }
+        .overlay(alignment: .bottomLeading) {
+            if let url = URL(string: "https://www.openstreetmap.org/copyright") {
+                Link(destination: url) {
+                    Text("© OpenStreetMap contributors")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.ink)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(.white.opacity(0.95), in: Capsule())
+                        .frame(minHeight: 44, alignment: .bottom)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Map data and license, OpenStreetMap contributors")
+                .accessibilityIdentifier("mapAttribution")
+                .padding(.leading, 14).padding(.bottom, 8)
+            }
+        }
     }
 }
 
-private struct Streets: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let lines: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-            (-0.05, 0.30, 1.05, 0.12), (-0.05, 0.72, 1.05, 0.58), (-0.05, 1.02, 0.60, 0.92),
-            (0.16, -0.05, 0.26, 1.05), (0.46, -0.05, 0.54, 1.05), (0.78, -0.05, 0.88, 1.05),
-            (0.54, 0.64, 1.05, 0.98)
-        ]
-        for line in lines {
-            path.move(to: CGPoint(x: rect.width * line.0, y: rect.height * line.1))
-            path.addLine(to: CGPoint(x: rect.width * line.2, y: rect.height * line.3))
-        }
-        return path
+private struct AreaPulse: View {
+    @State private var expanded = false
+    var body: some View {
+        Circle().stroke(Color.brandGreen, lineWidth: 2)
+            .scaleEffect(expanded ? 1 : 0.35)
+            .opacity(expanded ? 0 : 0.55)
+            .onAppear {
+                withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) {
+                    expanded = true
+                }
+            }
     }
 }
 
