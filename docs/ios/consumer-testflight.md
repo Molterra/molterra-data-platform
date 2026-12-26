@@ -1,6 +1,6 @@
 # Molterra Data for internal TestFlight
 
-This standalone SwiftUI sample runs offline. The source connection, purchase categories and credits are simulated. Decisions last only for the session. No personal data, backend calls, third-party transfers or payouts are needed to test the flow.
+**Do not distribute this build yet.** The study remains simulated, but [connected sign-in and optional account storage](consumer-onboarding.md#connected-setup-synthetic-tests-only) require provider provisioning, an HTTPS backend, an erasure drill and privacy review before any real participant. Confirm provider revocation, abuse prevention and underage account handling first.
 
 **Use a new app record on Molterra’s existing team.** Leave `MolterraStore`, bundle `co.molterra.ios`, [App Store ID 6810521901](https://apps.apple.com/us/app/molterra-meeting-notes/id6810521901) and its testers unchanged. The app name and bundle ID are selected. The SKU and store metadata are proposed. Verify availability, membership and permissions in Apple’s portals before registration.
 
@@ -18,9 +18,9 @@ This standalone SwiftUI sample runs offline. The source connection, purchase cat
 
 1. **Product owner** — Confirm the planned public product helps participants choose, review and withdraw contributions. Compare it with the shipping meeting recorder. Document the distinct user benefit and screenshots. A renamed copy risks rejection under [App Review §§4.2–4.3](https://developer.apple.com/app-store/review/guidelines/#minimum-functionality).
 2. **Account Holder** — Check [membership](https://developer.apple.com/account/) and [App Store Connect](https://appstoreconnect.apple.com/) → Business. Review and accept any required agreements personally. Apple blocks new records while required terms are outstanding. [Agreement guidance](https://developer.apple.com/help/app-store-connect/manage-agreements/sign-and-update-agreements/)
-3. **Account Holder or Admin** — In [Identifiers](https://developer.apple.com/account/resources/identifiers/list), check for the exact ID. If available, choose **+ → App IDs → App → Explicit**. Enter the name and bundle ID above. Register without optional capabilities. The sample needs no push, microphone, background audio, Wallet or health access. [App ID instructions](https://developer.apple.com/help/account/identifiers/register-an-app-id/)
+3. **Account Holder or Admin** — In [Identifiers](https://developer.apple.com/account/resources/identifiers/list), check for the exact ID. If available, choose **+ → App IDs → App → Explicit**. Enter the name and bundle ID above. Enable Sign in with Apple. The sample needs no push, microphone, background audio, Wallet or health access. [App ID instructions](https://developer.apple.com/help/account/identifiers/register-an-app-id/)
 4. **Account Holder, Admin or App Manager** — In [Apps](https://appstoreconnect.apple.com/apps), choose **+ → New App**. Enter the proposed values, select the matching ID, limit access to the release team and create the record. Save its new Apple ID. [Apple locks the SKU at creation and the bundle ID after the first upload](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/). Resolve naming conflicts before proceeding.
-5. **Privacy owner** — Review the offline policy under **Privacy → Privacy policy**. Publish a matching accessible policy on a Molterra-controlled site and enter its URL in App Store Connect before distribution. Verify the app links to the approved policy and confirm the release build’s actual data behavior. [Privacy guidance](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage)
+5. **Privacy owner** — Review the account policy under **Privacy → Privacy policy**. Publish a matching accessible policy on a Molterra-controlled site and enter its URL in App Store Connect before distribution. Verify the app links to the approved policy and confirm the release build’s actual data behavior. [Privacy guidance](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage)
 
 ## Deliver the first internal build
 
@@ -33,15 +33,15 @@ This standalone SwiftUI sample runs offline. The source connection, purchase cat
 
 ### Beta description
 
-> Molterra Data lets you try a research invitation before sharing anything. Review the terms, choose a sample purchase category or decline the offer, and see a decision receipt. You can remove the category and keep the simulated credit for the rest of the session. This offline build uses fictional examples and requires no sign-in.
+> Molterra Data lets you try a research invitation before sharing anything. Review the terms, choose a sample purchase category or decline the offer, and see a decision receipt. You can remove the category and keep the simulated credit for the rest of the session. Sign in with Apple, Google or an emailed code. Saving setup is optional.
 
 ### Review notes for this build
 
-> Open Services → Link a source → Connect sample source → Review offer. Choose a category to enable approval, or decline without choosing one. Privacy → Remove category clears an approved category. Privacy → Reset demo starts over. The merchant link, checkout and credits are simulations. No real purchase, external account or payment is involved. This app is separate from Molterra Meeting Notes and has no access to recordings.
+> Open Services → Link a source → Connect sample source → Review offer. Choose a category to enable approval, or decline without choosing one. Privacy → Remove category clears an approved category. Privacy → Reset demo starts over. The merchant link, checkout and credits are simulations. No real purchase or payment is involved. This app is separate from Molterra Meeting Notes and has no access to recordings.
 
 ### What to Test
 
-> Try the sample with networking off. Connect the simulated source and review an offer. Can you tell what would be shared, with whom, why, for how long, when the offer expires and what the reward would be? Decline one offer and check that you earn nothing. Choose Privacy → Reset demo, reconnect the sample and accept another offer. Review the decision receipt and remove the category. Check that you receive only one simulated credit. Quit and reopen the app to confirm the session resets. Report anything unclear through TestFlight. All examples are fictional and credits have no cash value.
+> Sign in with a test account, then try the sample. Connect the simulated source and review an offer. Can you tell what would be shared, with whom, why, for how long, when the offer expires and what the reward would be? Decline one offer and check that you earn nothing. Choose Privacy → Reset demo, reconnect the sample and accept another offer. Review the decision receipt and remove the category. Check that you receive only one simulated credit. Sign out, sign in with the same method, check saved preferences and delete the test account. Report anything unclear through TestFlight. All examples are fictional and credits have no cash value.
 
 ## Before expanding access
 

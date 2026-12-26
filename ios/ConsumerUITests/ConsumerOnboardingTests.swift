@@ -8,7 +8,7 @@ final class ConsumerOnboardingTests: XCTestCase {
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
-        app.launchArguments = ["--still"]
+        app.launchArguments = ["--offline-study", "--still"]
         app.launch()
     }
 

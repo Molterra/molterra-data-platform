@@ -1,7 +1,8 @@
-"""Fail the build if the offline consumer archive gains meeting or data capabilities."""
+"""Check the consumer sign-in configuration, disclosures and separation from Meeting Notes."""
 
 import plistlib
 import sys
+from urllib.parse import urlsplit
 from pathlib import Path
 
 
@@ -23,16 +24,34 @@ require("platform", info["CFBundleSupportedPlatforms"], ["iPhoneOS"])
 require("icon", info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"], "AppIcon")
 # Onboarding shows the When In Use location prompt. No other permission text is allowed.
 require("location purpose", "ZIP code" in info["NSLocationWhenInUseUsageDescription"], True)
+client = info.get("ConsumerGoogleClientID", "")
+if client and not client.endswith(".apps.googleusercontent.com"):
+    raise SystemExit("Unexpected consumer Google client ID")
+scheme = ".".join(reversed(client.split("."))) if client else "co.molterra.consumer.unconfigured"
+require("Google callback", info["CFBundleURLTypes"], [{"CFBundleURLSchemes": [scheme]}])
+origin = info.get("ConsumerAPIOrigin", "")
+if origin:
+    url = urlsplit(origin)
+    if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
+        raise SystemExit("Consumer API must be an HTTPS origin")
 for key in info:
     if (key.endswith("UsageDescription") and key != "NSLocationWhenInUseUsageDescription") or key.startswith("Molterra") or key in {
-        "UIBackgroundModes", "CFBundleDocumentTypes", "CFBundleURLTypes", "NSAppTransportSecurity"
+        "UIBackgroundModes", "CFBundleDocumentTypes", "NSAppTransportSecurity"
     }:
-        raise SystemExit(f"Unexpected {key} in the offline build")
+        raise SystemExit(f"Unexpected {key} in the consumer build")
 
 require("privacy manifest", read(app / "PrivacyInfo.xcprivacy"), {
     "NSPrivacyTracking": False,
     "NSPrivacyTrackingDomains": [],
-    "NSPrivacyCollectedDataTypes": [],
+    "NSPrivacyCollectedDataTypes": [
+        {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataType" + kind,
+            "NSPrivacyCollectedDataTypeLinked": True,
+            "NSPrivacyCollectedDataTypeTracking": False,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+        }
+        for kind in ("Name", "EmailAddress", "UserID", "CoarseLocation", "OtherDataTypes")
+    ],
     "NSPrivacyAccessedAPITypes": [],
 })
-print("Verified Molterra Data identity and offline privacy settings.")
+print("Verified Molterra Data identity, callback and account privacy settings.")

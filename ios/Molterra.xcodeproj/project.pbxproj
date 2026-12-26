@@ -27,8 +27,10 @@
 		4C56A7F0B99CF8344235A43B /* RecordingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10DEC71C7CDFE4DBC8CF3188 /* RecordingStore.swift */; };
 		50022F8FCB1148E59D9FCF45 /* AudioImportUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC3175FA31ADAF9DE91B33F /* AudioImportUITests.swift */; };
 		518631BDC5493F1751B78E62 /* BrandResolutionCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B785330BD3FBB3A23BD26DDB /* BrandResolutionCache.swift */; };
+		535C6F3BD4C23CC0519E67F5 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 38B2612B17B592624AFEAEE4 /* GoogleSignIn */; };
 		538217D56B2FC03666EECDAA /* LogoDataCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA6B33BD68EFA1097517942 /* LogoDataCache.swift */; };
 		557194842CE3F199CD0FB4CF /* RecordingDeletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FBE5F69F3E4DF82AB06E78D /* RecordingDeletion.swift */; };
+		55A85DE7F56DFB709864988C /* ParticipantAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 017A0FF650B0270ECD1FB3CC /* ParticipantAccount.swift */; };
 		5B8381292D275837DAEA3C80 /* AudioImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC5B59CD790EB6E8706AD885 /* AudioImportView.swift */; };
 		5EBD9AAE32EEEA84DDE60FAD /* ConsumerOnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD6EDA1258CDCEE01A4A920 /* ConsumerOnboardingTests.swift */; };
 		638423108F337AFE1762326A /* Permissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8844262B536B635D4010EF71 /* Permissions.swift */; };
@@ -59,6 +61,7 @@
 		AD02DFB5D517B44B431DD219 /* AudioImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC5B59CD790EB6E8706AD885 /* AudioImportView.swift */; };
 		AD89DABE87C84914474E219C /* AudioImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29FA035FEBFFA1DC0F666BE6 /* AudioImport.swift */; };
 		AF654B294096352CDEEB9705 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 37D5BBC6A4FD6C5DDE30CDE4 /* PrivacyInfo.xcprivacy */; };
+		B1FFF27E5B82699F176B738B /* AccountAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = D47FF12A238414BDA2CAEFE3 /* AccountAPI.swift */; };
 		B3EF10F7A9C01DCDCFE77891 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84EE898952E6216F930FB9FC /* SyncEngine.swift */; };
 		BD7FB49DD5C54FFE1DD8C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BEBBF1B7CD40ED339CEAA655 /* Assets.xcassets */; };
 		BEDC2800D3FFD3BD176AC68C /* Studies.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C89B0FD16E8C934722B54C56 /* Studies.xcassets */; };
@@ -106,6 +109,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		017A0FF650B0270ECD1FB3CC /* ParticipantAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParticipantAccount.swift; sourceTree = "<group>"; };
 		036A31657B03F37B50D66C8F /* MolterraUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MolterraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		081A0D6D19C8EE2C2CB3A9AE /* Art.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Art.swift; sourceTree = "<group>"; };
 		083CD2E7016A3EF31B3B7A10 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
@@ -153,6 +157,7 @@
 		C89B0FD16E8C934722B54C56 /* Studies.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Studies.xcassets; sourceTree = "<group>"; };
 		CBD6EDA1258CDCEE01A4A920 /* ConsumerOnboardingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerOnboardingTests.swift; sourceTree = "<group>"; };
 		D43E5A6E029297D159C47A53 /* SampleStudy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleStudy.swift; sourceTree = "<group>"; };
+		D47FF12A238414BDA2CAEFE3 /* AccountAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountAPI.swift; sourceTree = "<group>"; };
 		DC5B59CD790EB6E8706AD885 /* AudioImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioImportView.swift; sourceTree = "<group>"; };
 		DCB11A88CA1C74D33EF50969 /* RecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderView.swift; sourceTree = "<group>"; };
 		E8D20F841D25110AF2193C09 /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlow.swift; sourceTree = "<group>"; };
@@ -160,6 +165,17 @@
 		F438B3FFBC6961B923F04950 /* MolterraDev.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MolterraDev.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F6F51F958AA07775EC6E4460 /* ConsumerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		771DC91C9B53154451AB4963 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				535C6F3BD4C23CC0519E67F5 /* GoogleSignIn in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		02F63D082690E4995B17E42C /* Core */ = {
@@ -200,6 +216,7 @@
 				083CD2E7016A3EF31B3B7A10 /* Components.swift */,
 				F6F51F958AA07775EC6E4460 /* ConsumerApp.swift */,
 				E8D20F841D25110AF2193C09 /* OnboardingFlow.swift */,
+				017A0FF650B0270ECD1FB3CC /* ParticipantAccount.swift */,
 				8844262B536B635D4010EF71 /* Permissions.swift */,
 				A58A0C70E1317E9B1C0CB6E1 /* PrivacyInfo.xcprivacy */,
 				C89B0FD16E8C934722B54C56 /* Studies.xcassets */,
@@ -287,6 +304,7 @@
 		FDC36A8B5A4DBA85CB4CCEB5 /* Study */ = {
 			isa = PBXGroup;
 			children = (
+				D47FF12A238414BDA2CAEFE3 /* AccountAPI.swift */,
 				A182E6052A8294549914AB64 /* Onboarding.swift */,
 				D43E5A6E029297D159C47A53 /* SampleStudy.swift */,
 			);
@@ -356,6 +374,7 @@
 			buildPhases = (
 				DA52E0D0EE24F8F6B5CBB880 /* Sources */,
 				8E3DF1C46BA227A44633899C /* Resources */,
+				771DC91C9B53154451AB4963 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -363,6 +382,7 @@
 			);
 			name = MolterraConsumer;
 			packageProductDependencies = (
+				38B2612B17B592624AFEAEE4 /* GoogleSignIn */,
 			);
 			productName = MolterraConsumer;
 			productReference = C7995407917188C1AE1115E6 /* MolterraConsumer.app */;
@@ -425,6 +445,9 @@
 			);
 			mainGroup = 7D9B74EE9FF436479BC6A18B;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				778A52E8602D4634AB878B7D /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = ABC66043A53C67B27BC5CB7A /* Products */;
 			projectDirPath = "";
@@ -568,11 +591,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1FFF27E5B82699F176B738B /* AccountAPI.swift in Sources */,
 				C1DE04258B0B842D4313464A /* Art.swift in Sources */,
 				3CCC461A48136F1DD9EE06EE /* Components.swift in Sources */,
 				91A7AD9B8BD570DA2778C933 /* ConsumerApp.swift in Sources */,
 				9729E3D783FCCC0BAE7C915E /* Onboarding.swift in Sources */,
 				EA5DFC3AB06B41CF6D91A536 /* OnboardingFlow.swift in Sources */,
+				55A85DE7F56DFB709864988C /* ParticipantAccount.swift in Sources */,
 				638423108F337AFE1762326A /* Permissions.swift in Sources */,
 				ECF3FBE0596C36E87CA0D0A9 /* SampleStudy.swift in Sources */,
 			);
@@ -637,9 +662,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Consumer.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CONSUMER_API_ORIGIN = "";
+				CONSUMER_GOOGLE_CLIENT_ID = "";
+				CONSUMER_GOOGLE_SCHEME = co.molterra.consumer.unconfigured;
 				DEVELOPMENT_TEAM = HPCAZT5385;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Consumer.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Molterra Data";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Molterra Data uses your location while the app is open to show offers near you. You can skip this and use your ZIP code instead.";
@@ -698,9 +728,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Consumer.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CONSUMER_API_ORIGIN = "";
+				CONSUMER_GOOGLE_CLIENT_ID = "";
+				CONSUMER_GOOGLE_SCHEME = co.molterra.consumer.unconfigured;
 				DEVELOPMENT_TEAM = HPCAZT5385;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Consumer.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Molterra Data";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Molterra Data uses your location while the app is open to show offers near you. You can skip this and use your ZIP code instead.";
@@ -979,6 +1014,25 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		778A52E8602D4634AB878B7D /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS.git";
+			requirement = {
+				kind = exactVersion;
+				version = 9.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		38B2612B17B592624AFEAEE4 /* GoogleSignIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 778A52E8602D4634AB878B7D /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignIn;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = EFC1C48D3FFC6BAB30E9EF1A /* Project object */;
 }

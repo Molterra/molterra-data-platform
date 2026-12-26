@@ -1,0 +1,145 @@
+import Foundation
+
+struct AccountSetup: Codable, Equatable {
+    let terms: String
+    let firstName, lastName, birthDate, state, zip: String
+    var areas: [String]
+    var rewardProgram, preciseLocation, analytics: Bool
+    var savedAt: String?
+
+    init(first: String, last: String, answers: Onboarding) throws {
+        guard let birth = answers.birth, let home = answers.state, let match = Onboarding.state(matching: home),
+              let zip = answers.zip else { throw AccountError.invalid }
+        terms = "account-v1"
+        firstName = first.trimmingCharacters(in: .whitespacesAndNewlines)
+        lastName = last.trimmingCharacters(in: .whitespacesAndNewlines)
+        birthDate = String(format: "%04d-%02d-%02d", birth.year ?? 0, birth.month ?? 0, birth.day ?? 0)
+        state = match.code
+        self.zip = zip
+        areas = answers.areas.keys.map(\.rawValue).sorted()
+        rewardProgram = answers.rewardProgram
+        preciseLocation = answers.preciseLocation
+        analytics = answers.analytics
+    }
+
+    func restored(for signIn: Onboarding.SignIn) throws -> Onboarding {
+        var answers = Onboarding()
+        switch signIn {
+        case .apple: answers.choose(.apple)
+        case .google: answers.choose(.google)
+        case .email(let address): guard answers.signIn(email: address) else { throw AccountError.invalid }
+        }
+        let date = birthDate.split(separator: "-").map(String.init)
+        guard terms == "account-v1", date.count == 3,
+              answers.setName(first: firstName, last: lastName),
+              answers.setBirth(month: date[1], day: date[2], year: date[0], now: Date()) == .adult,
+              answers.setHome(state: state, zip: zip) else { throw AccountError.invalid }
+        for key in areas {
+            guard let area = Onboarding.LifeArea(rawValue: key) else { throw AccountError.invalid }
+            answers.turnOn(area, at: Date())
+        }
+        answers.rewardProgram = rewardProgram
+        answers.preciseLocation = preciseLocation
+        answers.analytics = analytics
+        return answers
+    }
+}
+
+enum AccountError: LocalizedError {
+    case configuration, invalid, rejected, unavailable, expired, conflict
+
+    var errorDescription: String? {
+        switch self {
+        case .configuration: return "Sign-in isn’t set up for this build."
+        case .invalid: return "Check your details and try again."
+        case .rejected: return "That sign-in didn’t work. Try again or request a new code."
+        case .unavailable: return "Molterra couldn’t connect. Please try again."
+        case .expired: return "Your session ended. Sign in again."
+        case .conflict: return "Setup changed elsewhere. Your edits weren’t saved. Sign in again to load the latest choices."
+        }
+    }
+}
+
+final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+struct AccountAPI {
+    struct Session: Decodable { let token: String }
+    struct Terms: Decodable { let version, notice: String }
+    struct Response: Decodable { let account: AccountSetup?; let accountTerms: Terms }
+    private struct Saved: Decodable { let account: AccountSetup }
+    private let origin: URL
+    private let transport: URLSession
+
+    init(origin: String, transport: URLSession = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)) throws {
+        guard let url = URL(string: origin), let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil, url.path.isEmpty || url.path == "/" else { throw AccountError.configuration }
+        var secure = url.scheme == "https"
+        #if DEBUG
+        if url.scheme == "http" && host == "127.0.0.1" { secure = true }
+        #endif
+        guard secure else { throw AccountError.configuration }
+        self.origin = url
+        self.transport = transport
+    }
+
+    private func call(_ method: String, _ path: String, token: String? = nil, data: Data? = nil, status: Int) async throws -> Data {
+        var request = URLRequest(url: origin.appendingPathComponent("v1/" + path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = method
+        request.httpBody = data
+        request.httpShouldHandleCookies = false
+        if data != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (bytes, response) = try await transport.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case status: return bytes
+        case 400: throw AccountError.invalid
+        case 401: throw token == nil ? AccountError.rejected : AccountError.expired
+        case 404: throw AccountError.configuration
+        case 409: throw AccountError.conflict
+        default: throw AccountError.unavailable
+        }
+    }
+
+    func requestCode(_ email: String) async throws {
+        _ = try await call("POST", "session/email/code", data: JSONEncoder().encode(["email": email]), status: 202)
+    }
+
+    func signIn(_ method: Onboarding.SignIn, proof: String) async throws -> String {
+        let path: String, body: [String: String]
+        switch method {
+        case .apple: path = "apple"; body = ["identityToken": proof]
+        case .google: path = "google"; body = ["idToken": proof]
+        case .email(let email): path = "email"; body = ["email": email, "code": proof]
+        }
+        let result = try await call("POST", "session/" + path, data: JSONEncoder().encode(body), status: 201)
+        let token = try JSONDecoder().decode(Session.self, from: result).token
+        guard token.hasPrefix("mcs_"), token.count == 47 else { throw AccountError.unavailable }
+        return token
+    }
+
+    func account(_ token: String) async throws -> Response {
+        let bytes = try await call("GET", "account", token: token, status: 200)
+        let result = try JSONDecoder().decode(Response.self, from: bytes)
+        guard result.accountTerms.version == "account-v1", !result.accountTerms.notice.isEmpty else { throw AccountError.invalid }
+        return result
+    }
+
+    func save(_ setup: AccountSetup, token: String) async throws -> AccountSetup {
+        let data = try JSONEncoder().encode(setup)
+        guard var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw AccountError.invalid }
+        body["acceptAccountStorage"] = true
+        let bytes = try await call("PUT", "account", token: token, data: JSONSerialization.data(withJSONObject: body), status: 200)
+        let saved = try JSONDecoder().decode(Saved.self, from: bytes).account
+        guard saved.savedAt != nil else { throw AccountError.unavailable }
+        return saved
+    }
+
+    func end(_ token: String, erase: Bool) async throws {
+        _ = try await call("DELETE", erase ? "account" : "session", token: token, status: 204)
+    }
+}

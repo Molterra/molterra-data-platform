@@ -10,9 +10,9 @@
 
 ## Make and test a change
 
-Open `ios/Molterra.xcodeproj`, choose **MolterraConsumer**, select an iPhone simulator and press **Run**. Choose **Link a source → Connect sample source → Review offer**. Try both decisions, resetting in Privacy between runs. This session uses no account or server. [Apple registration and internal beta instructions](../docs/ios/consumer-testflight.md)
+Open `ios/Molterra.xcodeproj`, choose **MolterraConsumer**, select an iPhone simulator and press **Run**. For the offline sample, add `--offline-study` to the Debug launch arguments. Otherwise configure [consumer sign-in](../docs/ios/consumer-onboarding.md#connected-setup-synthetic-tests-only) first. [Apple registration and internal beta instructions](../docs/ios/consumer-testflight.md)
 
-The consumer target includes only `Consumer/` and the shared brand asset catalog. The five study illustrations come from [the participant design](https://github.com/Molterra/molterra-data-platform/tree/aaf89d5b9f79d7209e91c7f874156733d67559a5/design/participant-mvp/art). Keep the privacy manifest synchronized with any future SDKs or data processing.
+The consumer target uses `Consumer/`, its own property list and entitlement, Google Sign-In and the shared brand asset catalog. The five study illustrations come from [the participant design](https://github.com/Molterra/molterra-data-platform/tree/aaf89d5b9f79d7209e91c7f874156733d67559a5/design/participant-mvp/art). Keep the privacy manifest synchronized with any future SDKs or data processing.
 
 If you add or rename files or change target settings, update `ios/project.yml` as needed. From the repository root, run `xcodegen generate --spec ios/project.yml` with XcodeGen 2.48.0 and commit the resulting project and shared schemes. Xcode Cloud reads these files directly from Git. [XcodeGen 2.48.0](https://github.com/yonaskolb/XcodeGen/releases/tag/2.48.0)
 

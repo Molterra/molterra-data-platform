@@ -1,18 +1,28 @@
 # Molterra Data sign-up
 
-Sign-up starts on one screen with three ways in, then asks one question per screen with a progress bar and **Back** on every step. Everything in this build is simulated and stays in memory on the phone: no account, sign-in, email, link or network call is made, and quitting the app clears every answer. Code: [OnboardingFlow.swift](../../ios/Consumer/OnboardingFlow.swift), artwork in [Art.swift](../../ios/Consumer/Art.swift), rules and receipt in [Onboarding.swift](../../ios/Consumer/Study/Onboarding.swift).
+Sign-up starts on one screen with three ways in, then asks one question per screen with a progress bar and **Back** on every step. Sign-in and optional profile saving require the consumer API. The study, source links and credits are simulations. Code: [OnboardingFlow.swift](../../ios/Consumer/OnboardingFlow.swift), artwork in [Art.swift](../../ios/Consumer/Art.swift), rules and receipt in [Onboarding.swift](../../ios/Consumer/Study/Onboarding.swift).
 
 This page records the rule each screen was built against. It is an engineering note, not legal advice; the items under [Open for counsel](#open-for-counsel) need a lawyer before real data or money is involved.
+
+## Connected setup (synthetic tests only)
+
+Use the consumer backend from [PR #40](https://github.com/Molterra/molterra-data-platform/pull/40). Configure native sign-in and the matching deletion role. Do not deploy this against real users yet. No Core account, workspace, session or keys are used.
+
+- Set `CONSUMER_API_ORIGIN` to the HTTPS consumer origin at build time. Unconfigured builds report an error, never an automatic demo login. For Debug in Simulator only, `--local-consumer` selects `http://127.0.0.1:4319`. `--offline-study` instead selects the original in-memory UI fixture (no network, demo code). Neither option enables a Release bypass.
+- Enable Sign in with Apple on the consumer identifier, refresh signing profiles and set the server audience to `co.molterra.consumer`. Apple supplies an identity token through AuthenticationServices; no contact scopes are requested.
+- Configure a Google iOS OAuth client for that same bundle. Set `CONSUMER_GOOGLE_CLIENT_ID` and `CONSUMER_GOOGLE_SCHEME` (the dot-separated components of the client ID in reverse order). The official Google Sign-In SDK presents the flow and receives the callback. Only the ID token goes to the consumer API. No provider secrets or Foundry tokens belong on the phone.
+- A sign-in creates a pseudonymous account, including when setup is abandoned. Consumer tokens stay in memory. Relaunch requires sign-in using the same method; providers are not linked. Sign out revokes the active session. Deletion uses the authenticated account endpoint and returns to the start only after success. The server retains accounting records separately.
+- On **Review**, read the API's `account-v1` notice and choose **Save setup to my account** or **Continue without saving**. Only explicit save transmits legal name, birth date, state, ZIP, selected area keys and reward, location and analytics choices. Storage is for eligibility and restoring setup until deletion, with no research grant or reward. Subsequent Privacy edits to saved choices commit on Done. Device prompts, simulated routes, assistant names and study content stay local. Neither sign-in nor saving publishes a Foundry event.
 
 ## Screens
 
 | # | Screen | Captures | Rule behind it |
 | --- | --- | --- | --- |
-| 1 | Start: **Continue with Apple**, **Continue with Google**, **Continue with email**, links to Terms and Privacy Policy | Sign-in method (demo) | Apple 5.1.1(v): features that do not need an account work without one, so the offer terms are readable first. Apple 5.1.1(i): the privacy policy is reachable before any data is asked for. Apple 4.8: Sign in with Apple is offered with equal weight beside Google and email. No keyboard opens until email is chosen. |
-| 2 | Email (email only) | Email (demo) | Asked only when the person chose email. |
-| 3 | Email code (email only) | Nothing kept | Confirms the address belongs to the person. The demo shows the code on screen and sends no email. Apple and Google skip screens 2 and 3. |
+| 1 | Start: **Continue with Apple**, **Continue with Google**, **Continue with email**, links to Terms and Privacy Policy | Sign-in method; Apple or Google ID token exchanged for a session | Apple 5.1.1(v): features that do not need an account work without one, so the offer terms are readable first. Apple 5.1.1(i): the privacy policy is reachable before any data is asked for. Apple 4.8: Sign in with Apple is offered with equal weight beside Google and email. No keyboard opens until email is chosen. |
+| 2 | Email (email only) | Address sent to the API and Resend | Asked only when the person chose email. |
+| 3 | Email code (email only) | Nothing kept | Confirms the address belongs to the person. Only the Debug offline fixture shows a code on screen. Apple and Google skip screens 2 and 3. |
 | 4 | Legal name | First and last name | Needed to match a payout to a person. Apple 5.1.1(iii): ask only for data the feature needs. |
-| 5 | Date of birth | Birth date if 18 or over | 18 and over only. An under-18 answer ends at a neutral screen, clears every earlier answer and keeps no birth date. The question does not hint at the cut-off before the answer. |
+| 5 | Date of birth | Birth date if 18 or over | 18 and over only. An under-18 answer ends at a neutral screen, clears every earlier answer and keeps no birth date. The existing sign-in record is separate and can be removed on this screen. |
 | 6 | Home state and ZIP, typed | State, 5-digit ZIP | United States only; the state decides which privacy law applies. Apple 5.1.1(iv): a typed address is always accepted in place of location. |
 | 7 | Location: explanation, then the system When In Use prompt | Allowed, not allowed or skipped | Apple 5.1.1(iv), 5.1.5 and 5.1.2(i): explain the use first, never require location to use the app or earn a reward. **Not now** keeps the typed ZIP. |
 | 8 | Notifications: explanation, then the system prompt | Allowed, not allowed or skipped | Apple 4.5.4 and 5.1.2(i): push is never required and is not used for advertising. **Not now** says offers wait in the inbox. |
@@ -39,7 +49,7 @@ The chooser states how many areas are on ("2 areas on"). It carries no total, ta
 
 ## Artwork and brand marks
 
-Every picture is drawn in SwiftUI in [Art.swift](../../ios/Consumer/Art.swift) or is a bundled image in `ios/Consumer/Studies.xcassets`. The app requests nothing at run time and holds no Logo.dev token.
+Every picture is drawn in SwiftUI in [Art.swift](../../ios/Consumer/Art.swift) or is a bundled image in `ios/Consumer/Studies.xcassets`. The artwork requests nothing at run time and holds no Logo.dev token.
 
 | Asset | Source | Fetched |
 | --- | --- | --- |
@@ -67,19 +77,19 @@ Each file was downloaded by hand through the page's own download dialog and chec
 ## What changed in the build checks
 
 - The app now carries `NSLocationWhenInUseUsageDescription`, needed for the system location prompt. [check-consumer-archive.py](../../ios/check-consumer-archive.py) allows that one key, requires its text to mention the ZIP fallback and still rejects every other `*UsageDescription` key.
-- The privacy manifest is still empty and the check still requires that. Apple's manifest lists data that leaves the device; this build sends nothing, reads no location and uses no required-reason API. It must change in the same pull request that first transmits any sign-up answer.
+- The app manifest declares linked name, email, user ID, coarse location (ZIP) and other account data for app functionality, not tracking. The archive check verifies this list and the single Google callback scheme. Review SDK disclosures and traffic before beta.
 - Notifications use the local authorization request only. There is no push entitlement and no remote registration.
 
 ## Follow-ups, not built
 
 - **Age category for app stores.** Texas SB 2420 and Utah 13-76-202 put age-category duties on apps. Apple's Declared Age Range API is the intended way to receive the age category; the typed birth date here does not satisfy those laws on its own.
-- Real Sign in with Apple, real Google sign-in, a real emailed code, a server account, persistence across launches and server-side deletion.
+- Provider configuration and verification on real devices, provider revocation, account linking, secure session restoration and hosted erasure tests.
 - Real connect routes for each life area.
 - Gating simulated credit on the reward-program box. The sample offer in the app still credits $0.25 whether or not the box is ticked.
 
 ## Open for counsel
 
-- **COPPA.** Whether a neutral age screen plus keeping nothing is enough, and whether a repeat attempt in the same session or after relaunch must be blocked.
+- **COPPA.** Whether the sign-in record created before age screening is permissible, and whether a repeat attempt in the same session or after relaunch must be blocked.
 - **Other states' location rules.** Opt-in and notice duties for precise location outside California and Maryland.
 - **Tax forms for real payouts.** What identity and tax information must be collected, and when.
 - **Apple 5.1.2(i).** Its limit on sharing data collected in the app with third parties, and how that bounds who may receive consented data.
