@@ -789,9 +789,7 @@ struct AreaSheet: View {
                             Text("Which assistants do you use?").font(.title3.bold())
                             VStack(spacing: 8) {
                                 ForEach(Onboarding.Assistant.allCases, id: \.self) { assistant in
-                                    AssistantChip(assistant: assistant, picked: assistants.contains(assistant)) {
-                                        if assistants.remove(assistant) == nil { assistants.insert(assistant) }
-                                    }
+                                    AssistantChip(assistant: assistant, assistants: $assistants)
                                 }
                             }
                         }
@@ -829,29 +827,30 @@ struct AreaSheet: View {
 }
 
 struct AssistantChip: View {
-    let assistant: Onboarding.Assistant, picked: Bool, action: () -> Void
+    let assistant: Onboarding.Assistant
+    @Binding var assistants: Set<Onboarding.Assistant>
+
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                if let brand = assistant.brand {
-                    BrandMark(brand: brand, size: 34)
-                } else {
-                    Image(systemName: "ellipsis").font(.subheadline.weight(.bold)).frame(width: 34, height: 34)
-                        .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
-                        .accessibilityHidden(true)
-                }
-                Text(assistant.rawValue).font(.body.weight(.semibold))
-                Spacer(minLength: 0)
-                Image(systemName: picked ? "checkmark.circle.fill" : "circle").font(.title3)
-                    .foregroundStyle(picked ? Color.brandGreen : Color.primary.opacity(0.3)).accessibilityHidden(true)
+        HStack(spacing: 10) {
+            if let brand = assistant.brand {
+                BrandMark(brand: brand, size: 34)
+            } else {
+                Image(systemName: "ellipsis").font(.subheadline.weight(.bold)).frame(width: 34, height: 34)
+                    .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
+                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, 12).frame(minHeight: 56)
-            .background(Color.tile, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary, lineWidth: picked ? 1.5 : 0))
+            Text(assistant.rawValue).font(.body.weight(.semibold)).accessibilityHidden(true)
+            Spacer(minLength: 0)
+            // Only the native switch changes consent; the rest of the row is a safe scroll surface.
+            Toggle(assistant.rawValue, isOn: Binding(
+                get: { assistants.contains(assistant) },
+                set: { enabled in
+                    if enabled { assistants.insert(assistant) } else { assistants.remove(assistant) }
+                }
+            )).labelsHidden().tint(Color.brandGreen).accessibilityLabel(assistant.rawValue)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(assistant.rawValue).accessibilityValue(picked ? "Ticked" : "Not ticked")
-        .accessibilityAddTraits(picked ? .isSelected : [])
+        .padding(.horizontal, 12).frame(minHeight: 56)
+        .background(Color.tile, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
