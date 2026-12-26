@@ -138,7 +138,7 @@ struct Onboarding: Equatable {
     private(set) var method: Method?
     private(set) var signIn: SignIn?
     private(set) var name: String?
-    private(set) var birth: Date?
+    private(set) var birth: DateComponents?
     private(set) var ineligible = false
     private(set) var state: String?
     private(set) var zip: String?
@@ -237,7 +237,7 @@ struct Onboarding: Equatable {
             ineligible = true
             return .underAge
         }
-        birth = date
+        birth = parts
         return .adult
     }
 
@@ -293,7 +293,7 @@ struct Onboarding: Equatable {
     }
 
     /// Every answer and choice, in the order it was asked.
-    func receipt(calendar: Calendar = Calendar(identifier: .gregorian), demo: Bool = true) -> [Line] {
+    func receipt(demo: Bool = true) -> [Line] {
         var lines: [Line] = []
         func add(_ section: Section, _ title: String, _ value: String) {
             lines.append(Line(section: section, title: title, value: value))
@@ -307,8 +307,7 @@ struct Onboarding: Equatable {
         }
         add(.account, "Terms and Privacy Policy", signIn == nil ? "Not shown" : "Shown at sign-up")
         add(.you, "Legal name", name ?? "Not given")
-        if let birth {
-            let parts = calendar.dateComponents([.year, .month, .day], from: birth)
+        if let parts = birth {
             add(.you, "Date of birth",
                 String(format: "%02d/%02d/%04d · 18 or over", parts.month ?? 0, parts.day ?? 0, parts.year ?? 0))
         } else {

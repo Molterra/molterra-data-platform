@@ -62,6 +62,17 @@ private final class MockAPI: URLProtocol {
 }
 
 final class AccountAPITests: XCTestCase {
+    func testBirthdayStaysACivilDateAfterTravel() throws {
+        var answers = Onboarding()
+        var east = Calendar(identifier: .gregorian)
+        east.timeZone = TimeZone(secondsFromGMT: 14 * 3600)!
+        XCTAssertEqual(answers.setBirth(month: "1", day: "1", year: "1991", now: Date(), calendar: east), .adult)
+        XCTAssertTrue(answers.setHome(state: "CA", zip: "90210"))
+        let setup = try AccountSetup(first: "Pat", last: "Lee", answers: answers)
+        XCTAssertEqual(setup.birthDate, "1991-01-01")
+        XCTAssertTrue(answers.receipt().contains { $0.value == "01/01/1991 · 18 or over" })
+    }
+
     func testNoInsecureOrAmbiguousOrigins() {
         for origin in ["", "http://example.com", "https://a@b.com", "https://example.com/path", "https://example.com?q"] {
             XCTAssertThrowsError(try AccountAPI(origin: origin))

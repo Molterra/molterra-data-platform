@@ -13,8 +13,7 @@ struct AccountSetup: Codable, Equatable {
         terms = "account-v1"
         firstName = first.trimmingCharacters(in: .whitespacesAndNewlines)
         lastName = last.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: birth)
-        birthDate = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        birthDate = String(format: "%04d-%02d-%02d", birth.year ?? 0, birth.month ?? 0, birth.day ?? 0)
         state = match.code
         self.zip = zip
         areas = answers.areas.keys.map(\.rawValue).sorted()

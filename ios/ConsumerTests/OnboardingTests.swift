@@ -112,7 +112,7 @@ final class OnboardingTests: XCTestCase {
         answers.notifications = .denied
         answers.turnOn(.purchases, at: now)
         answers.rewardProgram = true
-        let receipt = Dictionary(uniqueKeysWithValues: answers.receipt(calendar: calendar).map { ($0.title, $0.value) })
+        let receipt = Dictionary(uniqueKeysWithValues: answers.receipt().map { ($0.title, $0.value) })
         XCTAssertEqual(receipt["Sign-in"], "Email (demo) · pat@example.com")
         XCTAssertEqual(receipt["Legal name"], "Pat Lee")
         XCTAssertEqual(receipt["Date of birth"], "04/23/1990 · 18 or over")
