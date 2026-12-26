@@ -4,6 +4,12 @@ Sign-up starts on one screen with three ways in, then asks one question per scre
 
 This page records the rule each screen was built against. It is an engineering note, not legal advice; the items under [Open for counsel](#open-for-counsel) need a lawyer before real data or money is involved.
 
+## Before sign-in
+
+Tap **Signing in won’t sync your activity** to compare the three methods without starting sign-in. **Done** or swiping down returns to the same page. The offline demo identifies itself in the sheet. It creates no account and sends no email.
+
+In a connected build, [Apple](https://developer.apple.com/documentation/signinwithapple/authenticating-users-with-sign-in-with-apple) verifies the account without a request for contact details. Google Sign-In uses its standard profile and email scopes. The app requests no [additional Google API access](https://developers.google.com/identity/sign-in/ios/api-access). Email sign-in uses Resend for code delivery. Each method identifies a separate account. Sign-in alone never saves setup answers, links an activity source or approves a study offer.
+
 ## Connected setup (synthetic tests only)
 
 Use the consumer backend from [PR #40](https://github.com/Molterra/molterra-data-platform/pull/40). Configure native sign-in and the matching deletion role. Do not deploy this against real users yet. No Core account, workspace, session or keys are used.
@@ -18,7 +24,7 @@ Use the consumer backend from [PR #40](https://github.com/Molterra/molterra-data
 
 | # | Screen | Captures | Rule behind it |
 | --- | --- | --- | --- |
-| 1 | Start: **Continue with Apple**, **Continue with Google**, **Continue with email**, links to Terms and Privacy Policy | Sign-in method; Apple or Google ID token exchanged for a session | Apple 5.1.1(v): features that do not need an account work without one, so the offer terms are readable first. Apple 5.1.1(i): the privacy policy is reachable before any data is asked for. Apple 4.8: Sign in with Apple is offered with equal weight beside Google and email. No keyboard opens until email is chosen. |
+| 1 | Start with Apple, Google or email. Review sign-in details, Terms and Privacy Policy first. | Reading the sheets submits nothing. Apple or Google sign-in exchanges an ID token for a session. | The privacy policy is reachable before sign-in. Apple, Google and email have equal prominence. No keyboard opens until email is chosen. |
 | 2 | Email (email only) | Address sent to the API and Resend | Asked only when the person chose email. |
 | 3 | Email code (email only) | Nothing kept | Confirms the address belongs to the person. Only the Debug offline fixture shows a code on screen. Apple and Google skip screens 2 and 3. |
 | 4 | Legal name | First and last name | Needed to match a payout to a person. Apple 5.1.1(iii): ask only for data the feature needs. |

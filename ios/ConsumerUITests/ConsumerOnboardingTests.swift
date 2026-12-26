@@ -99,6 +99,37 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     private let headline = "Get paid for the data you choose to share"
+    private let privacyLink = "Signing in won’t sync your activity."
+
+    func testSignInPrivacyIsOptionalAndDoesNotStartSignIn() {
+        capture("Sign-in")
+        tap(privacyLink)
+        see("Sign-in & privacy")
+        see("This offline demo creates no account and sends no email. Here’s how sign-in works when connected.")
+        capture("Sign-in privacy")
+        tap("Done")
+        see(headline)
+        XCTAssertEqual(app.textFields.count, 0)
+        XCTAssertEqual(app.keyboards.count, 0)
+        for method in ["Apple", "Google", "email"] {
+            XCTAssertTrue(app.buttons["Continue with \(method)"].isHittable, method)
+        }
+    }
+
+    func testSignInPrivacyWithoutOfflineFixture() {
+        app.terminate()
+        app.launchArguments = ["--still"]
+        app.launch()
+        tap(privacyLink)
+        see("Sign-in & privacy")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'offline demo'")).firstMatch.exists)
+        for detail in ["doesn’t ask Apple", "basic profile and email", "Resend", "coded ID", "approve a study offer"] {
+            let predicate = NSPredicate(format: "label CONTAINS %@", detail)
+            XCTAssertTrue(app.descendants(matching: .any).matching(predicate).firstMatch.exists, detail)
+        }
+        tap("Done")
+        see(headline)
+    }
 
     private func signUp(with method: String = "Apple", year: String = "1990") {
         see(headline)
@@ -327,6 +358,9 @@ final class ConsumerOnboardingTests: XCTestCase {
         app.launch()
         see(headline)
         capture("Large type, start")
+        tap(privacyLink)
+        see("Sign-in & privacy")
+        tap("Done")
         tap("Continue with Google")
         type("Pat", into: "First name")
         type("Lee", into: "Last name")

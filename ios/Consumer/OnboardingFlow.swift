@@ -6,7 +6,7 @@ struct OnboardingFlow: View {
     let finish: () -> Void
 
     private enum Sheet: String, Identifiable {
-        case terms, policy
+        case signIn, terms, policy
         var id: String { rawValue }
     }
     private enum Field { case email, code, first, last, month, day, year, state, zip }
@@ -66,6 +66,7 @@ struct OnboardingFlow: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         switch item {
+                        case .signIn: SignInPrivacy(demo: account.demo)
                         case .terms: TermsText()
                         case .policy: PolicyText()
                         }
@@ -159,12 +160,24 @@ struct OnboardingFlow: View {
                     Wordmark().padding(.top, 10)
                     if !size.isAccessibilitySize {
                         OfferArt().accessibilityHidden(true)
-                            .frame(height: min(340, max(150, proxy.size.height - 450))).frame(maxWidth: .infinity)
+                            .frame(height: min(340, max(150, proxy.size.height - 480))).frame(maxWidth: .infinity)
                             .padding(.top, 6).layoutPriority(-1)
                     }
                     Text("Get paid for the data you choose to share")
                         .font(.largeTitle.bold()).tracking(-1.2).accessibilityAddTraits(.isHeader)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+                    Button { sheet = .signIn } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "lock.fill").accessibilityHidden(true)
+                            Text("Signing in won’t sync your activity.")
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            Image(systemName: "chevron.right").font(.caption.bold()).accessibilityHidden(true)
+                        }
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Color.explanation)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("See what Apple, Google and email sign-in share with Molterra.")
                     Spacer(minLength: 12)
                     VStack(spacing: 10) {
                         SignInButton(.apple) { choose(.apple) }
@@ -508,6 +521,54 @@ struct StepPage<Content: View, Actions: View>: View {
     }
 }
 
+private struct SignInMark: View {
+    let method: Onboarding.Method
+
+    var body: some View {
+        Group {
+            switch method {
+            case .apple: Image(systemName: "apple.logo").font(.title3)
+            case .google: Image("google-g").resizable().scaledToFit().frame(width: 22, height: 22)
+            case .email: Image(systemName: "envelope.fill").font(.body)
+            }
+        }.frame(width: 28).accessibilityHidden(true)
+    }
+}
+
+private struct SignInPrivacy: View {
+    let demo: Bool
+
+    var body: some View {
+        Heading("Sign-in & privacy")
+        if demo {
+            Text("This offline demo creates no account and sends no email. Here’s how sign-in works when connected.")
+                .foregroundStyle(Color.explanation)
+        }
+        VStack(alignment: .leading, spacing: 16) {
+            method(.apple, "Apple confirms your identity. Molterra doesn’t ask Apple for your name or email.")
+            method(.google, "Google may share your basic profile and email. We don’t request access to your inbox, calendar or search history.")
+            method(.email, "Molterra sends your address to Resend to deliver a one-time code.")
+        }
+        Divider()
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Your account").font(.headline)
+            Text("Each method creates a separate account. Molterra keeps a coded ID and a session record even if you leave setup. You can delete your account in Privacy.")
+            Text("You decide separately whether to save your setup or approve a study offer.")
+        }
+    }
+
+    private func method(_ method: Onboarding.Method, _ description: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            SignInMark(method: method)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(method.rawValue).font(.headline)
+                Text(description).foregroundStyle(Color.explanation)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Apple, Google and email carry the same weight: one height, one shape, each with its own mark.
 struct SignInButton: View {
     let method: Onboarding.Method, action: () -> Void
@@ -523,13 +584,7 @@ struct SignInButton: View {
                 Text("Continue with \(method == .email ? "email" : method.rawValue)").font(.headline)
                     .frame(maxWidth: .infinity).padding(.horizontal, 44)
                 HStack {
-                    Group {
-                        switch method {
-                        case .apple: Image(systemName: "apple.logo").font(.title3)
-                        case .google: Image("google-g").resizable().scaledToFit().frame(width: 22, height: 22)
-                        case .email: Image(systemName: "envelope.fill").font(.body)
-                        }
-                    }.frame(width: 28).accessibilityHidden(true)
+                    SignInMark(method: method)
                     Spacer()
                 }
             }
