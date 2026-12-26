@@ -11,6 +11,7 @@ const fields = ['terms', 'acceptAccountStorage', 'firstName', 'lastName', 'birth
 type Account = {
   terms: 'account-v1'; firstName: string; lastName: string; birthDate: string; state: string; zip: string;
   areas: string[]; rewardProgram: boolean; preciseLocation: boolean; analytics: boolean;
+  savedAt?: string;
 };
 
 function adult(date: string, now: Date) {
@@ -28,7 +29,8 @@ export function parseAccount(raw: string | null): Account | null {
   try { input = JSON.parse(raw); } catch { return null; }
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const value = input as Record<string, unknown>;
-  if (Object.keys(value).length !== fields.length || !fields.every(key => Object.hasOwn(value, key))) return null;
+  const count = fields.length + Number(typeof value.savedAt === 'string');
+  if (Object.keys(value).length !== count || !fields.every(key => Object.hasOwn(value, key))) return null;
   if (value.terms !== accountTerms.version || value.acceptAccountStorage !== true || ![value.firstName, value.lastName].every(name =>
     typeof name === 'string' && name === name.trim() && /^[\p{L}\p{M} .’'-]{1,60}$/u.test(name) && /\p{L}/u.test(name))
     || typeof value.birthDate !== 'string' || !adult(value.birthDate, new Date())
@@ -42,10 +44,10 @@ export function parseAccount(raw: string | null): Account | null {
 }
 
 export async function readAccount(db: Kysely<Database>, id: string) {
-  const result = await sql<Account & { savedAt: Date }>`
+  const result = await sql<Account & { savedAt: string }>`
     SELECT terms, first_name AS "firstName", last_name AS "lastName", to_char(birth_date, 'YYYY-MM-DD') AS "birthDate",
       state, zip, areas, reward_program AS "rewardProgram", precise_location AS "preciseLocation",
-      analytics_enabled AS analytics, saved_at AS "savedAt"
+      analytics_enabled AS analytics, to_char(saved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "savedAt"
     FROM account_setup JOIN participants ON id = participant_id WHERE participant_id = ${id}`.execute(db);
   return result.rows[0] ?? null;
 }
@@ -68,6 +70,7 @@ export async function saveAccount(db: Kysely<Database>, id: string, input: Accou
   return db.transaction().execute(async tx => {
     await lockParticipant(tx, id, false);
     const prior = await readAccount(tx, id);
+    if (prior?.savedAt !== input.savedAt) throw new StoreError('conflict', 'Setup changed on another device');
     if (prior && (['firstName', 'lastName', 'birthDate', 'state', 'zip'] as const).some(key => prior[key] !== input[key])) {
       throw new StoreError('conflict', 'Profile already saved');
     }
@@ -76,7 +79,8 @@ export async function saveAccount(db: Kysely<Database>, id: string, input: Accou
       VALUES (${id}, ${input.terms}, ${input.firstName}, ${input.lastName}, ${input.birthDate}, ${input.state},
         ${input.zip}, ${input.areas}, ${input.rewardProgram}, ${input.preciseLocation})
       ON CONFLICT (participant_id) DO UPDATE SET areas = excluded.areas, reward_program = excluded.reward_program,
-        precise_location = excluded.precise_location, saved_at = clock_timestamp()`.execute(tx);
+        precise_location = excluded.precise_location,
+        saved_at = greatest(clock_timestamp(), account_setup.saved_at + interval '1 microsecond')`.execute(tx);
     await tx.updateTable('participants').set({ analytics_enabled: input.analytics }).where('id', '=', id).execute();
     if (!input.analytics) {
       await tx.deleteFrom('analytics_outbox').where('participant_id', '=', id).where('sent_at', 'is', null).execute();

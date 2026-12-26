@@ -54,7 +54,7 @@ Signing keys are cached, refetched for an unknown key ID at most once a minute, 
 {"terms":"account-v1","acceptAccountStorage":true,"firstName":"Pat","lastName":"Lee","birthDate":"1990-04-23","state":"MO","zip":"63130","areas":[],"rewardProgram":false,"preciseLocation":false,"analytics":false}
 ```
 
-`areas` contains only selected names from `purchases`, `rides`, `assistants`, `places`, `bills`, `merchants`. This is a setup preference, **not** an offer approval or permission to publish a record to Foundry.
+For edits, include the exact `savedAt` string from the last successful read or save. Missing or stale versions on an existing account return `409`; never automatically replay a stale consent over a newer change. `areas` contains only selected names from `purchases`, `rides`, `assistants`, `places`, `bills`, `merchants`. This is a setup preference, **not** an offer approval or permission to publish a record to Foundry.
 
 ## Endpoints
 

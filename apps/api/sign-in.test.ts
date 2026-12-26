@@ -340,9 +340,14 @@ test('account setup is explicit, adult-only, isolated and erased with all sessio
   const { savedAt, ...receipt } = (await account(again)).json.account;
   assert.deepEqual(receipt, setup);
   assert.ok(Date.parse(savedAt));
-  assert.equal((await account(token, 'PUT', { ...accepted, lastName: 'Doe' })).status, 409);
-  assert.equal((await account(token, 'PUT', { ...accepted, analytics: true, areas: ['rides'] })).status, 200);
+  assert.equal((await account(token, 'PUT', { ...accepted, savedAt, lastName: 'Doe' })).status, 409);
+  assert.equal((await account(token, 'PUT', { ...accepted, savedAt, analytics: true, areas: ['rides'] })).status, 200);
   assert.deepEqual((await account(again)).json.account.areas, ['rides']);
+  const latest = (await account(again)).json.account.savedAt;
+  assert.equal((await account(again, 'PUT', { ...accepted, savedAt: latest })).status, 200);
+  assert.equal((await account(token, 'PUT', { ...accepted, savedAt: latest, analytics: true })).status, 409);
+  assert.equal((await account(token, 'PUT', { ...accepted, analytics: true })).status, 409);
+  assert.equal((await account(token)).json.account.analytics, false);
   assert.equal((await account(token, 'DELETE')).status, 204);
   assert.equal((await account(again)).status, 401);
   assert.equal((await account(other)).status, 200);
