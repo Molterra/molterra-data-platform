@@ -7,10 +7,13 @@ import { sweepRetention } from './governance.ts';
 
 export { openDatabase } from './schema.ts';
 export { databaseRoles, migrate } from './migrations.ts';
-export { authenticateSession, closeSession, creditSummary, openSession, purgeExpiredSessions, resolveParticipant, sessionTtlMs } from './participants.ts';
+export {
+  authenticateSession, closeSession, creditSummary, discardEmailCode, emailCodeTtlMs, issueEmailCode, openSession,
+  purgeExpiredSessions, redeemEmailCode, resolveParticipant, sessionTtlMs, signInSessionTtlMs,
+} from './participants.ts';
 export type { ConsumerSession, CreditSummary, VerifiedIdentity } from './participants.ts';
 export type { AnalyticsEvent, ContributionAccessPurpose, Database, PurchaseCategory } from './schema.ts';
-export { eraseParticipant, readContributions, retentionAlerts, retentionStatus, sweepExpiredSessions, sweepRetention, sweepSourceDeliveries } from './governance.ts';
+export { eraseParticipant, readContributions, retentionAlerts, retentionStatus, sweepExpiredSessions, sweepExpiredSignInCodes, sweepRetention, sweepSourceDeliveries } from './governance.ts';
 export type { Erasure, RetentionStatus, RetentionSweep } from './governance.ts';
 
 export interface Offer {

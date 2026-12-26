@@ -481,6 +481,61 @@ const governance: Migration = {
   },
 };
 
+// Email sign-in keeps keyed digests only: never the address or the code. One live code per address.
+const emailSignIn: Migration = {
+  async up(db) {
+    const { schema } = await db.selectNoFrom(sql<string>`current_schema()`.as('schema')).executeTakeFirstOrThrow();
+    const path = sql`SET search_path = ${sql.id(schema)}, pg_temp`;
+    const app = sql.id(databaseRoles.app);
+    const deletion = sql.id(databaseRoles.deletion);
+    await sql`
+      CREATE TABLE email_sign_in_codes (
+        email_digest text PRIMARY KEY CHECK (email_digest ~ '^[0-9a-f]{64}$'),
+        code_digest text NOT NULL CHECK (code_digest ~ '^[0-9a-f]{64}$'),
+        attempts_left smallint NOT NULL CHECK (attempts_left >= 0),
+        sent_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        expires_at timestamptz NOT NULL,
+        CHECK (expires_at > sent_at)
+      );
+      CREATE INDEX email_sign_in_codes_expiry ON email_sign_in_codes (expires_at);
+
+      CREATE FUNCTION purge_expired_sign_in_codes() RETURNS bigint
+        LANGUAGE sql VOLATILE SECURITY DEFINER ${path} AS $$
+        WITH gone AS (DELETE FROM email_sign_in_codes WHERE expires_at <= clock_timestamp() RETURNING 1)
+        SELECT count(*) FROM gone
+      $$;
+      REVOKE ALL ON FUNCTION purge_expired_sign_in_codes() FROM PUBLIC;
+      GRANT SELECT, INSERT, DELETE ON email_sign_in_codes TO ${app};
+      GRANT UPDATE (code_digest, attempts_left, sent_at, expires_at) ON email_sign_in_codes TO ${app};
+      GRANT EXECUTE ON FUNCTION purge_expired_sign_in_codes() TO ${deletion};
+    `.execute(db);
+  },
+};
+
+const accountSetup: Migration = {
+  async up(db) {
+    const app = sql.id(databaseRoles.app);
+    await sql`
+      CREATE TABLE account_setup (
+        participant_id uuid PRIMARY KEY REFERENCES participant_identities(participant_id) ON DELETE CASCADE,
+        terms text NOT NULL CHECK (terms = 'account-v1'),
+        first_name text NOT NULL CHECK (length(first_name) BETWEEN 1 AND 60),
+        last_name text NOT NULL CHECK (length(last_name) BETWEEN 1 AND 60),
+        birth_date date NOT NULL,
+        state text NOT NULL CHECK (state ~ '^[A-Z]{2}$'),
+        zip text NOT NULL CHECK (zip ~ '^[0-9]{5}$'),
+        areas text[] NOT NULL CHECK (areas <@ ARRAY['purchases','rides','assistants','places','bills','merchants']),
+        reward_program boolean NOT NULL,
+        precise_location boolean NOT NULL,
+        saved_at timestamptz NOT NULL DEFAULT clock_timestamp()
+      );
+      CREATE TRIGGER setup_not_erased BEFORE INSERT OR UPDATE ON account_setup
+        FOR EACH ROW EXECUTE FUNCTION reject_erased_participant();
+      GRANT SELECT, INSERT, UPDATE (areas, reward_program, precise_location, saved_at) ON account_setup TO ${app};
+    `.execute(db);
+  },
+};
+
 export async function migrate(db: Kysely<Database>): Promise<void> {
   // Kysely introspects all PostgreSQL schemas. Scope its history and lock to
   // the same schema that will own the application tables.
@@ -494,6 +549,8 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
       '002_participant_identity': participantIdentity,
       '003_square_source_intake': sourceIntake,
       '004_data_governance': governance,
+      '005_email_sign_in': emailSignIn,
+      '006_account_setup': accountSetup,
     }) },
   });
   const { error } = await migrator.migrateToLatest();

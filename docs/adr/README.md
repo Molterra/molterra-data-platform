@@ -9,3 +9,4 @@ One file per decision that is expensive to reverse. Copy [0000-template.md](0000
 | [0003](0003-postgres-operational-foundry-ontology.md) | Postgres for consent and money; Foundry for the ontology and analysis | Proposed |
 | [0004](0004-ontology-as-code.md) | Define the Foundry ontology in TypeScript | Proposed |
 | [0005](0005-app-never-calls-foundry.md) | The iPhone app never calls Foundry | Proposed |
+| [0007](0007-consumer-sign-in.md) | The consumer API verifies Apple, Google and email-code sign-ins itself | Proposed |
