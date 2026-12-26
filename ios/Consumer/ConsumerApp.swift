@@ -25,7 +25,7 @@ private struct Root: View {
                     signedUp = false
                 }
             } else if opening && !reduceMotion && !voiceOver {
-                openingWordmark
+                OpeningLogo { opening = false }
             } else {
                 OnboardingFlow(answers: $answers) { signedUp = true }
                     .onAppear { opening = false }
@@ -45,21 +45,46 @@ private struct Root: View {
             Button("OK") { account.error = nil }
         } message: { Text(account.error ?? "") }
     }
+}
 
-    private var openingWordmark: some View {
+private struct OpeningLogo: View {
+    private struct Phase {
+        let scale, offset, blur: CGFloat
+        let opacity: Double
+
+        static let entering = Phase(scale: 0.96, offset: 5, blur: 4, opacity: 0)
+        static let resting = Phase(scale: 1, offset: 0, blur: 0, opacity: 1)
+        static let dissolving = Phase(scale: 1.035, offset: -6, blur: 9, opacity: 0)
+    }
+
+    @State private var phase = Phase.entering
+    let finish: () -> Void
+
+    var body: some View {
         Wordmark(large: true)
             .foregroundStyle(.black)
             .saturation(0).contrast(1.3)
             .lineLimit(1).minimumScaleFactor(0.65)
             .padding(.horizontal, 28)
+            .compositingGroup()
+            .scaleEffect(phase.scale)
+            .offset(y: phase.offset)
+            .blur(radius: phase.blur)
+            .opacity(phase.opacity)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.ivory)
             .ignoresSafeArea()
             .contentShape(Rectangle())
-            .onTapGesture { opening = false }
+            .onTapGesture(perform: finish)
             .task {
-                do { try await Task.sleep(for: .milliseconds(2500)) } catch { return }
-                withAnimation(.easeInOut(duration: 0.28)) { opening = false }
+                do {
+                    withAnimation(.smooth(duration: 0.56)) { phase = .resting }
+                    try await Task.sleep(for: .seconds(2))
+                    withAnimation(.easeInOut(duration: 0.68)) { phase = .dissolving }
+                    // Fade the lettering almost completely before the sign-in headline appears.
+                    try await Task.sleep(for: .milliseconds(530))
+                    withAnimation(.easeInOut(duration: 0.52)) { finish() }
+                } catch { return }
             }
     }
 }
