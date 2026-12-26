@@ -3,7 +3,11 @@ import { lockParticipant, StoreError, type Database } from '../../packages/db/in
 
 const states = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));
 const areas = new Set(['purchases', 'rides', 'assistants', 'places', 'bills', 'merchants']);
-const fields = ['terms', 'firstName', 'lastName', 'birthDate', 'state', 'zip', 'areas', 'rewardProgram', 'preciseLocation', 'analytics'];
+export const accountTerms = {
+  version: 'account-v1',
+  notice: 'Molterra will save your legal name, birth date, home state, ZIP, selected areas and reward, precise location and analytics choices with the time you save them. We use them to check eligibility and restore setup until you delete your account. No payment or research sharing is involved. You can skip saving.',
+} as const;
+const fields = ['terms', 'acceptAccountStorage', 'firstName', 'lastName', 'birthDate', 'state', 'zip', 'areas', 'rewardProgram', 'preciseLocation', 'analytics'];
 type Account = {
   terms: 'account-v1'; firstName: string; lastName: string; birthDate: string; state: string; zip: string;
   areas: string[]; rewardProgram: boolean; preciseLocation: boolean; analytics: boolean;
@@ -25,7 +29,7 @@ export function parseAccount(raw: string | null): Account | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const value = input as Record<string, unknown>;
   if (Object.keys(value).length !== fields.length || !fields.every(key => Object.hasOwn(value, key))) return null;
-  if (value.terms !== 'account-v1' || ![value.firstName, value.lastName].every(name =>
+  if (value.terms !== accountTerms.version || value.acceptAccountStorage !== true || ![value.firstName, value.lastName].every(name =>
     typeof name === 'string' && name === name.trim() && /^[\p{L}\p{M} .’'-]{1,60}$/u.test(name) && /\p{L}/u.test(name))
     || typeof value.birthDate !== 'string' || !adult(value.birthDate, new Date())
     || typeof value.state !== 'string' || !states.has(value.state)

@@ -317,19 +317,24 @@ test('account setup is explicit, adult-only, isolated and erased with all sessio
     areas: [], rewardProgram: false, preciseLocation: false, analytics: false,
   };
   assert.equal((await account('bad')).status, 401);
-  for (const change of [{ terms: undefined }, { birthDate: '2020-01-01' }, { birthDate: '1990-02-30' },
+  const terms = (await account(token)).json.accountTerms;
+  assert.equal(terms.version, setup.terms);
+  assert.match(terms.notice, /legal name, birth date/);
+  const accepted = { ...setup, acceptAccountStorage: true };
+  for (const change of [{ acceptAccountStorage: false }, { acceptAccountStorage: undefined },
+    { terms: undefined }, { birthDate: '2020-01-01' }, { birthDate: '1990-02-30' },
     { areas: ['health'] }, { receipt: 'no' }, { rewardProgram: 1 }, { zip: '1234' }, { participantId: randomUUID() }]) {
-    assert.equal((await account(token, 'PUT', { ...setup, ...change })).status, 400);
+    assert.equal((await account(token, 'PUT', { ...accepted, ...change })).status, 400);
   }
   assert.equal((await account(token)).json.account, null);
-  assert.equal((await account(token, 'PUT', setup)).status, 200);
+  assert.equal((await account(token, 'PUT', accepted)).status, 200);
   assert.equal((await account(other)).json.account, null);
   const again = await signIn('profile');
   const { savedAt, ...receipt } = (await account(again)).json.account;
   assert.deepEqual(receipt, setup);
   assert.ok(Date.parse(savedAt));
-  assert.equal((await account(token, 'PUT', { ...setup, lastName: 'Doe' })).status, 409);
-  assert.equal((await account(token, 'PUT', { ...setup, analytics: true, areas: ['rides'] })).status, 200);
+  assert.equal((await account(token, 'PUT', { ...accepted, lastName: 'Doe' })).status, 409);
+  assert.equal((await account(token, 'PUT', { ...accepted, analytics: true, areas: ['rides'] })).status, 200);
   assert.deepEqual((await account(again)).json.account.areas, ['rides']);
   assert.equal((await account(token, 'DELETE')).status, 204);
   assert.equal((await account(again)).status, 401);

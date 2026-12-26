@@ -14,7 +14,7 @@ import {
   appleIssuer, codeDigest, emailDigest, emailIssuer, googleIssuer, newCode, normalizeEmail, signInFromEnv, signInIdentity,
 } from './sign-in.ts';
 import type { SignIn, TokenVerifier } from './sign-in.ts';
-import { parseAccount, readAccount, saveAccount } from './account.ts';
+import { accountTerms, parseAccount, readAccount, saveAccount } from './account.ts';
 
 const maxBodyBytes = 256;
 // Apple and Google ID tokens are one to two kilobytes.
@@ -196,7 +196,7 @@ export function createConsumerServer({ db, verifyCore, signIn, deletion }: Consu
           await eraseParticipant(deletion, id);
           reply(res, 204);
         } else if (req.method === 'GET') {
-          reply(res, 200, { account: await readAccount(db, id) });
+          reply(res, 200, { account: await readAccount(db, id), accountTerms });
         } else if (req.method === 'PUT') {
           if (!jsonType.test(req.headers['content-type'] ?? '')) { reply(res, 415, { error: 'json_required' }); return; }
           const account = parseAccount(await readBody(req, 2048));

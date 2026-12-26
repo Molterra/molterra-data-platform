@@ -46,12 +46,12 @@ Signing keys are cached, refetched for an unknown key ID at most once a minute, 
 
 `/v1/account` is only for native Apple, Google or email sessions, not Core. It is disabled unless `DELETION_DATABASE_URL` points at the same database with the separate deletion role. Use synthetic accounts only until the identity, retention, provider revocation and deployment reviews are complete. Never log request bodies or authorization headers.
 
-- `GET` returns `{"account":null}` until setup is saved. A saved account includes the fields below and the server's `savedAt` timestamp.
+- `GET` returns `accountTerms` (the version and participant-facing notice) and `account` (null until saved). Display that notice before asking for storage permission, separate from sign-in. Only send `acceptAccountStorage: true` on an explicit save. A saved account includes the fields below except the acceptance flag, plus the server's `savedAt` timestamp.
 - `PUT` with JSON (2 KB maximum) records the account after the person explicitly elects to save it. The identity fields are immutable thereafter (`409` if changed); subsequent saves replace the choice snapshot. Missing fields, unknown fields, unknown areas, duplicates, invalid dates or ages outside 18–120 return `400`. No location coordinates, device permissions, assistant names or source content are accepted.
 - `DELETE` erases the authenticated participant through the existing erasure routine, including the profile, sign-in link and every session. No participant ID is accepted as an input. The existing ledger and external erasure limits still apply. `DELETE /v1/session` only signs out.
 
 ```json
-{"terms":"account-v1","firstName":"Pat","lastName":"Lee","birthDate":"1990-04-23","state":"MO","zip":"63130","areas":[],"rewardProgram":false,"preciseLocation":false,"analytics":false}
+{"terms":"account-v1","acceptAccountStorage":true,"firstName":"Pat","lastName":"Lee","birthDate":"1990-04-23","state":"MO","zip":"63130","areas":[],"rewardProgram":false,"preciseLocation":false,"analytics":false}
 ```
 
 `areas` contains only selected names from `purchases`, `rides`, `assistants`, `places`, `bills`, `merchants`. This is a setup preference, **not** an offer approval or permission to publish a record to Foundry.
