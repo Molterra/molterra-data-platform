@@ -102,6 +102,7 @@ These marks illustrate fictional examples. They imply no partnership or live int
 
 - The app now carries `NSLocationWhenInUseUsageDescription`, needed for the system location prompt. [check-consumer-archive.py](../../ios/check-consumer-archive.py) allows that one key, requires its text to mention the ZIP fallback and still rejects every other `*UsageDescription` key.
 - The app manifest declares linked name, email, user ID, coarse location (ZIP) and other account data for app functionality, not tracking. The archive check verifies this list and the single Google callback scheme. Review SDK disclosures and traffic before beta.
+- The notification preview cycles through DoorDash, YouTube, Uber, Whole Foods, Netflix and Booking.com every 3.5 seconds. VoiceOver, Reduce Motion, inactive scenes and `--still` pause automatic changes. Each fictional $1 offer uses a bundled logo. Tapping the card advances the example without linking an account, sending a notification or granting credit. Only **Continue** requests authorization. **Not now** skips the prompt.
 - Notifications use the local authorization request only. There is no push entitlement and no remote registration.
 
 ## Follow-ups, not built

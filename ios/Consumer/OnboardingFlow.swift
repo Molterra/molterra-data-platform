@@ -293,7 +293,7 @@ struct OnboardingFlow: View {
                 Action("Not now", secondary: true) { answers.location = .skipped; advance() }
             }
         case .notifications:
-            page("Know when an offer arrives", "Optional. Next, iPhone asks for your permission.") {
+            page("Know when an offer arrives") {
                 NotificationArt().frame(maxWidth: .infinity)
                 Points([
                     ("clock.fill", "Most offers expire in 24 hours. A notification tells you one has arrived."),

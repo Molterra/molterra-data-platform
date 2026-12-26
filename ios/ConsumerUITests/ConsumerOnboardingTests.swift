@@ -255,6 +255,17 @@ final class ConsumerOnboardingTests: XCTestCase {
 
         see("Know when an offer arrives")
         capture("Notifications")
+        XCTAssertFalse(app.staticTexts["Optional. Next, iPhone asks for your permission."].exists)
+        let preview = app.buttons["notificationExample"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        for (name, item) in [("DoorDash", "Delivery receipt"), ("YouTube", "Premium renewal"),
+                             ("Uber", "Airport ride receipt"), ("Whole Foods", "Grocery receipt"),
+                             ("Netflix", "Subscription cancellation"), ("Booking.com", "Trip confirmation")] {
+            XCTAssertTrue(preview.label.contains("\(name), \(item), $1"), preview.label)
+            preview.tap()
+        }
+        XCTAssertTrue(preview.label.contains("DoorDash"))
+        XCTAssertTrue(app.buttons["Not now"].isHittable)
         tap("Continue")
         answerPrompt("Allow", named: "Notifications system prompt")
 
