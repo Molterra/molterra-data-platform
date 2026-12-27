@@ -9,6 +9,7 @@ import {
 } from '../../packages/db/index.ts';
 import type { Database, Offer, PurchaseCategory } from '../../packages/db/index.ts';
 import { coreApiOrigin, coreVerifier } from './core-identity.ts';
+import { shoppingAvailable, shoppingOffer } from './shopping.ts';
 import type { CoreVerifier } from './core-identity.ts';
 
 const maxBodyBytes = 256;
@@ -107,14 +108,20 @@ export function createConsumerServer({ db, verifyCore }: ConsumerApi) {
       }
 
       const offer = offerPath.exec(path);
-      const route = path === '/v1/offers' ? 'inbox' : path === '/v1/credits' ? 'credits'
+      const route = path === '/v1/shopping-offer' ? 'shopping' : path === '/v1/offers' ? 'inbox' : path === '/v1/credits' ? 'credits'
         : offer ? (offer[2] ? 'decision' : 'offer') : null;
       if (!route) { reply(res, 404, { error: 'not_found' }); return; }
-      const expected = route === 'decision' ? 'POST' : 'GET';
+      const expected = route === 'decision' || route === 'shopping' ? 'POST' : 'GET';
       if (req.method !== expected) { reply(res, 405, { error: 'method_not_allowed' }, { Allow: expected }); return; }
       const participantId = token ? await authenticateSession(db, token) : null;
       if (!participantId) { reply(res, 401, { error: 'sign_in_required' }); return; }
 
+      if (route === 'shopping') {
+        if (await readBody(req) !== '') { reply(res, 400, { error: 'invalid_input' }); return; }
+        if (!await shoppingAvailable(db)) { reply(res, 503, { error: 'study_unavailable' }); return; }
+        reply(res, 200, publicOffer(await shoppingOffer(db, participantId)));
+        return;
+      }
       if (route === 'inbox') {
         reply(res, 200, { offers: (await listOffers(db, participantId)).map(publicOffer) });
         return;

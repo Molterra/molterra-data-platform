@@ -46,10 +46,11 @@ struct AccountSetup: Codable, Equatable {
 }
 
 enum AccountError: LocalizedError {
-    case configuration, invalid, rejected, unavailable, expired, conflict
+    case configuration, invalid, rejected, unavailable, expired, conflict, offerClosed
 
     var errorDescription: String? {
         switch self {
+        case .offerClosed: return "This offer is no longer available. Request a new one to continue."
         case .configuration: return "Sign-in isn’t set up for this build."
         case .invalid: return "Check your details and try again."
         case .rejected: return "That sign-in didn’t work. Try again or request a new code."
@@ -101,6 +102,7 @@ struct AccountAPI {
         case 401: throw token == nil ? AccountError.rejected : AccountError.expired
         case 404: throw AccountError.configuration
         case 409: throw AccountError.conflict
+        case 410: throw AccountError.offerClosed
         default: throw AccountError.unavailable
         }
     }
@@ -137,6 +139,38 @@ struct AccountAPI {
         let saved = try JSONDecoder().decode(Saved.self, from: bytes).account
         guard saved.savedAt != nil else { throw AccountError.unavailable }
         return saved
+    }
+
+    private func decodeOffer(_ bytes: Data) throws -> ShoppingOffer {
+        let decoder = JSONDecoder()
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let value = try decoder.singleValueContainer().decode(String.self)
+            guard let date = format.date(from: value) else { throw AccountError.invalid }
+            return date
+        }
+        return try decoder.decode(ShoppingOffer.self, from: bytes)
+    }
+
+    func shoppingOffer(token: String) async throws -> ShoppingOffer {
+        let data = try await call("POST", "shopping-offer", token: token, status: 200)
+        let offer = try decodeOffer(data)
+        try offer.check(at: Date())
+        return offer
+    }
+
+    func share(_ category: PurchaseCategory, offer: ShoppingOffer, token: String) async throws {
+        try offer.check(at: Date())
+        // The API checks the literal two-key order to reject duplicate fields.
+        let body = Data(#"{"decision":"accept","category":"\#(category.rawValue)"}"#.utf8)
+        do {
+            let path = "offers/" + offer.offerId.uuidString.lowercased() + "/decision"
+            let data = try await call("POST", path, token: token, data: body, status: 200)
+            guard try decodeOffer(data).confirms(offer) else { throw AccountError.unavailable }
+        } catch AccountError.conflict {
+            throw AccountError.offerClosed
+        }
     }
 
     func end(_ token: String, erase: Bool) async throws {

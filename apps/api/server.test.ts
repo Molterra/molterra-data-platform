@@ -8,6 +8,8 @@ import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { createOffer, decideOffer, listOffers, migrate, openDatabase, resolveParticipant } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
+import { shoppingOffer } from './shopping.ts';
+import { databaseRoles, eraseParticipant } from '../../packages/db/index.ts';
 import { coreApiOrigin, coreVerifier } from './core-identity.ts';
 import type { CoreVerification } from './core-identity.ts';
 import { createConsumerServer, parseDecision } from './server.ts';
@@ -257,4 +259,60 @@ test('the Core verifier asks Core /me and trusts only its user ID', async () => 
   for (const value of ['http://api.molterra.co', 'https://api.molterra.co/v1', 'https://user:pw@api.molterra.co', 'https://api.molterra.co/?x=1', 'ftp://x']) {
     assert.throws(() => coreApiOrigin(value), value);
   }
+});
+
+test('shopping review is bodyless, session scoped and requires the Foundry writer', async () => {
+  const path = '/v1/shopping-offer';
+  coreUsers.set('shopping-api', randomUUID());
+  const token = await signIn('shopping-api');
+  assert.equal((await call('POST', path)).status, 401);
+  assert.equal((await call('GET', path, json(token))).status, 405);
+  assert.equal((await call('POST', path, json(token), '{"message":"private"}')).status, 400);
+  assert.equal((await call('POST', path, json(token), '{"category":"dining"}')).status, 400);
+  const quote = await call('POST', path, json(token));
+  if (!('foundrySync' in databaseRoles)) {
+    assert.deepEqual(quote.json, { error: 'study_unavailable' });
+    assert.equal(quote.status, 503);
+    assert.deepEqual((await call('GET', '/v1/offers', json(token))).json.offers, []);
+    return;
+  }
+  assert.equal(quote.status, 200);
+  assert.equal(quote.json.status, 'pending');
+  assert.deepEqual(quote.json.terms.fields, ['purchase_category']);
+  const id = quote.json.offerId;
+  const approve = () => call('POST', '/v1/offers/' + id + '/decision', json(token), '{"decision":"accept","category":"groceries"}');
+  const operations = async () => (await sql<{ operation: string }>`
+    SELECT operation FROM foundry_outbox WHERE record_id = ${id} ORDER BY seq`.execute(db)).rows.map(row => row.operation);
+  assert.deepEqual(await operations(), []);
+  for (const result of await Promise.all([approve(), approve()])) assert.equal(result.status, 200);
+  assert.deepEqual(await operations(), ['upsert']);
+  await eraseParticipant(db, await resolveParticipant(db, { issuer, subject: coreUsers.get('shopping-api')! }));
+  assert.deepEqual(await operations(), ['upsert', 'delete']);
+});
+
+test('a shopping quote survives retries across devices, keeps accounts separate and bounds simulated rewards', async () => {
+  const subject = randomUUID();
+  coreUsers.set('shopping-a', subject);
+  coreUsers.set('shopping-b', randomUUID());
+  const alice = await signIn('shopping-a'), bob = await signIn('shopping-b');
+  const participantId = await resolveParticipant(db, { issuer, subject });
+  const quote = () => shoppingOffer(db, participantId);
+  const first = await quote();
+  const concurrent = await Promise.all(Array.from({ length: 6 }, quote));
+  assert.ok(concurrent.every(o => o.id === first.id && o.status === 'pending'));
+  assert.equal(first.expiresAt.getUTCHours(), 0);
+  assert.equal((await call('GET', '/v1/credits', json(alice))).json.balanceCents, 0);
+  const body = '{"decision":"accept","category":"transport"}';
+  const path = '/v1/offers/' + first.id + '/decision';
+  assert.equal((await call('POST', path, json(bob), body)).status, 404);
+  assert.equal((await call('POST', path, json(alice), body)).json.status, 'accepted');
+  assert.equal((await call('POST', path, json(alice), body)).json.status, 'accepted');
+  assert.equal((await call('GET', '/v1/credits', json(alice))).json.balanceCents, 25);
+  for (let i = 1; i < 6; i++) {
+    const next = await quote();
+    assert.notEqual(next.id, first.id);
+    await decideOffer(db, { participantId, offerId: next.id, decision: 'decline' });
+  }
+  await assert.rejects(quote(), { code: 'expired' });
+  assert.equal((await call('GET', '/v1/credits', json(alice))).json.balanceCents, 25);
 });

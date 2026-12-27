@@ -310,7 +310,7 @@ struct OnboardingFlow: View {
                 Action("Not now", secondary: true) { answers.notifications = .skipped; advance() }
             }
         case .picture:
-            page("Choose what to share", "Every area starts off. Open one to see exactly what it covers, then decide. You can skip this and change it later in Privacy.") {
+            page("Your sources") {
                 LifeAreas(answers: $answers)
             } actions: {
                 Action("Continue") { advance() }
@@ -666,38 +666,6 @@ struct Points: View {
     }
 }
 
-struct Check: View {
-    let title: String, detail: String?, ticked: Bool, action: () -> Void
-    init(_ title: String, detail: String? = nil, ticked: Bool, action: @escaping () -> Void) {
-        self.title = title
-        self.detail = detail
-        self.ticked = ticked
-        self.action = action
-    }
-    var body: some View {
-        Button(action: action) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.body.weight(.semibold))
-                    if let detail { Text(detail).font(.subheadline).foregroundStyle(Color.explanation) }
-                }.multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Image(systemName: ticked ? "checkmark.circle.fill" : "circle").font(.title2)
-                    .foregroundStyle(ticked ? Color.brandGreen : Color.primary.opacity(0.3)).accessibilityHidden(true)
-            }
-            .padding(.horizontal, 16).frame(minHeight: 56).padding(.vertical, 6)
-            .background(Color.tile, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary, lineWidth: ticked ? 1.5 : 0))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title).accessibilityHint(detail ?? "")
-        .accessibilityValue(ticked ? "Ticked" : "Not ticked")
-        .accessibilityAddTraits(ticked ? .isSelected : [])
-    }
-}
-
-// MARK: - Life areas
-
 extension Onboarding.Assistant {
     var brand: BrandMark.Brand? {
         switch self {
@@ -706,173 +674,6 @@ extension Onboarding.Assistant {
         case .gemini: return .gemini
         case .muse: return .muse
         case .other: return nil
-        }
-    }
-}
-
-/// What an area looks like: the companies' own marks where the area is about them, a glyph otherwise.
-struct AreaBadge: View {
-    let area: Onboarding.LifeArea
-    var size: CGFloat = 40
-
-    private var brands: [BrandMark.Brand] {
-        switch area {
-        case .rides: return [.uber, .lyft]
-        case .assistants: return [.chatGPT, .claude, .gemini, .muse]
-        default: return []
-        }
-    }
-
-    var body: some View {
-        if brands.isEmpty {
-            Image(systemName: area.icon + ".fill").font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(Color.brandGreen).frame(width: size, height: size)
-                .background(Color.paleGreen, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-                .accessibilityHidden(true)
-        } else {
-            let each = brands.count > 2 ? size * 0.68 : size
-            HStack(spacing: -each * 0.26) {
-                ForEach(Array(brands.enumerated()), id: \.offset) { index, brand in
-                    BrandMark(brand: brand, size: each).zIndex(Double(brands.count - index))
-                }
-            }
-            .frame(height: size)
-        }
-    }
-}
-
-/// A compact chooser. Each tile opens that area's own sheet; nothing changes until the sheet is confirmed.
-struct LifeAreas: View {
-    @Binding var answers: Onboarding
-    @State private var open: Onboarding.LifeArea?
-    @Environment(\.dynamicTypeSize) private var size
-
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: size.isAccessibilitySize ? 1 : 2),
-                  spacing: 12) {
-            ForEach(Onboarding.LifeArea.allCases) { area in
-                let on = answers.areas[area] != nil
-                Button { open = area } label: {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(alignment: .top) {
-                            AreaBadge(area: area)
-                            Spacer(minLength: 4)
-                            Text(on ? "On" : "Off").font(.caption.weight(.bold))
-                                .foregroundStyle(on ? Color.white : Color.explanation)
-                                .padding(.horizontal, 9).padding(.vertical, 4).fixedSize()
-                                .background(on ? Color.brandGreen : Color.primary.opacity(0.07), in: Capsule())
-                        }
-                        Spacer(minLength: 14)
-                        Text(area.title).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                        Text(area.summary).font(.caption).foregroundStyle(Color.explanation)
-                            .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .padding(14).frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
-                    .background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Color.brandGreen, lineWidth: on ? 1.5 : 0))
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(area.title).accessibilityValue(answers.status(of: area))
-                .accessibilityHint("Opens the details for this area").accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier(area.rawValue)
-            }
-        }
-        Text(answers.picture).font(.subheadline.weight(.semibold)).accessibilityIdentifier("picture")
-        Text("Turning an area on records your choice only. No source is linked and no content is collected.")
-            .font(.footnote).foregroundStyle(Color.explanation)
-            .sheet(item: $open) { area in
-                AreaSheet(area: area, answers: answers) { share, route, assistants in
-                    answers.confirm(area, share: share, route: route, assistants: assistants, at: Date())
-                    open = nil
-                } cancel: { open = nil }
-            }
-    }
-}
-
-/// One area's terms and choices. Choices are staged here and applied only by Confirm.
-struct AreaSheet: View {
-    let area: Onboarding.LifeArea
-    let confirm: (Bool, String?, Set<Onboarding.Assistant>) -> Void
-    let cancel: () -> Void
-    @State private var share: Bool
-    @State private var route: String?
-    @State private var assistants: Set<Onboarding.Assistant>
-    @Environment(\.dynamicTypeSize) private var size
-
-    init(area: Onboarding.LifeArea, answers: Onboarding,
-         confirm: @escaping (Bool, String?, Set<Onboarding.Assistant>) -> Void, cancel: @escaping () -> Void) {
-        self.area = area
-        self.confirm = confirm
-        self.cancel = cancel
-        _share = State(initialValue: answers.areas[area] != nil)
-        _route = State(initialValue: answers.areas[area]?.route)
-        _assistants = State(initialValue: answers.assistants)
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    AreaBadge(area: area, size: 52)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(area.title).font(.title.bold()).tracking(-0.8).accessibilityAddTraits(.isHeader)
-                        Text("Read what this covers, then choose. Nothing changes until you confirm.")
-                            .foregroundStyle(Color.explanation)
-                    }
-                    VStack(spacing: 0) {
-                        Fact("Collected", area.collected)
-                        Fact("How", area.how)
-                        Fact("Recipient", Onboarding.recipient)
-                        Fact("Purpose", area.purpose)
-                        Fact("Retention", Onboarding.retention)
-                        Fact("Reward", Onboarding.reward)
-                    }
-                    Text("Your choice").font(.title3.bold())
-                    VStack(spacing: 8) {
-                        Check("Share this area", ticked: share) { share = true }
-                        Check("Not now", ticked: !share) { share = false }
-                    }
-                    if share {
-                        if area == .assistants {
-                            Text("Which assistants do you use?").font(.title3.bold())
-                            VStack(spacing: 8) {
-                                ForEach(Onboarding.Assistant.allCases, id: \.self) { assistant in
-                                    AssistantChip(assistant: assistant, assistants: $assistants)
-                                }
-                            }
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("How to connect").font(.title3.bold())
-                            Text("Optional. Simulated in this demo.").font(.subheadline).foregroundStyle(Color.explanation)
-                        }
-                        VStack(spacing: 8) {
-                            ForEach(area.routes, id: \.self) { item in
-                                Check(item, ticked: route == item) { route = route == item ? nil : item }
-                            }
-                        }
-                    }
-                    if size.isAccessibilitySize { buttons }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 24)
-            }
-            .contentShape(Rectangle())
-            if !size.isAccessibilitySize {
-                buttons.padding(.horizontal, 24).padding(.vertical, 12).background(Color(uiColor: .systemBackground))
-            }
-        }
-        .tint(.primary)
-        .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(false)
-    }
-
-    private var buttons: some View {
-        VStack(spacing: 10) {
-            Action("Confirm") { confirm(share, share ? route : nil, share ? assistants : []) }
-            Action("Cancel", secondary: true, action: cancel)
         }
     }
 }
@@ -961,7 +762,7 @@ struct ConsentReceipt: View {
             .background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         Text(account.demo ? "These answers are held in memory on this phone and clear when you quit. Nothing was sent to Molterra." :
-                "Device permissions, connection routes and assistant names stay on this phone. Saving setup doesn’t approve an offer.")
+                "Device permissions and assistant names stay on this phone. Saving setup doesn’t approve an offer. Categories you already shared are separate.")
             .font(.footnote).foregroundStyle(Color.explanation)
     }
 }
@@ -994,7 +795,10 @@ struct PolicyText: View {
             Text("Only if you choose Save setup, Molterra keeps your legal name, birth date, state, ZIP, area and privacy choices and save time for eligibility and setup until account deletion. These records aren’t sent to Foundry. Changes to saved choices are sent when you tap Done.")
             Text("Deleting your account removes your profile and sign-in link. We keep records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
         }
-        Text("Turning on a life area records that choice only. The app asks iPhone for location and notification permission but does not read your location or send notifications in this build.")
+        Text("Adding sources saves shortcuts. It gives Molterra no access to other accounts or your location. Shopping chat and pictures are processed on this phone and clear when the chat closes.")
+        if !account.demo {
+            Text("When you share a category in shopping chat, Molterra stores it with your account for up to 30 days for purchase research. The category and approval details go to Molterra’s Foundry workspace. Removing a shortcut doesn’t delete a contribution. Deleting your account removes shared categories too.")
+        }
         Text("An approved category appears on your sample receipt for up to 30 days. Choose Remove category in Privacy at any time. The decision and credit remain until you reset the demo or quit the app.")
         Text("Connecting a source simulates a checkout. The demo cannot read your purchases, messages or recordings. Disconnecting closes a pending offer.")
         Text("If you use TestFlight, Apple handles beta diagnostics and feedback separately. Send questions through TestFlight without including personal information.")

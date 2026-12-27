@@ -74,6 +74,19 @@ final class ParticipantAccount: ObservableObject {
         profile = try await api.save(update, token: token)
     }
 
+    func shoppingOffer() async throws -> ShoppingOffer {
+        if demo { return .sample() }
+        guard let api, let token else { throw AccountError.expired }
+        return try await api.shoppingOffer(token: token)
+    }
+
+    func share(_ category: PurchaseCategory, offer: ShoppingOffer) async throws {
+        try offer.check(at: Date())
+        if demo { return }
+        guard let api, let token else { throw AccountError.expired }
+        try await api.share(category, offer: offer, token: token)
+    }
+
     func end(erase: Bool) async throws {
         if let token, let api {
             do { try await api.end(token, erase: erase) }

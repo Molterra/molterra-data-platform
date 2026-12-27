@@ -13,7 +13,7 @@ extension Color {
 struct BrandMark: View {
     enum Brand: String {
         case chatGPT, claude, gemini, muse, uber, lyft, doorDash, instacart, spotify, netflix
-        case airbnb, walmart, target, starbucks, booking, wholeFoods, amex
+        case amazon, airbnb, walmart, target, starbucks, booking, wholeFoods, amex
         case delta, expedia, united, hilton, american, hotels, southwest
         case hulu, disney, youtube, paramount, peacock, max, primeVideo
         case kroger, publix, safeway, costco, aldi
@@ -25,7 +25,7 @@ struct BrandMark: View {
             switch self {
             case .netflix: return 0.04
             case .chatGPT, .claude, .gemini, .muse, .doorDash, .instacart,
-                 .airbnb, .walmart, .target, .starbucks: return 0.2
+                 .amazon, .airbnb, .walmart, .target, .starbucks: return 0.2
             default: return 0
             }
         }

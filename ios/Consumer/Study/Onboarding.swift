@@ -35,72 +35,35 @@ struct Onboarding: Equatable {
             case .assistants: return "AI assistants"
             case .places: return "Location and places"
             case .bills: return "Subscriptions and bills"
-            case .merchants: return "Partner merchants"
+            case .merchants: return "In-store shopping"
             }
         }
 
-        /// One line for the chooser.
-        var summary: String {
+        var prompt: String {
             switch self {
-            case .purchases: return "Receipts you forward"
-            case .rides: return "Uber, Lyft and trips"
-            case .assistants: return "ChatGPT, Claude and others"
-            case .places: return "Kinds of places you visit"
-            case .bills: return "Streaming, phone, utilities"
-            case .merchants: return "Checkout at partner stores"
+            case .purchases: return "Where do you usually shop, and what goes in your basket?"
+            case .rides: return "How do you usually get around? Tell me about a trip you paid for."
+            case .assistants: return "Do you pay for an AI subscription? Tell me which one. Leave out your chats."
+            case .places: return "What do you buy at a place you often visit? No address needed."
+            case .bills: return "Which subscriptions or bills do you pay for each month?"
+            case .merchants: return "Think of your last trip to a store. What did you buy?"
             }
         }
 
-        var icon: String {
+        var shortTitle: String {
             switch self {
-            case .purchases: return "envelope"
-            case .rides: return "car"
-            case .assistants: return "bubble.left.and.bubble.right"
-            case .places: return "mappin.circle"
-            case .bills: return "creditcard"
-            case .merchants: return "bag"
-            }
-        }
-
-        var collected: String {
-            switch self {
-            case .purchases: return "The category of a purchase, such as Groceries. Not the receipt, amount or merchant name."
-            case .rides: return "The category of a trip, such as Ride or Flight. Not routes, addresses or fares."
-            case .assistants: return "The topic category of a chat you choose to share. Not the conversation text."
-            case .places: return "The category of a place you visit, such as Grocery store. Not a location trail."
-            case .bills: return "The category of a subscription or bill, such as Streaming. Not account numbers, balances or amounts."
-            case .merchants: return "The category of a purchase at a partner merchant. Not the receipt, amount or merchant name."
-            }
-        }
-
-        var how: String {
-            switch self {
-            case .purchases: return "You forward receipts to a private Molterra address."
-            case .rides: return "You forward emailed receipts from Uber and similar services."
-            case .assistants: return "A Safari extension on AI sites, or Molterra’s own AI chat."
-            case .places: return "Your phone’s location while the app is open, if you allow it."
-            case .bills: return "A card or bank link that you set up."
-            case .merchants: return "A partner’s checkout tells Molterra an eligible purchase happened."
-            }
-        }
-
-        var purpose: String { "First-party research on \(title.lowercased())" }
-
-        var routes: [String] {
-            switch self {
-            case .purchases: return ["Create a receipt forwarding address"]
-            case .rides: return ["Forward ride and travel receipts"]
-            case .assistants: return ["Add the Safari extension", "Use Molterra AI chat"]
-            case .places: return ["Use location while the app is open"]
-            case .bills: return ["Link a card", "Link a bank account"]
-            case .merchants: return ["Connect the sample merchant"]
+            case .purchases: return "Online orders"
+            case .rides: return "Rides & travel"
+            case .assistants: return "AI assistants"
+            case .places: return "Local spots"
+            case .bills: return "Subscriptions & bills"
+            case .merchants: return "In-store shopping"
             }
         }
     }
 
     struct Share: Equatable {
-        let consentedAt: Date
-        var route: String?
+        let addedAt: Date
     }
 
     enum Section: String, CaseIterable {
@@ -249,7 +212,7 @@ struct Onboarding: Equatable {
     }
 
     mutating func turnOn(_ area: LifeArea, at now: Date) {
-        if areas[area] == nil { areas[area] = Share(consentedAt: now, route: nil) }
+        if areas[area] == nil { areas[area] = Share(addedAt: now) }
     }
 
     mutating func turnOff(_ area: LifeArea) {
@@ -257,9 +220,10 @@ struct Onboarding: Equatable {
         if area == .assistants { assistants = [] }
     }
 
-    mutating func connect(_ area: LifeArea, route: String) {
-        guard areas[area] != nil, area.routes.contains(route) else { return }
-        areas[area]?.route = route
+    mutating func setAllSources(_ enabled: Bool, at now: Date) {
+        for area in LifeArea.allCases {
+            if enabled { turnOn(area, at: now) } else { turnOff(area) }
+        }
     }
 
     mutating func toggle(_ assistant: Assistant) {
@@ -267,25 +231,16 @@ struct Onboarding: Equatable {
         if assistants.remove(assistant) == nil { assistants.insert(assistant) }
     }
 
-    /// A decision made in an area's sheet, applied only when the person confirms it.
-    mutating func confirm(_ area: LifeArea, share: Bool, route: String?, assistants: Set<Assistant> = [], at now: Date) {
-        guard share else { return turnOff(area) }
-        turnOn(area, at: now)
-        areas[area]?.route = route.flatMap { area.routes.contains($0) ? $0 : nil }
-        if area == .assistants { self.assistants = assistants }
-    }
-
     var picture: String {
         switch areas.count {
-        case 0: return "No areas on"
-        case 1: return "1 area on"
-        default: return "\(areas.count) areas on"
+        case 0: return "No sources added"
+        case 1: return "1 source added"
+        default: return "\(areas.count) sources added"
         }
     }
 
     func status(of area: LifeArea) -> String {
-        guard let share = areas[area] else { return "Off" }
-        return share.route.map { "On · \($0)" } ?? "On · Not connected yet"
+        areas[area] == nil ? "Not added" : "Added · Manual entry"
     }
 
     mutating func finish(at now: Date) {

@@ -35,6 +35,13 @@ private final class MockAPI: URLProtocol {
         case ("POST", "/v1/session/email"):
             XCTAssertEqual(fields?["email"] as? String, "pat@example.com")
             if fields?["code"] as? String != "123456" { status = 401 }
+        case ("POST", "/v1/shopping-offer"), ("POST", "/v1/offers/00000000-0000-4000-8000-000000000123/decision"):
+            let quote = url.path == "/v1/shopping-offer"
+            if quote { XCTAssertTrue(data.isEmpty) }
+            else { XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"decision":"accept","category":"groceries"}"#) }
+            status = 200
+            let state = quote ? "pending" : "accepted"
+            body = #"{"offerId":"00000000-0000-4000-8000-000000000123","status":"\#(state)","rewardCents":25,"currency":"USD","simulated":true,"expiresAt":"2099-01-01T12:00:00.000Z","terms":{"version":"purchase-category-v1","recipient":"Molterra","purpose":"First-party purchase category research","retentionDays":30,"fields":["purchase_category"]}}"#
         case ("GET", "/v1/account"):
             status = 200
             body = #"{"account":null,"accountTerms":{"version":"account-v1","notice":"Save your setup?"}}"#
@@ -79,6 +86,22 @@ final class AccountAPITests: XCTestCase {
         }
     }
 
+    func testShoppingUsesOnlyAnApprovedCategoryAndRejectsInvalidQuotes() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockAPI.self]
+        let api = try AccountAPI(origin: "https://consumer.invalid", transport: URLSession(configuration: config))
+        let token = try await api.signIn(.apple, proof: "apple-proof")
+        let offer = try await api.shoppingOffer(token: token)
+        try await api.share(.groceries, offer: offer, token: token)
+        XCTAssertThrowsError(try offer.check(at: offer.expiresAt))
+        let altered = ShoppingOffer(offerId: offer.offerId, status: "pending", rewardCents: 25, currency: "USD",
+                                    simulated: true, expiresAt: offer.expiresAt, terms: .init(
+                                        version: "purchase-category-v1", recipient: "Another recipient",
+                                        purpose: offer.terms.purpose, retentionDays: 30, fields: ["purchase_category"]))
+        XCTAssertThrowsError(try altered.check(at: Date()))
+        XCTAssertFalse(offer.confirms(offer))
+    }
+
     func testThreeSignInsAndAccountLifecycle() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockAPI.self]
@@ -100,7 +123,8 @@ final class AccountAPITests: XCTestCase {
         var answers = Onboarding()
         XCTAssertTrue(answers.setHome(state: "Missouri", zip: "63130"))
         XCTAssertEqual(answers.setBirth(month: "4", day: "23", year: "1990", now: Date()), .adult)
-        answers.confirm(.assistants, share: true, route: "Use Molterra AI chat", assistants: [.muse], at: Date())
+        answers.turnOn(.assistants, at: Date())
+        answers.toggle(.muse)
         let setup = try AccountSetup(first: "Pat", last: "Lee", answers: answers)
         let saved = try await api.save(setup, token: token)
         XCTAssertNotNil(saved.savedAt)
@@ -111,7 +135,7 @@ final class AccountAPITests: XCTestCase {
         let restored = try setup.restored(for: method)
         XCTAssertEqual(restored.name, "Pat Lee")
         XCTAssertTrue(restored.assistants.isEmpty)
-        XCTAssertEqual(restored.picture, "1 area on")
+        XCTAssertEqual(restored.picture, "1 source added")
         XCTAssertFalse(restored.receipt(demo: false).first!.value.contains("(demo)"))
         try await api.end(token, erase: true)
     }

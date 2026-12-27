@@ -48,9 +48,12 @@ require("privacy manifest", read(app / "PrivacyInfo.xcprivacy"), {
             "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataType" + kind,
             "NSPrivacyCollectedDataTypeLinked": True,
             "NSPrivacyCollectedDataTypeTracking": False,
-            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+            "NSPrivacyCollectedDataTypePurposes": [
+                "NSPrivacyCollectedDataTypePurposeOther" if kind == "PurchaseHistory"
+                else "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ],
         }
-        for kind in ("Name", "EmailAddress", "UserID", "CoarseLocation", "OtherDataTypes")
+        for kind in ("Name", "EmailAddress", "UserID", "CoarseLocation", "OtherDataTypes", "PurchaseHistory")
     ],
     "NSPrivacyAccessedAPITypes": [],
 })

@@ -104,6 +104,7 @@ private struct ParticipantHome: View {
     @State private var confirmDeletion = false
     @State private var tab = SectionTab.services
     @State private var detail: Detail?
+    @State private var sourceChat: Onboarding.LifeArea?
     @State private var confirmRemoval = false
     @State private var confirmReset = false
     @Environment(\.scenePhase) private var phase
@@ -124,6 +125,9 @@ private struct ParticipantHome: View {
                 .tabItem { Label("Privacy", systemImage: "lock") }.tag(SectionTab.privacy)
         }
         .tint(.primary)
+        .sheet(item: $sourceChat) { area in
+            ShoppingSheet(area: area, answers: $answers).presentationDragIndicator(.visible)
+        }
         .sheet(item: $detail) { item in
             NavigationStack {
                 ScrollView {
@@ -132,7 +136,7 @@ private struct ParticipantHome: View {
                         case .source: source
                         case .policy: PolicyText()
                         case .picture:
-                            Heading("What you share")
+                            Heading("Your sources")
                             LifeAreas(answers: $draft)
                         case .choices:
                             Heading("Privacy choices")
@@ -242,6 +246,22 @@ private struct ParticipantHome: View {
                 }
             }
             Divider()
+            Row("Your sources", answers.picture, "bubble.left.and.text.bubble.right") { draft = answers; detail = .picture }
+            if !answers.areas.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Onboarding.LifeArea.allCases.filter { answers.areas[$0] != nil }) { area in
+                        Divider()
+                        Button { sourceChat = area } label: {
+                            HStack(spacing: 12) {
+                                SourceMarks(area: area)
+                                Text(area.shortTitle).font(.headline).multilineTextAlignment(.leading)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.secondary)
+                            }.frame(minHeight: 58).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityHint("Start a shopping chat")
+                    }
+                }
+            }
             Text("Purchase study").font(.title2.bold()).tracking(-0.6)
             VStack(spacing: 0) {
                 Row("Contribution reward", "$0.25 simulated USD credit", "dollarsign.circle") { detail = .study }
@@ -330,7 +350,7 @@ private struct ParticipantHome: View {
     }
 
     @ViewBuilder private var privacy: some View {
-        Banner("Saved category", study.category(at: now)?.rawValue ?? "None", .privacy)
+        Banner("Sample category", study.category(at: now)?.rawValue ?? "None", .privacy)
         if study.category(at: now) != nil {
             Action("Remove category", secondary: true) { confirmRemoval = true }
                 .confirmationDialog("Remove your sample category?", isPresented: $confirmRemoval, titleVisibility: .visible) {
@@ -354,10 +374,10 @@ private struct ParticipantHome: View {
             }
         }
         Action("Delete my account and answers", secondary: true) { confirmDeletion = true }
-            .confirmationDialog("Delete your sign-up answers, choices, offer and credit?", isPresented: $confirmDeletion, titleVisibility: .visible) {
+            .confirmationDialog("Delete your account and answers?", isPresented: $confirmDeletion, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     account.perform { try await account.end(erase: true); deleteAccount() }
                 }
-            } message: { Text("This cannot be undone. You return to the start.") }
+            } message: { Text("This removes your setup and shared categories. Molterra keeps required accounting records. This cannot be undone.") }
     }
 }
