@@ -48,7 +48,7 @@ After sign-up, **Privacy** shows the receipt, lets the person change life areas 
 
 [ShoppingSheet.swift](../../ios/Consumer/ShoppingSheet.swift) accepts a message or one user-selected picture. Vision reads a downsampled copy locally. [Shopping.swift](../../ios/Consumer/Study/Shopping.swift) suggests categories using whole words and phrases and asks for clarification when there is no single match. The participant can correct a suggestion or choose one of the four categories. No chat, receipt, merchant name, assistant name or OCR result is part of setup, analytics or a server request. Closing the sheet discards its conversation. A scan never echoes OCR text.
 
-**Review category** requests a quote with no body. Only **Share … now** sends the chosen category. This approval is independent of saving setup. **Not now** dismisses the quote without deciding it. The offline fixture simulates the steps in memory. An incompatible or unavailable service cannot silently become an offline approval.
+**Review category** requests a quote with no body. Only **Share … now** sends the chosen category. This approval is independent of saving setup. **Not now** dismisses the quote without deciding it. The receipt confirms the simulated credit. Connected History loads the participant’s credit ledger separately from the sample checkout. It displays no category values. The offline fixture simulates the steps in memory. An incompatible or unavailable service cannot silently become an offline approval.
 
 ### Connected test dependencies
 

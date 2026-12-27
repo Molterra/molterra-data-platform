@@ -42,6 +42,9 @@ private final class MockAPI: URLProtocol {
             status = 200
             let state = quote ? "pending" : "accepted"
             body = #"{"offerId":"00000000-0000-4000-8000-000000000123","status":"\#(state)","rewardCents":25,"currency":"USD","simulated":true,"expiresAt":"2099-01-01T12:00:00.000Z","terms":{"version":"purchase-category-v1","recipient":"Molterra","purpose":"First-party purchase category research","retentionDays":30,"fields":["purchase_category"]}}"#
+        case ("GET", "/v1/credits"):
+            status = 200
+            body = #"{"balanceCents":25,"currency":"USD","simulated":true,"credits":[{"offerId":"00000000-0000-4000-8000-000000000123","amountCents":25,"recordedAt":"2026-12-26T14:25:01.000Z"}]}"#
         case ("GET", "/v1/account"):
             status = 200
             body = #"{"account":null,"accountTerms":{"version":"account-v1","notice":"Save your setup?"}}"#
@@ -93,6 +96,9 @@ final class AccountAPITests: XCTestCase {
         let token = try await api.signIn(.apple, proof: "apple-proof")
         let offer = try await api.shoppingOffer(token: token)
         try await api.share(.groceries, offer: offer, token: token)
+        let ledger = try await api.ledger(token: token)
+        XCTAssertEqual(ledger.balanceCents, 25)
+        XCTAssertEqual(ledger.credits.map(\.offerId), [offer.offerId])
         XCTAssertThrowsError(try offer.check(at: offer.expiresAt))
         let altered = ShoppingOffer(offerId: offer.offerId, status: "pending", rewardCents: 25, currency: "USD",
                                     simulated: true, expiresAt: offer.expiresAt, terms: .init(

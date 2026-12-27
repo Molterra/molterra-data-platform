@@ -99,7 +99,7 @@ struct LifeAreas: View {
                 source(area)
             }
             Divider()
-            Text("Tap a row to chat or scan a receipt. The + saves a shortcut for next time.")
+            Text("Tap a row to chat or scan a receipt. Use + to add a shortcut to Services.")
                 .font(.footnote).foregroundStyle(Color.explanation).padding(.top, 14)
         }
         .sheet(item: $chat) { area in

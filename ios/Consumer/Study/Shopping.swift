@@ -87,7 +87,8 @@ struct ShoppingOffer: Decodable, Equatable {
 
     func check(at now: Date) throws {
         guard terms == Self.pilot, simulated, currency == "USD", rewardCents == SampleStudy.rewardCents,
-              status == "pending", expiresAt > now else { throw AccountError.offerClosed }
+              status == "pending" else { throw AccountError.invalid }
+        guard expiresAt > now else { throw AccountError.offerClosed }
     }
 
     func confirms(_ offer: ShoppingOffer) -> Bool {

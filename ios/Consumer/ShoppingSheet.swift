@@ -37,7 +37,7 @@ struct ShoppingSheet: View {
             if let offer, let category {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        if shared { receipt(category) } else { review(category, offer: offer) }
+                        if shared { receipt(category, offer: offer) } else { review(category, offer: offer) }
                     }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
@@ -127,7 +127,7 @@ struct ShoppingSheet: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) :
                                                 AnyLayout(HStackLayout(spacing: 8))
         VStack(alignment: .leading, spacing: 10) {
-            Text("Try a starter").font(.subheadline).foregroundStyle(Color.explanation)
+            Text("Start with an example").font(.subheadline).foregroundStyle(Color.explanation)
             layout {
                 ForEach(area.examples) { example in
                     Button {
@@ -240,13 +240,15 @@ struct ShoppingSheet: View {
             do { offer = try await account.shoppingOffer() }
             catch AccountError.expired { problem = AccountError.expired.localizedDescription }
             catch AccountError.offerClosed { problem = "No more offers today. Try again tomorrow." }
+            catch AccountError.invalid { problem = "This offer doesn’t match the study terms. No category was sent." }
             catch { problem = "Couldn’t get an offer. Try again later. No category was sent." }
         }
     }
 
     @ViewBuilder private var feedback: some View {
         if let problem {
-            Text(problem).font(.subheadline).foregroundStyle(.red).id("feedback")
+            Label(problem, systemImage: "exclamationmark.circle")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).id("feedback")
         }
     }
 
@@ -289,11 +291,14 @@ struct ShoppingSheet: View {
         Action("Not now", secondary: true) { dismiss() }
     }
 
-    @ViewBuilder private func receipt(_ choice: PurchaseCategory) -> some View {
+    @ViewBuilder private func receipt(_ choice: PurchaseCategory, offer: ShoppingOffer) -> some View {
         Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(Color.brandGreen)
         Heading(account.demo ? "Demo complete" : "Category saved")
         Text(account.demo ? "You chose \(choice.title). Nothing left this iPhone." :
                 "You shared \(choice.title) with Molterra for up to 30 days. You can delete your account and shared categories in Privacy.")
+        if !account.demo {
+            Fact("Credit in History", SampleStudy.amount(offer.rewardCents) + " simulated USD")
+        }
         Action("Close") { dismiss() }
     }
 }

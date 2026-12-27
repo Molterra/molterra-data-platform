@@ -141,7 +141,7 @@ struct AccountAPI {
         return saved
     }
 
-    private func decodeOffer(_ bytes: Data) throws -> ShoppingOffer {
+    private func decodeStudy<T: Decodable>(_ type: T.Type, from bytes: Data) throws -> T {
         let decoder = JSONDecoder()
         let format = ISO8601DateFormatter()
         format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -150,12 +150,32 @@ struct AccountAPI {
             guard let date = format.date(from: value) else { throw AccountError.invalid }
             return date
         }
-        return try decoder.decode(ShoppingOffer.self, from: bytes)
+        return try decoder.decode(type, from: bytes)
+    }
+
+    struct Ledger: Decodable {
+        struct Credit: Decodable {
+            let offerId: UUID
+            let amountCents: Int
+            let recordedAt: Date
+        }
+        let balanceCents: Int
+        let simulated: Bool
+        let currency: String
+        let credits: [Credit]
+    }
+
+    func ledger(token: String) async throws -> Ledger {
+        let bytes = try await call("GET", "credits", token: token, status: 200)
+        let ledger = try decodeStudy(Ledger.self, from: bytes)
+        guard ledger.simulated, ledger.currency == "USD", ledger.balanceCents >= 0,
+              ledger.credits.allSatisfy({ $0.amountCents > 0 }) else { throw AccountError.invalid }
+        return ledger
     }
 
     func shoppingOffer(token: String) async throws -> ShoppingOffer {
         let data = try await call("POST", "shopping-offer", token: token, status: 200)
-        let offer = try decodeOffer(data)
+        let offer = try decodeStudy(ShoppingOffer.self, from: data)
         try offer.check(at: Date())
         return offer
     }
@@ -167,7 +187,7 @@ struct AccountAPI {
         do {
             let path = "offers/" + offer.offerId.uuidString.lowercased() + "/decision"
             let data = try await call("POST", path, token: token, data: body, status: 200)
-            guard try decodeOffer(data).confirms(offer) else { throw AccountError.unavailable }
+            guard try decodeStudy(ShoppingOffer.self, from: data).confirms(offer) else { throw AccountError.unavailable }
         } catch AccountError.conflict {
             throw AccountError.offerClosed
         }

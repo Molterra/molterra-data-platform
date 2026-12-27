@@ -119,7 +119,13 @@ private struct ParticipantHome: View {
                 .tabItem { Label("Services", systemImage: "square.grid.2x2") }.tag(SectionTab.services)
             page("Offers") { inbox }
                 .tabItem { Label("Inbox", systemImage: "tray") }.tag(SectionTab.inbox)
-            page("History") { history }
+            page("History") {
+                if !account.demo && tab == .history { AccountHistory() }
+                if account.demo || status != .empty {
+                    if !account.demo { Text("Sample checkout").font(.title2.bold()) }
+                    history
+                }
+            }
                 .tabItem { Label("History", systemImage: "clock") }.tag(SectionTab.history)
             page("Privacy") { privacy }
                 .tabItem { Label("Privacy", systemImage: "lock") }.tag(SectionTab.privacy)
@@ -219,8 +225,7 @@ private struct ParticipantHome: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
                     Text("Molterra").font(.title3.bold()).tracking(-0.8)
                     Spacer()
-                    Text("Demo").font(.footnote.weight(.semibold)).padding(.horizontal, 12)
-                        .padding(.vertical, 6).background(Color.tile, in: Capsule())
+                    DemoTag()
                 }
                 Heading(title)
                 content()
@@ -266,7 +271,7 @@ private struct ParticipantHome: View {
             VStack(spacing: 0) {
                 Row("Contribution reward", "$0.25 simulated USD credit", "dollarsign.circle") { detail = .study }
                 Divider()
-                Row("Connected sources", study.linked ? "Sample checkout linked" : "No sources linked", "bag") { detail = .source }
+                Row("Sample checkout", study.linked ? "Linked" : "Try a fictional purchase", "bag") { detail = .source }
                 Divider()
                 Row("Study permissions", "Review what you share", "lock") { tab = .privacy }
             }
@@ -379,5 +384,43 @@ private struct ParticipantHome: View {
                     account.perform { try await account.end(erase: true); deleteAccount() }
                 }
             } message: { Text("This removes your setup and shared categories. Molterra keeps required accounting records. This cannot be undone.") }
+    }
+}
+
+/// Fetch when the tab opens. A missing connection must never look like a zero balance.
+private struct AccountHistory: View {
+    @EnvironmentObject private var account: ParticipantAccount
+    @State private var ledger: AccountAPI.Ledger?
+    @State private var problem: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let ledger {
+                Banner("Account credits", SampleStudy.amount(ledger.balanceCents), .history,
+                       footnote: "Simulated USD · No cash value")
+                if ledger.credits.isEmpty {
+                    Text("Credits from categories you share will appear here.")
+                } else {
+                    ForEach(ledger.credits, id: \.offerId) { credit in
+                        Fact(credit.recordedAt.formatted(date: .abbreviated, time: .shortened),
+                             "+" + SampleStudy.amount(credit.amountCents))
+                    }
+                    Text("Credits stay in History after shared categories expire.").font(.footnote)
+                }
+            } else if let problem {
+                Text(problem)
+                Action("Try again", secondary: true) { attempt += 1 }
+            } else {
+                ProgressView("Loading account credits…")
+            }
+        }
+        .task(id: attempt) {
+            problem = nil
+            do { ledger = try await account.ledger() }
+            catch is CancellationError {}
+            catch AccountError.expired { problem = AccountError.expired.localizedDescription }
+            catch { problem = "Couldn’t load account credits." }
+        }
     }
 }

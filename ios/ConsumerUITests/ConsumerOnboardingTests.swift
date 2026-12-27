@@ -35,10 +35,9 @@ final class ConsumerOnboardingTests: XCTestCase {
         // The action bars sit outside the scroll view. Do not drag the page to reach them.
         let pages = app.scrollViews
         let page = pages.element(boundBy: max(0, pages.count - 1))
-        if page.exists && page.buttons.matching(named).firstMatch.exists {
-            reveal(button, in: page)
-        }
-        if name == "Not now" && button.isHittable && app.frame.contains(button.frame) {
+        let inPage = page.exists && page.buttons.matching(named).firstMatch.exists
+        if inPage { reveal(button, in: page) }
+        if inPage && button.isHittable && page.frame.contains(button.frame) {
             // Avoid a second automatic scroll on the last control of a large-type page.
             button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         } else {
