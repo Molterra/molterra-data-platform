@@ -20,11 +20,14 @@ final class ConsumerOnboardingTests: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: end)))
             return element.frame != before
         }
+        // A floating tab bar can overlap a row even when XCTest reports it as hittable.
+        let tabs = app.tabBars.firstMatch
+        let bottom = tabs.exists ? tabs.frame.minY : CGFloat.infinity
         // At accessibility sizes the review can span more than eight short drags.
         // Keep scrolling while the target is moving, then tap its visible center.
         for _ in 0..<24 {
             let frame = element.frame, bounds = page.frame
-            if element.isHittable && bounds.contains(frame) { break }
+            if element.isHittable && bounds.contains(frame) && frame.maxY <= bottom { break }
             let above = frame.minY < bounds.minY
             if !drag(from: above ? 0.4 : 0.6, to: above ? 0.7 : 0.3) { break }
         }
