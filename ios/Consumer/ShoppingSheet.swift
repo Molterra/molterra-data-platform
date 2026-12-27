@@ -5,6 +5,7 @@ import Vision
 struct ShoppingSheet: View {
     let area: Onboarding.LifeArea
     @Binding var answers: Onboarding
+    var startTyping = false
     @EnvironmentObject private var account: ParticipantAccount
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
@@ -47,6 +48,7 @@ struct ShoppingSheet: View {
         .tint(.primary)
         .disabled(working)
         .interactiveDismissDisabled(working)
+        .onAppear { typing = startTyping }
         .task(id: photo) {
             guard let photo else { return }
             scanning = true
@@ -116,7 +118,7 @@ struct ShoppingSheet: View {
 
     private func response(_ message: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image("MolterraMark").resizable().frame(width: 26, height: 26).accessibilityHidden(true)
+            Image("MolterraMark").resizable().frame(width: 26, height: 26).clipShape(RoundedRectangle(cornerRadius: 7)).accessibilityHidden(true)
             Text(message).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
         }.accessibilityElement(children: .combine)
     }
@@ -125,7 +127,7 @@ struct ShoppingSheet: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) :
                                                 AnyLayout(HStackLayout(spacing: 8))
         VStack(alignment: .leading, spacing: 10) {
-            Text("Start with an example").font(.subheadline).foregroundStyle(Color.explanation)
+            Text("Try a starter").font(.subheadline).foregroundStyle(Color.explanation)
             layout {
                 ForEach(area.examples) { example in
                     Button {
@@ -141,9 +143,18 @@ struct ShoppingSheet: View {
                     }.buttonStyle(.plain).accessibilityHint("Fill in a message you can edit")
                 }
             }
-            Text("These are examples. Molterra can’t access your accounts.")
+            Text("Tap a logo to draft a message. You won’t sign in or give Molterra access to that account.")
                 .font(.footnote).foregroundStyle(Color.explanation)
         }
+        PhotosPicker(selection: $photo, matching: .images) {
+            HStack(spacing: 12) {
+                Image(systemName: "text.viewfinder").font(.title2)
+                Text("Scan a receipt or screenshot").font(.subheadline.weight(.semibold))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.secondary)
+            }.frame(minHeight: 48).multilineTextAlignment(.leading).contentShape(Rectangle())
+        }.disabled(scanning).accessibilityIdentifier("scanReceipt")
+        Divider()
         if answers.areas[area] == nil {
             Button { answers.turnOn(area, at: Date()) } label: {
                 Label("Add to my sources", systemImage: "plus.circle").fontWeight(.semibold).frame(minHeight: 44)

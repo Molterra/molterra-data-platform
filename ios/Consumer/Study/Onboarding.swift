@@ -41,7 +41,7 @@ struct Onboarding: Equatable {
 
         var prompt: String {
             switch self {
-            case .purchases: return "Where do you usually shop, and what goes in your basket?"
+            case .purchases: return "Tell me about a place you shop and something you buy there often."
             case .rides: return "How do you usually get around? Tell me about a trip you paid for."
             case .assistants: return "Do you pay for an AI subscription? Tell me which one. Leave out your chats."
             case .places: return "What do you buy at a place you often visit? No address needed."
@@ -80,8 +80,6 @@ struct Onboarding: Equatable {
     }
 
     static let demoCode = "246810"
-    static let recipient = "Molterra"
-    static let retention = "Up to 30 days from each approval"
     static let reward = "\(SampleStudy.amount(SampleStudy.rewardCents)) simulated USD per accepted offer"
 
     static let states: [(code: String, name: String)] = [

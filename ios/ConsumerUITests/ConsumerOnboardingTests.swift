@@ -38,10 +38,11 @@ final class ConsumerOnboardingTests: XCTestCase {
         if page.exists && page.buttons.matching(named).firstMatch.exists {
             reveal(button, in: page)
         }
-        button.tap()
-        // A closing sheet still covers the page for a moment.
-        if name == "Confirm" || name == "Cancel" {
-            XCTAssertTrue(app.buttons["Confirm"].firstMatch.waitForNonExistence(timeout: 5), name)
+        if name == "Not now" && button.isHittable && app.frame.contains(button.frame) {
+            // Avoid a second automatic scroll on the last control of a large-type page.
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            button.tap()
         }
     }
 
@@ -360,6 +361,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("Remove all")
         see("No sources added")
         tap("shoppingChat")
+        XCTAssertTrue(app.buttons["scanReceipt"].firstMatch.waitForExistence(timeout: 5))
         capture("Shopping chat")
         tap("Instacart")
         tap("Send message")

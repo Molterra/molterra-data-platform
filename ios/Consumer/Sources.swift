@@ -44,10 +44,9 @@ extension Onboarding.LifeArea {
 struct SourceMarks: View {
     let area: Onboarding.LifeArea
     var body: some View {
-        HStack(spacing: -6) {
+        HStack(spacing: 3) {
             ForEach(area.examples) { example in
-                BrandMark(brand: example.brand, size: 32)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color(uiColor: .systemBackground)).padding(-1.5))
+                BrandMark(brand: example.brand, size: 30)
             }
         }.accessibilityHidden(true)
     }
@@ -55,6 +54,7 @@ struct SourceMarks: View {
 
 struct LifeAreas: View {
     @Binding var answers: Onboarding
+    @State private var startTyping = false
     @State private var chat: Onboarding.LifeArea?
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.colorScheme) private var scheme
@@ -64,10 +64,10 @@ struct LifeAreas: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { chat = .purchases } label: {
+            Button { startTyping = true; chat = .purchases } label: {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
-                        Image("MolterraMark").resizable().frame(width: 27, height: 27).accessibilityHidden(true)
+                        Image("MolterraMark").resizable().frame(width: 27, height: 27).clipShape(RoundedRectangle(cornerRadius: 7)).accessibilityHidden(true)
                         Text("Where do you shop?").font(.headline).tracking(-0.35)
                     }
                     HStack {
@@ -92,18 +92,18 @@ struct LifeAreas: View {
                     answers.setAllSources(!allAdded, at: Date())
                 }
                 .buttonStyle(.plain).font(.subheadline.bold()).foregroundStyle(accent)
-                .frame(minHeight: 44)
+                .frame(minWidth: 58, minHeight: 44)
             }.padding(.top, 8)
             ForEach(Onboarding.LifeArea.allCases) { area in
                 Divider()
                 source(area)
             }
             Divider()
-            Text("Tap a row to chat or scan a receipt. Add shortcuts with +. Your accounts stay private.")
+            Text("Tap a row to chat or scan a receipt. The + saves a shortcut for next time.")
                 .font(.footnote).foregroundStyle(Color.explanation).padding(.top, 14)
         }
         .sheet(item: $chat) { area in
-            ShoppingSheet(area: area, answers: $answers)
+            ShoppingSheet(area: area, answers: $answers, startTyping: startTyping)
                 .presentationDragIndicator(.visible)
         }
     }
@@ -111,9 +111,9 @@ struct LifeAreas: View {
     private func source(_ area: Onboarding.LifeArea) -> some View {
         let added = answers.areas[area] != nil
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 9))
-                                              : AnyLayout(HStackLayout(spacing: 14))
+                                              : AnyLayout(HStackLayout(spacing: 12))
         return HStack(spacing: 4) {
-            Button { chat = area } label: {
+            Button { startTyping = false; chat = area } label: {
                 layout {
                     SourceMarks(area: area)
                     Text(area.shortTitle).font(.body.weight(.semibold)).tracking(-0.3)

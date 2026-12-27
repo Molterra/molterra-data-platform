@@ -23,6 +23,7 @@ All requests are from a native client. A request carrying `Origin` or `Sec-Fetch
 | --- | --- | --- |
 | `POST /v1/session` | `Bearer <Core accessToken>` | `201 {"token":"mcs_…","expiresAt":"…"}` |
 | `DELETE /v1/session` | `Bearer <consumer token>` | `204`; the token stops working |
+| `POST /v1/shopping-offer` | `Bearer <consumer token>`, empty body | `200 Offer` for a self-reported category |
 | `GET /v1/offers` | `Bearer <consumer token>` | `200 {"offers":[Offer…]}` every pending offer (up to 100) first, then the 50 most recent decided, expired or withdrawn ones |
 | `GET /v1/offers/{offerId}` | `Bearer <consumer token>` | `200 Offer` |
 | `POST /v1/offers/{offerId}/decision` | `Bearer <consumer token>`, `Content-Type: application/json` | `200 Offer` with the recorded status |
@@ -40,6 +41,14 @@ A decision body is exactly `{"decision":"accept","category":"groceries|transport
 | `410 expired` | The offer expired before the decision. |
 | `410 withdrawn` | The purchase was refunded before the decision. |
 | `415 json_required` | Missing JSON content type on a decision. |
+
+## Shopping chat
+
+`POST /v1/shopping-offer` accepts no content. It requires a consumer session. The endpoint returns `503 study_unavailable` when this build lacks the Foundry outbox role or the database lacks the outbox insert privilege or payload function. This check does not establish worker or destination health.
+
+The server locks the participant and issues or recovers the current pending quote using an opaque participant/day/slot reference. The pilot allows six decided quotes per UTC day, enough to try each shortcut once without issuing unlimited simulated credits. No shortcut identity is sent. Quotes expire at the next UTC midnight. Exhaustion returns `410 expired`. Abandoned reviews reuse the pending quote. Neither review nor account storage approves a contribution.
+
+The existing decision route accepts exactly one reviewed category. Retries use the same offer ID. In the integrated service, the decision, retained category, simulated transfer and Foundry event commit together. The sync worker rechecks the grant and retention, then sends only the category and scoped metadata. Account erasure and expiry propagate deletions. See [connected test dependencies](ios/consumer-onboarding.md#connected-test-dependencies).
 
 ## Running locally
 
