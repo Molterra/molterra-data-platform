@@ -104,7 +104,7 @@ struct LifeAreas: View {
                 source(area)
             }
             Divider()
-            Text("Tap a row to chat or scan a receipt. Use + to add a shortcut to Services.")
+            Text("Tap a row to chat or scan. Tap + to add a shortcut.")
                 .font(.footnote).foregroundStyle(Color.explanation).padding(.top, 14)
         }
         .sheet(item: $chat) { destination in
@@ -141,6 +141,6 @@ struct LifeAreas: View {
             }
             .buttonStyle(.plain).accessibilityLabel((added ? "Remove " : "Add ") + area.shortTitle)
             .accessibilityIdentifier("toggle-" + area.rawValue)
-        }.padding(.vertical, size.isAccessibilitySize ? 12 : 3)
+        }.padding(.vertical, size.isAccessibilitySize ? 12 : 2)
     }
 }

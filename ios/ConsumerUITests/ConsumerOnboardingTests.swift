@@ -20,7 +20,9 @@ final class ConsumerOnboardingTests: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: end)))
             return element.frame != before
         }
-        for _ in 0..<8 {
+        // At accessibility sizes the review can span more than eight short drags.
+        // Keep scrolling while the target is moving, then tap its visible center.
+        for _ in 0..<24 {
             let frame = element.frame, bounds = page.frame
             if element.isHittable && bounds.contains(frame) { break }
             let above = frame.minY < bounds.minY
