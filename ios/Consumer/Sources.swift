@@ -54,8 +54,13 @@ struct SourceMarks: View {
 
 struct LifeAreas: View {
     @Binding var answers: Onboarding
-    @State private var startTyping = false
-    @State private var chat: Onboarding.LifeArea?
+    private struct Destination: Identifiable {
+        let area: Onboarding.LifeArea
+        let generalChat: Bool
+        var id: String { area.rawValue }
+    }
+
+    @State private var chat: Destination?
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.colorScheme) private var scheme
 
@@ -64,7 +69,7 @@ struct LifeAreas: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { startTyping = true; chat = .purchases } label: {
+            Button { chat = Destination(area: .purchases, generalChat: true) } label: {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
                         Image("MolterraMark").resizable().frame(width: 27, height: 27).clipShape(RoundedRectangle(cornerRadius: 7)).accessibilityHidden(true)
@@ -73,7 +78,7 @@ struct LifeAreas: View {
                     HStack {
                         Text("Tell me what you usually buy…").font(.subheadline).foregroundStyle(Color.black.opacity(0.63))
                         Spacer(minLength: 4)
-                        Image(systemName: "arrow.up").font(.body.bold()).foregroundStyle(.white)
+                        Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 32, height: 32).background(Color.brandGreen, in: Circle())
                     }
                     .padding(.leading, 14).padding(.trailing, 7).padding(.vertical, 7)
@@ -102,8 +107,8 @@ struct LifeAreas: View {
             Text("Tap a row to chat or scan a receipt. Use + to add a shortcut to Services.")
                 .font(.footnote).foregroundStyle(Color.explanation).padding(.top, 14)
         }
-        .sheet(item: $chat) { area in
-            ShoppingSheet(area: area, answers: $answers, startTyping: startTyping)
+        .sheet(item: $chat) { destination in
+            ShoppingSheet(area: destination.area, answers: $answers, generalChat: destination.generalChat)
                 .presentationDragIndicator(.visible)
         }
     }
@@ -113,7 +118,7 @@ struct LifeAreas: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 9))
                                               : AnyLayout(HStackLayout(spacing: 12))
         return HStack(spacing: 4) {
-            Button { startTyping = false; chat = area } label: {
+            Button { chat = Destination(area: area, generalChat: false) } label: {
                 layout {
                     SourceMarks(area: area)
                     Text(area.shortTitle).font(.body.weight(.semibold)).tracking(-0.3)
@@ -128,7 +133,7 @@ struct LifeAreas: View {
             Button {
                 if added { answers.turnOff(area) } else { answers.turnOn(area, at: Date()) }
             } label: {
-                Image(systemName: added ? "checkmark" : "plus").font(.subheadline.bold())
+                Image(systemName: added ? "checkmark" : "plus").font(.system(size: 16, weight: .bold))
                     .foregroundStyle(added ? Color.white : .primary)
                     .frame(width: 29, height: 29)
                     .background(added ? Color.brandGreen : Color.primary.opacity(0.06), in: Circle())

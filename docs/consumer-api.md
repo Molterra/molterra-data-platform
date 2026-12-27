@@ -23,10 +23,10 @@ All requests are from a native client. A request carrying `Origin` or `Sec-Fetch
 | --- | --- | --- |
 | `POST /v1/session` | `Bearer <Core accessToken>` | `201 {"token":"mcs_…","expiresAt":"…"}` |
 | `DELETE /v1/session` | `Bearer <consumer token>` | `204`; the token stops working |
-| `POST /v1/shopping-offer` | `Bearer <consumer token>`, empty body | `200 Offer` for a self-reported category |
+| `POST /v1/shopping-offer` | `Bearer <consumer token>`, empty body | `200 Offer` issues or recovers a quote without receiving a category |
 | `GET /v1/offers` | `Bearer <consumer token>` | `200 {"offers":[Offer…]}` every pending offer (up to 100) first, then the 50 most recent decided, expired or withdrawn ones |
 | `GET /v1/offers/{offerId}` | `Bearer <consumer token>` | `200 Offer` |
-| `POST /v1/offers/{offerId}/decision` | `Bearer <consumer token>`, `Content-Type: application/json` | `200 Offer` with the recorded status |
+| `POST /v1/offers/{offerId}/decision` | `Bearer <consumer token>`, `Content-Type: application/json` | `200 Offer` with the recorded status. Only an approval includes a category in the request. |
 | `GET /v1/credits` | `Bearer <consumer token>` | `200 {"balanceCents":25,"currency":"USD","simulated":true,"credits":[{"offerId","amountCents","recordedAt"}]}` |
 
 `Offer` is `{"offerId","status":"pending|accepted|declined|expired|withdrawn","rewardCents","currency":"USD","simulated":true,"expiresAt","terms":{"version","recipient","purpose","retentionDays","fields":["purchase_category"]}}`. Participant and analytics IDs never leave the server.

@@ -789,17 +789,17 @@ struct PolicyText: View {
         Divider()
         Text("Your account and setup").font(.headline).accessibilityAddTraits(.isHeader)
         if account.demo {
-            Text("Your answers and choices stay in memory on this phone. The offline demo sends nothing to Molterra.")
+            Text("Your answers and source shortcuts stay on this phone and clear when you quit the demo. Nothing is sent to Molterra.")
         } else {
             Text("Molterra verifies your Apple or Google token, or sends your address and a one-time code to Resend for delivery. We don’t keep the raw address, code or provider token. Sign in again to restore a saved setup.")
-            Text("Only if you choose Save setup, Molterra keeps your legal name, birth date, state, ZIP, area and privacy choices and save time for eligibility and setup until account deletion. These records aren’t sent to Foundry. Changes to saved choices are sent when you tap Done.")
+            Text("Only if you choose Save setup, Molterra keeps your legal name, birth date, state, ZIP, source shortcuts, privacy choices and save time for eligibility and setup until account deletion. These records aren’t sent to Foundry. Changes to saved choices are sent when you tap Done.")
             Text("Deleting your account removes your profile and sign-in link. We keep records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
         }
-        Text("Adding sources saves shortcuts. It gives Molterra no access to other accounts or your location. Shopping chat and pictures are processed on this phone and clear when the chat closes.")
+        Text("Adding shortcuts to Services gives Molterra no access to your other accounts or location. Shopping chat and pictures are processed on this phone and clear when the chat closes.")
         if !account.demo {
-            Text("When you share a category in shopping chat, Molterra stores it with your account for up to 30 days for purchase research. The category and approval details go to Molterra’s Foundry workspace. Removing a shortcut doesn’t delete a contribution. Deleting your account removes shared categories too.")
+            Text("When you share a category in shopping chat, Molterra stores it with your account for up to 30 days for purchase research. Approval lets Molterra send the category and consent details to its Foundry workspace for that research. Removing a shortcut doesn’t delete a contribution. Deleting your account removes shared categories too.")
         }
-        Text("An approved category appears on your sample receipt for up to 30 days. Choose Remove category in Privacy at any time. The decision and credit remain until you reset the demo or quit the app.")
+        Text("For the separate sample checkout, an approved category appears on your sample receipt for up to 30 days. Choose Remove category in Privacy at any time. The decision and credit remain until you reset the demo or quit the app.")
         Text("Connecting a source simulates a checkout. The demo cannot read your purchases, messages or recordings. Disconnecting closes a pending offer.")
         Text("If you use TestFlight, Apple handles beta diagnostics and feedback separately. Send questions through TestFlight without including personal information.")
     }

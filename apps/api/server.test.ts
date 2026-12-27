@@ -296,11 +296,13 @@ test('a shopping quote survives retries across devices, keeps accounts separate 
   coreUsers.set('shopping-b', randomUUID());
   const alice = await signIn('shopping-a'), bob = await signIn('shopping-b');
   const participantId = await resolveParticipant(db, { issuer, subject });
-  const quote = () => shoppingOffer(db, participantId);
+  // Pin one future study day so a UTC midnight during the suite cannot split the window.
+  const studyDay = new Date('2099-01-01T12:00:00Z');
+  const quote = () => shoppingOffer(db, participantId, studyDay);
   const first = await quote();
   const concurrent = await Promise.all(Array.from({ length: 6 }, quote));
   assert.ok(concurrent.every(o => o.id === first.id && o.status === 'pending'));
-  assert.equal(first.expiresAt.getUTCHours(), 0);
+  assert.equal(first.expiresAt.toISOString(), '2099-01-02T00:00:00.000Z');
   assert.equal((await call('GET', '/v1/credits', json(alice))).json.balanceCents, 0);
   const body = '{"decision":"accept","category":"transport"}';
   const path = '/v1/offers/' + first.id + '/decision';
@@ -314,5 +316,8 @@ test('a shopping quote survives retries across devices, keeps accounts separate 
     await decideOffer(db, { participantId, offerId: next.id, decision: 'decline' });
   }
   await assert.rejects(quote(), { code: 'expired' });
+  const nextDay = await shoppingOffer(db, participantId, first.expiresAt);
+  assert.equal(nextDay.status, 'pending');
+  assert.equal(nextDay.expiresAt.toISOString(), '2099-01-03T00:00:00.000Z');
   assert.equal((await call('GET', '/v1/credits', json(alice))).json.balanceCents, 25);
 });

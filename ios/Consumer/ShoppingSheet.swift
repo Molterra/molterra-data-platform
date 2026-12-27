@@ -5,7 +5,7 @@ import Vision
 struct ShoppingSheet: View {
     let area: Onboarding.LifeArea
     @Binding var answers: Onboarding
-    var startTyping = false
+    var generalChat = false
     @EnvironmentObject private var account: ParticipantAccount
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
@@ -28,7 +28,7 @@ struct ShoppingSheet: View {
                         Image(systemName: "chevron.left").frame(width: 44, height: 44)
                     }.accessibilityLabel("Edit answer")
                 }
-                Text(offer == nil ? area.shortTitle : "Purchase study")
+                Text(offer == nil ? (generalChat ? "Shopping chat" : area.shortTitle) : "Purchase study")
                     .font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Done") { dismiss() }.frame(minHeight: 44).fontWeight(.semibold)
@@ -48,7 +48,11 @@ struct ShoppingSheet: View {
         .tint(.primary)
         .disabled(working)
         .interactiveDismissDisabled(working)
-        .onAppear { typing = startTyping }
+        .task {
+            guard generalChat else { return }
+            await Task.yield()
+            typing = true
+        }
         .task(id: photo) {
             guard let photo else { return }
             scanning = true
@@ -154,7 +158,13 @@ struct ShoppingSheet: View {
                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.secondary)
             }.frame(minHeight: 48).multilineTextAlignment(.leading).contentShape(Rectangle())
         }.disabled(scanning).accessibilityIdentifier("scanReceipt")
-        Divider()
+        if !generalChat {
+            Divider()
+            sourceShortcut
+        }
+    }
+
+    @ViewBuilder private var sourceShortcut: some View {
         if answers.areas[area] == nil {
             Button { answers.turnOn(area, at: Date()) } label: {
                 Label("Add to my sources", systemImage: "plus.circle").fontWeight(.semibold).frame(minHeight: 44)
@@ -177,7 +187,7 @@ struct ShoppingSheet: View {
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
             PhotosPicker(selection: $photo, matching: .images) {
-                Image(systemName: "photo").font(.title3).frame(width: 44, height: 46)
+                Image(systemName: "photo").font(.system(size: 21)).frame(width: 44, height: 46)
                     .background(Color.tile, in: Circle())
             }.accessibilityLabel("Scan a receipt or screenshot").accessibilityIdentifier("scan")
             HStack(alignment: .bottom, spacing: 6) {
@@ -186,7 +196,7 @@ struct ShoppingSheet: View {
                     .onChange(of: draft) { if draft.count > 500 { draft = String(draft.prefix(500)) } }
                 let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 Button { respond(draft) } label: {
-                    Image(systemName: "arrow.up").font(.body.bold()).foregroundStyle(.white)
+                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
                         .frame(width: 34, height: 34).background(empty ? Color.secondary : Color.brandGreen, in: Circle())
                         .padding(6).contentShape(Rectangle())
                 }.accessibilityLabel("Send message").disabled(empty)
@@ -255,7 +265,7 @@ struct ShoppingSheet: View {
     @ViewBuilder private func review(_ choice: PurchaseCategory, offer: ShoppingOffer) -> some View {
         Heading("Share \(choice.title)?")
         Text(account.demo ? "Try a simulated approval. Nothing leaves your phone." :
-                "This saves one category to your account now, even if you skip saving setup. Molterra uses Foundry for this research.")
+                "This saves one category to your account now, even if you skip saving setup. You also allow Molterra to analyze this category in Foundry.")
         VStack(spacing: 0) {
             Fact("Field", "Purchase category · " + choice.title)
             Fact("Recipient", offer.terms.recipient)

@@ -26,10 +26,11 @@ function reference(participant: string, day: number, slot: number): string {
 
 /** Recover the same pending quote across devices. Only an explicit decision
  * through the usual /decision route can contribute a field or move money. */
-export async function shoppingOffer(db: Kysely<Database>, participantId: string): Promise<Offer> {
+export async function shoppingOffer(db: Kysely<Database>, participantId: string, testTime?: Date): Promise<Offer> {
   return db.transaction().execute(async tx => {
     await lockParticipant(tx, participantId, false);
-    const { now } = await tx.selectNoFrom(sql<Date>`clock_timestamp()`.as('now')).executeTakeFirstOrThrow();
+    // The HTTP route never supplies a clock. Read database time after acquiring the lock.
+    const now = testTime ?? (await tx.selectNoFrom(sql<Date>`clock_timestamp()`.as('now')).executeTakeFirstOrThrow()).now;
     const day = Math.floor(now.getTime() / 86_400_000);
     const slots = Array.from({ length: dailySlots }, (_, i) => reference(participantId, day, i));
     const closed = await tx.selectFrom('offers')

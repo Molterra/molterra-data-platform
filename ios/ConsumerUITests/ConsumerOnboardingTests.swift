@@ -43,6 +43,9 @@ final class ConsumerOnboardingTests: XCTestCase {
         } else {
             button.tap()
         }
+        if name == "Done" || name == "Close" {
+            XCTAssertTrue(button.waitForNonExistence(timeout: 5), name)
+        }
     }
 
     private func pick(_ name: String) {
