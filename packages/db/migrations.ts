@@ -869,6 +869,46 @@ const accountSafeguards: Migration = {
   },
 };
 
+const foundryUpgrade: Migration = {
+  async up(db) {
+    const { schema } = await db.selectNoFrom(sql<string>`current_schema()`.as('schema')).executeTakeFirstOrThrow();
+    const path = sql`SET search_path = ${sql.id(schema)}, pg_temp`;
+    const sync = sql.id(databaseRoles.foundrySync);
+    await sql`
+      -- Claim the owner first, matching the erasure lock order. The worker gets
+      -- an opaque participant key for this transaction, no participant grants.
+      CREATE FUNCTION lock_due_foundry_owner() RETURNS uuid
+        LANGUAGE sql VOLATILE SECURITY DEFINER ${path} AS $$
+        SELECT p.id FROM participants p JOIN foundry_outbox f ON p.id = f.participant_id
+        WHERE f.sent_at IS NULL AND f.superseded_at IS NULL AND f.next_attempt_at <= statement_timestamp()
+        ORDER BY CASE WHEN f.operation = 'delete' THEN 0 ELSE 1 END, f.next_attempt_at, f.seq, f.id
+        LIMIT 1 FOR UPDATE OF p SKIP LOCKED
+      $$;
+      REVOKE ALL ON FUNCTION lock_due_foundry_owner() FROM PUBLIC;
+      GRANT EXECUTE ON FUNCTION lock_due_foundry_owner() TO ${sync};
+
+      -- Repair only still-active grants under the exact original pilot terms.
+      -- The insert guard requires the decision's original transaction. Only the
+      -- schema owner in this locked, transactional migration may import older ones.
+      LOCK TABLE participants IN SHARE MODE;
+      LOCK TABLE foundry_outbox IN ACCESS EXCLUSIVE MODE;
+      ALTER TABLE foundry_outbox DISABLE TRIGGER foundry_outbox_insert_guard;
+      INSERT INTO foundry_outbox (id, record_id, participant_id, seq, operation, occurred_at)
+        SELECT gen_random_uuid(), o.id, o.participant_id, 1, 'upsert', d.decided_at
+        FROM offers o JOIN offer_decisions d ON d.offer_id = o.id
+        JOIN contributions c ON c.offer_id = o.id
+        WHERE d.decision = 'accept' AND c.delete_after > clock_timestamp()
+          AND o.terms_version = 'purchase-category-v1' AND o.recipient = 'Molterra'
+          AND o.purpose = 'First-party purchase category research'
+          AND o.permitted_field = 'purchase_category' AND o.retention_days = 30
+          AND NOT EXISTS (SELECT 1 FROM participant_erasures e WHERE e.participant_id = o.participant_id)
+          AND NOT EXISTS (SELECT 1 FROM offer_withdrawals w WHERE w.offer_id = o.id)
+          AND NOT EXISTS (SELECT 1 FROM foundry_outbox f WHERE f.record_id = o.id);
+      ALTER TABLE foundry_outbox ENABLE TRIGGER foundry_outbox_insert_guard;
+    `.execute(db);
+  },
+};
+
 export async function migrate(db: Kysely<Database>): Promise<void> {
   // Kysely introspects all PostgreSQL schemas. Scope its history and lock to
   // the same schema that will own the application tables.
@@ -887,6 +927,7 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
       '005_foundry_outbox': foundryOutbox,
       '006_account_setup': accountSetup,
       '007_account_safeguards': accountSafeguards,
+      '008_foundry_upgrade': foundryUpgrade,
     }) },
   });
   const { error } = await migrator.migrateToLatest();

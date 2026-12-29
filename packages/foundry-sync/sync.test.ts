@@ -235,6 +235,23 @@ test('transient delivery failures defer with backoff and retry with the same eve
   assert.equal(seenIds[0], seenIds[1]);
 });
 
+test('a second dispatcher skips the in-flight owner and can deliver for a different participant', async () => {
+  const first = await acceptSyntheticOffer();
+  const next = await acceptSyntheticOffer('other', first.participantId);
+  const independent = await acceptSyntheticOffer();
+  const delivered: string[] = [];
+  const collect = async (event: FoundrySyncEvent) => { delivered.push(event.recordId); };
+  const outcomes: string[] = [];
+  outcomes.push(await dispatchNextFoundry(foundrySync, async event => {
+    await collect(event);
+    outcomes.push(await dispatchNextFoundry(foundrySync, collect));
+    outcomes.push(await dispatchNextFoundry(foundrySync, collect));
+  }));
+  outcomes.push(await dispatchNextFoundry(foundrySync, collect));
+  assert.deepEqual(outcomes, ['sent', 'idle', 'sent', 'sent']);
+  assert.deepEqual(delivered, [first.offerId, independent.offerId, next.offerId]);
+});
+
 test('a malformed local projection defers for correction without contacting the sender', async () => {
   const id = randomUUID();
   const participant = randomUUID();
@@ -314,6 +331,24 @@ test('allowlist validation rejects any unexpected identity or receipt fields', (
     token: 't',
     datasetRid: 'ri.foundry.main.dataset.1',
   }), /HTTPS/);
+});
+
+test('invalid and historical queries cannot make expired records visible, and HTTP 425 can retry', async () => {
+  const projection = new FoundryProjection();
+  const record: FoundrySyncEvent = {
+    eventId: randomUUID(), recordId: randomUUID(), seq: 1, field: 'purchase_category', operation: 'upsert',
+    schemaVersion: FOUNDRY_SCHEMA_VERSION, recipient: 'Molterra', termsVersion: 'v1', purpose: 'test',
+    retainUntil: new Date(Date.now() - 1000).toISOString(), value: 'other',
+  };
+  projection.ingest(record);
+  const query = { field: record.field, purpose: record.purpose, minCount: 1 };
+  assert.equal(projection.activeCount(new Date(0)), 0);
+  assert.equal(projection.activeCount(new Date(NaN)), 0);
+  assert.deepEqual(projection.aggregate({ ...query, asOf: new Date(0) }), { status: 'withheld', reason: 'below_threshold' });
+  assert.deepEqual(projection.aggregate({ ...query, asOf: new Date(NaN) }), { status: 'withheld', reason: 'invalid_query' });
+  const send = createFoundryStreamSender({ origin: 'https://example.invalid', token: 'fixture', datasetRid: 'test' },
+    async () => new Response(null, { status: 425 }));
+  await assert.rejects(send(record), (err: unknown) => err instanceof FoundryDeliveryError && err.reason === 'http_transient');
 });
 
 test('threshold-gated aggregate readback releases at threshold and withholds after erasure', async () => {

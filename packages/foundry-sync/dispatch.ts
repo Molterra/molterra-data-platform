@@ -88,8 +88,11 @@ function buildEvent(payload: SyncPayloadRow): FoundrySyncEvent {
  */
 export async function dispatchNextFoundry(db: Db, send: FoundrySender): Promise<DispatchOutcome> {
   return db.transaction().execute(async tx => {
+    const { rows: [claim] } = await sql<{ owner: string | null }>`SELECT lock_due_foundry_owner() AS owner`.execute(tx);
+    if (!claim?.owner) return 'idle';
     const row = await tx.selectFrom('foundry_outbox')
       .select(['id', 'operation', 'attempts'])
+      .where('participant_id', '=', claim.owner)
       .where('sent_at', 'is', null)
       .where('superseded_at', 'is', null)
       .where('next_attempt_at', '<=', sql<Date>`clock_timestamp()`)

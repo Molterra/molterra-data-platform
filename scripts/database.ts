@@ -9,7 +9,7 @@ import { sourceHealth } from '../packages/db/sources.ts';
 import { dispatchNext } from '../packages/analytics/dispatch.ts';
 import { posthogSender } from '../packages/analytics/transport.ts';
 import { dispatchNextFoundry, foundryOutboxAlerts, foundryOutboxStatus } from '../packages/foundry-sync/dispatch.ts';
-import { foundryStreamSenderFromEnv } from '../packages/foundry-sync/transport.ts';
+import { FoundryDeliveryError, foundryStreamSenderFromEnv } from '../packages/foundry-sync/transport.ts';
 
 class ConfigurationError extends Error {}
 
@@ -121,6 +121,9 @@ async function run() {
 }
 
 run().catch((error: unknown) => {
+  if (error instanceof FoundryDeliveryError && error.reason === 'invalid_config') {
+    error = new ConfigurationError(error.message);
+  }
   // Driver messages and connection details can contain private data. Error codes
   // distinguish authentication, connectivity and schema failures without exposing values.
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;

@@ -107,7 +107,7 @@ final class ParticipantAccount: ObservableObject {
             let previous = Set(checkout?.offers.map(\.id) ?? [])
             checkout = result
             if case .disconnect = action { await ConsumerAlerts.stopPush() }
-            if result.linked, (result.alerts != true || result.thisPhone == false), let offer = result.offers.first(where: { !previous.contains($0.id) }) {
+            if result.linked, (result.alerts != true || result.thisPhone != true), let offer = result.offers.first(where: { !previous.contains($0.id) }) {
                 _ = await AssistantReminders.purchases.send(offer: offer)
             }
         } catch {

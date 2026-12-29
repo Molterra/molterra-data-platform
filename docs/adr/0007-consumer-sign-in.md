@@ -24,7 +24,7 @@ The Core route (`POST /v1/session`) stays until the consumer app no longer uses 
 - Rotating or losing `SIGN_IN_DIGEST_KEY` disconnects every Apple, Google and email account from its participant. It must be backed up like the database.
 - Because no address is stored, the service cannot email a participant except in reply to a code request.
 - Revoking access at Apple or Google does not end an open consumer session. It ends at sign-out, at account erasure or after 30 days. A stolen session token is usable for that long; only its SHA-256 digest is stored.
-- Requesting a code is unauthenticated and sends email. The API limits it to one message per minute per address and 30 per rolling minute across the sender. The database counts delivery attempts including provider failures. Per-client rate limiting belongs at the network edge and is not built.
+- Requesting a code is unauthenticated and sends email. The API limits it to one message per minute per address and 30 per rolling minute across the sender. The database counts delivery attempts including provider failures. The local server also limits each direct peer to 15 requests per minute. Native pilot sign-in requires a non-production loopback server. A future deployment needs limits at the network edge.
 - For Apple the device creates a fresh random UUID and sends its SHA-256 digest as the request nonce. The API checks the signed digest and token age, then consumes the digest once across replicas. Google uses its own SDK flow.
 
 ## Alternatives considered

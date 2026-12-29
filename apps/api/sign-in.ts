@@ -68,19 +68,30 @@ const clockSkewSeconds = 60;
 export function oidcVerifier({ issuers, audiences, fetchKeys, now = Date.now }: OidcOptions): TokenVerifier {
   let keys = new Map<string, KeyObject>();
   let fetchedAt = -Infinity;
+  let flight: Promise<boolean> | undefined;
+  let retryAfter = -Infinity;
+  const refresh = async () => {
+    const fetched = await fetchKeys().catch(() => null);
+    if (!fetched) {
+      retryAfter = now() + 5_000;
+      return false;
+    }
+    const next = new Map<string, KeyObject>();
+    for (const jwk of fetched) {
+      if (!jwk || jwk.kty !== 'RSA' || typeof jwk.kid !== 'string') continue;
+      try { next.set(jwk.kid, createPublicKey({ key: jwk as never, format: 'jwk' })); } catch { /* skip a malformed key */ }
+    }
+    keys = next;
+    fetchedAt = now();
+    return true;
+  };
   const signingKey = async (kid: string): Promise<KeyObject | 'unavailable' | undefined> => {
-    // An unknown key ID means the provider rotated keys; refetch, but at most once a minute.
-    // Known keys are refetched hourly so a key the provider withdrew stops being trusted.
+    // Coalesce refreshes per issuer, including unknown key IDs and outages.
     const age = now() - fetchedAt;
     if (age >= keyMaxAgeMs || (!keys.has(kid) && age >= keyRefreshMs)) {
-      const fetched = await fetchKeys();
-      if (!fetched) return 'unavailable';
-      fetchedAt = now();
-      keys = new Map();
-      for (const jwk of fetched) {
-        if (jwk.kty !== 'RSA' || typeof jwk.kid !== 'string') continue;
-        try { keys.set(jwk.kid, createPublicKey({ key: jwk as never, format: 'jwk' })); } catch { /* skip a malformed key */ }
-      }
+      if (now() < retryAfter) return 'unavailable';
+      flight ??= refresh().finally(() => { flight = undefined; });
+      if (!await flight) return 'unavailable';
     }
     return keys.get(kid);
   };
@@ -168,8 +179,9 @@ export function signInFromEnv(env: Record<string, string | undefined>): SignIn |
   const from = env.EMAIL_FROM?.trim();
   if (Boolean(resendKey) !== Boolean(from)) throw new SignInConfigError('Set RESEND_API_KEY and EMAIL_FROM together.');
   if (!apple && !google.length && !resendKey) return undefined;
-  if (env.CONSUMER_NATIVE_SIGN_IN !== 'pilot') {
-    throw new SignInConfigError('Native sign-in requires explicit pilot configuration. Otherwise use Core.');
+  if (env.CONSUMER_NATIVE_SIGN_IN !== 'pilot' || env.NODE_ENV === 'production' ||
+      !['127.0.0.1', '::1'].includes(env.HOST || '127.0.0.1')) {
+    throw new SignInConfigError('Native sign-in requires a local pilot. Use verified Core sign-in for deployments.');
   }
   const digestKey = env.SIGN_IN_DIGEST_KEY ?? '';
   if (digestKey.length < 32) throw new SignInConfigError('SIGN_IN_DIGEST_KEY must be at least 32 characters.');

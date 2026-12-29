@@ -229,9 +229,12 @@ test('signing keys are refetched for a new key at most once a minute and hourly 
     return idToken(key, { iss: appleIssuer, aud: bundleId, sub: 'rotation', iat: seconds, exp: seconds + 300 });
   };
   assert.deepEqual(await verifier(token()), { ok: false, reason: 'unavailable' });
+  assert.deepEqual(await verifier(token()), { ok: false, reason: 'unavailable' });
+  assert.equal(fetches, 1);
+  now += 5_001;
   published = [apple.jwk, { kty: 'EC', kid: 'ignored' }, { kty: 'RSA', kid: 'broken' }];
-  assert.deepEqual(await verifier(token()), { ok: true, subject: 'rotation' });
-  assert.deepEqual(await verifier(token()), { ok: true, subject: 'rotation' });
+  const simultaneous = await Promise.all(Array.from({ length: 10 }, () => verifier(token())));
+  for (const result of simultaneous) assert.deepEqual(result, { ok: true, subject: 'rotation' });
   assert.equal(fetches, 2);
   const rotated = provider('apple-key-2');
   published = [rotated.jwk];
@@ -447,6 +450,10 @@ test('sign-in settings come from the environment and need a long digest key', ()
   assert.throws(() => signInFromEnv({
     CONSUMER_NATIVE_SIGN_IN: 'pilot', RESEND_API_KEY: 'key', EMAIL_FROM: 'Molterra <codes@example.com>', RESEND_API_BASE: 'http://example.com', SIGN_IN_DIGEST_KEY: digestKey,
   }), SignInConfigError);
+  for (const extra of [{ HOST: '0.0.0.0' }, { NODE_ENV: 'production' }]) {
+    assert.throws(() => signInFromEnv({ ...extra, CONSUMER_NATIVE_SIGN_IN: 'pilot', APPLE_BUNDLE_ID: bundleId,
+      SIGN_IN_DIGEST_KEY: digestKey }), SignInConfigError);
+  }
   const onlyApple = signInFromEnv({ CONSUMER_NATIVE_SIGN_IN: 'pilot', APPLE_BUNDLE_ID: bundleId, SIGN_IN_DIGEST_KEY: digestKey });
   assert.ok(onlyApple?.apple && !onlyApple.google && !onlyApple.sendCode);
   const all = signInFromEnv({
@@ -464,6 +471,29 @@ test('one shared sender budget covers concurrent code requests across distinct a
   assert.equal(sent.length, prior + 1);
   await sql`UPDATE sign_in_mail_budget SET reservations = array_fill(clock_timestamp() - interval '61 seconds', ARRAY[30])`.execute(db);
   await codeFor('fresh@budget.example');
+});
+
+test('a direct peer cannot bypass the local budget with forwarded headers or new recipients', async () => {
+  let dispatched = 0;
+  await sql`UPDATE sign_in_mail_budget SET reservations = '{}'`.execute(db);
+  const local = createConsumerServer({
+    db: service, verifyCore: async () => ({ ok: false, reason: 'rejected' }),
+    signIn: { digestKey, sendCode: async () => { dispatched++; return true; } },
+  });
+  local.listen(0, '127.0.0.1');
+  await once(local, 'listening');
+  try {
+    for (let i = 0; i < 18; i++) {
+      const response = await post('/v1/session/email/code', { email: 'client' + i + '@throttle.example' }, {
+        port: (local.address() as { port: number }).port,
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '192.0.2.' + i },
+      });
+      assert.equal(response.status, 202);
+    }
+    assert.equal(dispatched, 15);
+  } finally {
+    await new Promise<void>(resolve => local.close(() => resolve()));
+  }
 });
 
 test('addresses are lower-cased and only single plausible addresses pass; bodies hold exactly the named strings', () => {

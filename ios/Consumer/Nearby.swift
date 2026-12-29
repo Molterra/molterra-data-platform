@@ -10,7 +10,18 @@ final class NearbyReminder: ObservableObject {
     static let shared = NearbyReminder()
     private let center = UNUserNotificationCenter.current()
     private let key = "consumer.nearby.request"
+    private let pendingKey = "consumer.nearby.installing"
     private var revision = UUID()
+    private var installing: String?
+
+    private init() {
+        // A force quit during replacement can leave the new request in iOS.
+        // Keep the old handle until the new one is committed.
+        if let pending = UserDefaults.standard.string(forKey: pendingKey) {
+            if pending != current { remove(pending) }
+            UserDefaults.standard.removeObject(forKey: pendingKey)
+        }
+    }
     @Published private(set) var scheduled = false
     @Published var review = false
 
@@ -26,6 +37,7 @@ final class NearbyReminder: ObservableObject {
 
     func cancel() {
         revision = UUID()
+        if let installing { remove(installing) }
         if let id = current { remove(id) }
         UserDefaults.standard.removeObject(forKey: key)
         scheduled = false
@@ -46,6 +58,7 @@ final class NearbyReminder: ObservableObject {
     func schedule(_ coordinate: CLLocationCoordinate2D) async throws {
         guard CLLocationCoordinate2DIsValid(coordinate),
               CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { throw AccountError.unavailable }
+        guard installing == nil else { throw AccountError.unavailable }
         let version = revision
         let id = "consumer.nearby." + UUID().uuidString
         let region = CLCircularRegion(center: coordinate, radius: 150, identifier: id)
@@ -56,9 +69,20 @@ final class NearbyReminder: ObservableObject {
         content.body = "Review a purchase category for a possible \(SampleStudy.amount(SampleStudy.rewardCents)) in simulated credit."
         content.sound = .default
         let trigger = UNLocationNotificationTrigger(region: region, repeats: false)
-        try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
-        guard version == revision else { remove(id); throw CancellationError() }
-        cancel()
+        installing = id
+        UserDefaults.standard.set(id, forKey: pendingKey)
+        defer {
+            installing = nil
+            UserDefaults.standard.removeObject(forKey: pendingKey)
+        }
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            guard version == revision else { throw CancellationError() }
+        } catch {
+            remove(id)
+            throw error
+        }
+        if let old = current { remove(old) }
         UserDefaults.standard.set(id, forKey: key)
         scheduled = true
     }

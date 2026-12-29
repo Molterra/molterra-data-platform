@@ -95,7 +95,7 @@ export function createFoundryStreamSender(
     }
 
     if (response.ok) return;
-    const isTransient = response.status === 408 || response.status === 429 || response.status >= 500;
+    const isTransient = response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500;
     throw new FoundryDeliveryError(
       isTransient ? 'http_transient' : 'http_rejected',
       `Foundry stream publish failed (HTTP ${response.status}).`,

@@ -105,6 +105,20 @@ export function parseFields<K extends string>(raw: string | null, names: readonl
 }
 
 export function createConsumerServer({ db, verifyCore, squareKey, pushEnvironment, signIn, deletion }: ConsumerApi) {
+  // Never trust a caller-supplied forwarded address. Keep a bounded local
+  // budget for direct peers, in addition to the shared database sender limit.
+  const peers = new Map<string, number[]>();
+  function allowCodeRequest(req: IncomingMessage): boolean {
+    const now = Date.now();
+    const since = now - 60_000;
+    const key = req.socket.remoteAddress ?? 'unknown';
+    for (const [address, times] of peers) if (times.at(-1)! <= since) peers.delete(address);
+    if (!peers.has(key) && peers.size >= 1024) return false;
+    const attempts = (peers.get(key) ?? []).filter(stamp => stamp > since);
+    if (attempts.length >= 15) return false;
+    peers.set(key, [...attempts, now]);
+    return true;
+  }
   const startSession = async (res: ServerResponse, issuer: string, value: string) => {
     const session = await openSession(db, await resolveParticipant(db, signInIdentity(signIn!.digestKey, issuer, value)), signInSessionTtlMs);
     reply(res, 201, { token: session.token, expiresAt: session.expiresAt.toISOString() });
@@ -151,6 +165,7 @@ export function createConsumerServer({ db, verifyCore, squareKey, pushEnvironmen
     if (!body || !email) { reply(res, 400, { error: 'invalid_input' }); return true; }
     const address = emailDigest(signIn.digestKey, email);
     if (method === 'code') {
+      if (!allowCodeRequest(req)) { reply(res, 202, {}); return true; }
       const code = newCode();
       const stored = codeDigest(signIn.digestKey, email, code);
       // A request within a minute of the last one sends nothing and gets the same answer.
@@ -375,8 +390,8 @@ async function main(): Promise<void> {
   const shutdown = () => Promise.all([db.destroy(), deletion?.destroy()]);
   try {
     await sql`SELECT 'reserve_sign_in_mail()'::regprocedure, 'consume_apple_challenge(text)'::regprocedure FROM participant_erasures, consumer_sessions, checkout_alerts, email_sign_in_codes, account_setup LIMIT 0`.execute(db).catch((error: unknown) => {
-      // 42P01: a relation from the latest migration is missing.
-      if (error && typeof error === 'object' && 'code' in error && error.code === '42P01') {
+      // A required relation (42P01) or function (42883) is missing.
+      if (error && typeof error === 'object' && 'code' in error && (error.code === '42P01' || error.code === '42883')) {
         throw Object.assign(new Error('Consumer schema is not current'), { code: 'SCHEMA_NOT_MIGRATED' });
       }
       throw error;

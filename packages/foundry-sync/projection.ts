@@ -97,7 +97,8 @@ export class FoundryProjection {
   }
 
   activeCount(asOf: Date = new Date()): number {
-    const nowMs = asOf.getTime();
+    const nowMs = Math.max(Date.now(), asOf.getTime());
+    if (!Number.isFinite(nowMs)) return 0;
     let count = 0;
     for (const record of this.records.values()) {
       if (!record.tombstoned && record.value !== null && record.retainUntilMs !== null && record.retainUntilMs > nowMs) {
@@ -112,7 +113,8 @@ export class FoundryProjection {
     if (!Number.isSafeInteger(query.minCount) || query.minCount < 1 || !query.purpose.trim()) {
       return { status: 'withheld', reason: 'invalid_query' };
     }
-    const nowMs = (query.asOf ?? new Date()).getTime();
+    const nowMs = Math.max(Date.now(), query.asOf?.getTime() ?? 0);
+    if (!Number.isFinite(nowMs)) return { status: 'withheld', reason: 'invalid_query' };
     const byCategory: Partial<Record<PurchaseCategory, number>> = {};
     let count = 0;
     let earliestMs = Infinity;

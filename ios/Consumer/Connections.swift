@@ -374,6 +374,7 @@ private struct PassScanner: UIViewControllerRepresentable {
 
 struct SourceSetup: View {
     let store: Bool
+    @Environment(\.scenePhase) private var phase
     @EnvironmentObject private var account: ParticipantAccount
     @EnvironmentObject private var receipts: ReceiptSync
     @Environment(\.dismiss) private var dismiss
@@ -408,7 +409,7 @@ struct SourceSetup: View {
                         if receipts.folder != nil {
                             Text("Review new receipts in Inbox. Only the category you approve goes to the study.")
                                 .foregroundStyle(Color.explanation)
-                            if alerts.enabled {
+                            if alerts.enabled && !alerts.blocked {
                                 Label("Purchase alerts enabled", systemImage: "bell.badge").font(.headline)
                             } else if alerts.blocked, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                                 Link("Open notification settings", destination: url)
@@ -422,6 +423,7 @@ struct SourceSetup: View {
             .toolbar { Button("Done") { dismiss() } }
         }.tint(.primary)
         .presentationDetents([.medium, .large])
+        .task(id: phase) { if phase == .active { await alerts.refresh() } }
         .sheet(isPresented: $sample) { DecisionSheet(start: .store(.sample())) }
     }
 }
