@@ -146,14 +146,8 @@ private struct ParticipantHome: View {
         }
         .tint(.primary)
         .onChange(of: reminders.openReview, initial: true) { presentReminder() }
-        .onChange(of: purchaseAlerts.openReview, initial: true) {
-            if purchaseAlerts.openReview { alertSetup = false }
-            presentReminder()
-        }
-        .onChange(of: purchaseAlerts.remoteOffer, initial: true) {
-            if purchaseAlerts.remoteOffer != nil { alertSetup = false }
-            presentReminder()
-        }
+        .onChange(of: purchaseAlerts.openReview, initial: true) { presentReminder() }
+        .onChange(of: purchaseAlerts.remoteOffer, initial: true) { presentReminder() }
         .onChange(of: alertSetup) { presentReminder() }
         .onChange(of: decision?.id) { presentReminder() }
         .onChange(of: checkIn) { presentReminder() }

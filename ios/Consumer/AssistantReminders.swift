@@ -293,9 +293,13 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
         return [.banner, .list, .sound]
     }
 
+    // When a banner brings the app forward, UIKit updates the scene snapshot
+    // synchronously from this completion. The async delegate bridge can call
+    // it on a worker thread even after routing on MainActor.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                            didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+                                            didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
+        let tapped = response.actionIdentifier == UNNotificationDefaultActionIdentifier
         let id = response.notification.request.identifier
         let fields = response.notification.request.content.userInfo
         let checkout = (fields["checkoutOffer"] as? String).flatMap(UUID.init(uuidString:))
@@ -303,7 +307,9 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
         let label = fields["rule"] as? String
         let delivered = response.notification.date
         let push = response.notification.request.trigger is UNPushNotificationTrigger
-        await MainActor.run {
+        Task { @MainActor in
+            defer { completionHandler() }
+            guard tapped else { return }
             if push {
                 if Self.fingerprint != nil, let checkout { AssistantReminders.purchases.remoteOffer = checkout }
             } else {

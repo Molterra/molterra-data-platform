@@ -3,7 +3,7 @@ import SwiftUI
 struct DeviceQuestionSheet: View {
     @EnvironmentObject private var account: ParticipantAccount
     @Environment(\.dismiss) private var dismiss
-    @State private var topic = DecisionTopic.hotels
+    @State private var topic: DecisionTopic?
     @State private var question = ""
     @State private var request: UUID?
     @State private var answer: DeviceAnswer?
@@ -36,8 +36,9 @@ struct DeviceQuestionSheet: View {
                         Text("Compare options with Apple’s on-device model. Your question stays on this iPhone.")
                             .foregroundStyle(Color.explanation)
                         Picker("Topic", selection: $topic) {
+                            Text("Choose a topic").tag(nil as DecisionTopic?)
                             ForEach(DecisionTopic.allCases, id: \.self) { topic in
-                                Label(topic.rawValue, systemImage: topic.icon).tag(topic)
+                                Label(topic.rawValue, systemImage: topic.icon).tag(Optional(topic))
                             }
                         }.pickerStyle(.menu).disabled(request != nil)
                         TextField("How do I pick a quiet hotel?", text: $question, axis: .vertical)
@@ -53,7 +54,7 @@ struct DeviceQuestionSheet: View {
                                 error = nil
                                 session = account.historySession
                                 request = UUID()
-                            }.disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            }.disabled(topic == nil || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     } else {
                         Text("This needs Apple Intelligence enabled and ready on a supported iPhone with iOS 26 or later.")
@@ -66,7 +67,7 @@ struct DeviceQuestionSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .toolbar { Button("Close") { dismiss() } }
             .task(id: request) {
-                guard let id = request else { return }
+                guard let id = request, let topic else { return }
                 defer { if request == id { request = nil } }
                 do {
                     let result = try await DeviceAnswer.ask(question, topic: topic)

@@ -54,6 +54,15 @@ enum DecisionSource: String, Codable, CaseIterable {
 
     static var editable: [Self] { allCases.filter { $0 != .appleModel } }
 
+    // Older clients decode the entire history as an array of closed enums.
+    // Keep the original wire vocabulary intact when adding more precise labels.
+    var originalSource: Self {
+        switch self {
+        case .message, .wallet, .shoppingApp, .appleModel: return .other
+        default: return self
+        }
+    }
+
     var attribution: String? {
         switch self {
         case .appleModel: return "Answer received in Molterra"
@@ -114,11 +123,35 @@ struct DecisionHistory {
         let id: UUID
         let saved: Date
         let topic: DecisionTopic
-        let source: DecisionSource
+        private let originalSource: DecisionSource
+        private let sourceDetail: String?
+        var source: DecisionSource {
+            guard originalSource == .other, let sourceDetail,
+                  let detail = DecisionSource(rawValue: sourceDetail),
+                  detail.originalSource == .other else { return originalSource }
+            return detail
+        }
         let step: DecisionDraft.Step
         var related: UUID?
         let fingerprint: Data?
         let offer: UUID?
+
+        private enum CodingKeys: String, CodingKey {
+            case id, saved, topic, originalSource = "source", sourceDetail, step, related, fingerprint, offer
+        }
+
+        fileprivate init(id: UUID, saved: Date, topic: DecisionTopic, source: DecisionSource, step: DecisionDraft.Step,
+                         related: UUID?, fingerprint: Data?, offer: UUID?) {
+            self.id = id
+            self.saved = saved
+            self.topic = topic
+            self.originalSource = source.originalSource
+            self.sourceDetail = source.originalSource == source ? nil : source.rawValue
+            self.step = step
+            self.related = related
+            self.fingerprint = fingerprint
+            self.offer = offer
+        }
 
         var expiry: Date { saved.addingTimeInterval(30 * 86_400) }
     }

@@ -38,7 +38,7 @@ struct DeviceAnswer {
             in plain English. Do not claim live availability, prices or specific offers. \
             Decline unrelated questions and requests for medical, financial or legal advice.
             """)
-            let response = try await session.respond(to: input)
+            let response = try await session.respond(to: "The selected topic is \(topic.rawValue).\n\(input)")
             try Task.checkCancellation()
             let text = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { throw Failure.empty }

@@ -74,6 +74,34 @@ final class DecisionHistoryTests: XCTestCase {
         }
     }
 
+    func testOldAndNewClientsCanOpenMixedHistory() throws {
+        struct LegacyStep: Codable {
+            enum Source: String, Codable {
+                case other = "Other", chatGPT = "ChatGPT"
+            }
+            let id: UUID
+            let saved: Date
+            let topic: DecisionTopic
+            let source: Source
+            let step: DecisionDraft.Step
+        }
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        var diary = DecisionHistory()
+        try diary.add(.init(topic: .hotels, source: .chatGPT, step: .research), at: now)
+        for source in [DecisionSource.message, .wallet, .shoppingApp] {
+            try diary.add(.init(topic: .hotels, source: source, step: .purchase), at: now)
+        }
+        let data = try encoder.encode(diary.entries)
+        XCTAssertEqual(try decoder.decode([DecisionHistory.Entry].self, from: data), diary.entries)
+        let previous = try decoder.decode([LegacyStep].self, from: data)
+        XCTAssertEqual(previous.map(\.source), [.other, .other, .other, .chatGPT])
+        let reopened = try decoder.decode([DecisionHistory.Entry].self, from: encoder.encode(previous))
+        XCTAssertEqual(reopened.map(\.source), [.other, .other, .other, .chatGPT])
+        XCTAssertEqual(reopened.map(\.id), diary.entries.map(\.id))
+        XCTAssertEqual(DecisionSource.appleModel.originalSource, .other)
+    }
+
     func testInputsStayPrivateAndLinksAreNeverAutomatic() throws {
         let search = DecisionDraft.suggest("ChatGPT • What hotel should I stay at?")
         XCTAssertEqual(search, DecisionDraft(topic: .hotels, source: .chatGPT, step: .research))

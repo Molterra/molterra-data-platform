@@ -96,12 +96,22 @@ struct DecisionTimeline: View {
     }
 }
 
+private final class RulePreview: ObservableObject {
+    @Published var start: DecisionStart?
+}
+
 struct OfferAlertSetup: View {
     @ObservedObject private var alerts = AssistantReminders.purchases
+    @EnvironmentObject private var reminders: AssistantReminders
+    @StateObject private var preview = RulePreview()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var pending = false
     @State private var message: String?
+
+    private var leaveSetup: Bool {
+        preview.start == nil && (alerts.openReview || alerts.remoteOffer != nil || reminders.openReview)
+    }
 
     var body: some View {
         NavigationStack {
@@ -171,6 +181,11 @@ struct OfferAlertSetup: View {
             .toolbar { Button("Done") { dismiss() } }
             .disabled(pending)
         }.tint(.primary)
+        .environmentObject(preview)
+        .sheet(item: $preview.start) { DecisionSheet(start: $0) }
+        // Respect an open edit. After dismissal the home screen drains the
+        // queued tap, including an AI alert opened from the Shortcuts app.
+        .onChange(of: leaveSetup, initial: true) { if leaveSetup { dismiss() } }
         .task(id: phase) { if phase == .active { await alerts.refresh() } }
     }
 }
@@ -194,7 +209,7 @@ struct RuleSteps: View {
                 if rule.needsNewTrigger || Self.hasNotificationTrigger {
                     step(1, "Create a shortcut with \(action).")
                     step(2, "Tap Edit → Automation → \(trigger).")
-                    step(3, "Choose Run Immediately if available, then save. Allow any prompts you’re comfortable with.")
+                    step(3, "Choose Run Immediately if available, then save.")
                 } else {
                     step(1, "In Shortcuts, tap Automation → + → \(trigger).")
                     step(2, "Choose Run Immediately, then Next → New Blank Automation.")
@@ -216,7 +231,7 @@ private struct PurchaseGuide: View {
     let rule: ShortcutRule
     let title, subtitle, symbol, trigger: String
     @ObservedObject private var alerts = AssistantReminders.purchases
-    @State private var review: DecisionStart?
+    @EnvironmentObject private var preview: RulePreview
     @State private var status: String?
 
     static var options: [Self] {
@@ -296,13 +311,12 @@ private struct PurchaseGuide: View {
                     Text("Turn on purchase alerts in Offer alerts to get reminders.").font(.subheadline)
                 }
                 Divider()
-                Button("Review now") { review = .shortcut(rule) }.font(.headline).frame(minHeight: 44)
+                Button("Review now") { preview.start = .shortcut(rule) }.font(.headline).frame(minHeight: 44)
                     .accessibilityIdentifier("reviewRule")
                 Text("Reviewing now works without a shortcut. Nothing is saved until you decide.")
                     .font(.footnote).foregroundStyle(.secondary)
             }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .sheet(item: $review) { DecisionSheet(start: $0) }
     }
 }
 
