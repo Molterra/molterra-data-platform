@@ -10,6 +10,8 @@ The development pilot uses synthetic offers and simulated USD credits. Merchant 
 
 ## Develop the iPhone app
 
+Try [offer alerts and private history](docs/ios/offer-alerts.md) for a screenshot, booking confirmation, Mail rule, Wallet tap or paired store checkout. Only the purchase category you approve enters the study.
+
 Open [ios/Molterra.xcodeproj](ios/Molterra.xcodeproj) in Xcode. Select **MolterraConsumer** and run on an iPhone simulator. Open [AI check-ins](docs/ios/consumer-onboarding.md#ai-check-ins) for an optional Siri and Shortcuts reminder. Use **Connect** to [choose a receipt folder or pair a participating store](docs/ios/consumer-onboarding.md#sources-and-shopping-chat). Use **Sample checkout** to try a fictional checkout, then approve or decline a sample offer. You can remove the category in Privacy while retaining the simulated credit. The session resets on quit.
 
 [Molterra Data and TestFlight](docs/ios/consumer-testflight.md) use a separate bundle from Meeting Notes. Reserve **MolterraStore** for the existing product. [Build instructions](ios/README.md) · [Decision record](docs/adr/0006-consumer-app-identity.md) · [Participant API for the connected pilot](docs/consumer-api.md)

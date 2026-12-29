@@ -112,6 +112,9 @@ private struct ParticipantHome: View {
     @State private var detail: Detail?
     @State private var sourceChat: Onboarding.LifeArea?
     @EnvironmentObject private var reminders: AssistantReminders
+    @ObservedObject private var purchaseAlerts = AssistantReminders.purchases
+    @State private var decision: DecisionStart?
+    @State private var alertSetup = false
     @State private var checkIn = false
     @State private var confirmRemoval = false
     @State private var confirmReset = false
@@ -129,7 +132,10 @@ private struct ParticipantHome: View {
                 .tabItem { Label("Inbox", systemImage: "tray") }.tag(SectionTab.inbox)
             page("History") {
                 if !account.demo && tab == .history { AccountHistory() }
-                if account.demo || status != .empty {
+                if !account.history.entries.isEmpty {
+                    DecisionTimeline { decision = $0 }
+                }
+                if (account.demo && account.history.entries.isEmpty) || status != .empty {
                     if !account.demo { Text("Sample checkout").font(.title2.bold()) }
                     history
                 }
@@ -140,6 +146,16 @@ private struct ParticipantHome: View {
         }
         .tint(.primary)
         .onChange(of: reminders.openReview, initial: true) { presentReminder() }
+        .onChange(of: purchaseAlerts.openReview, initial: true) {
+            if purchaseAlerts.openReview { alertSetup = false }
+            presentReminder()
+        }
+        .onChange(of: purchaseAlerts.remoteOffer, initial: true) { presentReminder() }
+        .onChange(of: alertSetup) { presentReminder() }
+        .onChange(of: decision?.id) { presentReminder() }
+        .onChange(of: checkIn) { presentReminder() }
+        .sheet(item: $decision) { start in DecisionSheet(start: start) }
+        .sheet(isPresented: $alertSetup) { OfferAlertSetup() }
         .onChange(of: account.busy) { presentReminder() }
         .onChange(of: detail) { presentReminder() }
         .onChange(of: sourceChat) { presentReminder() }
@@ -238,6 +254,11 @@ private struct ParticipantHome: View {
     }
 
     private var nextDeadline: Date? {
+        let oldest = account.history.entries.map(\.expiry).min()
+        return [oldest, studyDeadline].compactMap { $0 }.min()
+    }
+
+    private var studyDeadline: Date? {
         switch status {
         case .pending: return study.expiresAt
         case .accepted: return study.category(at: now) == nil ? nil : study.receipt?.retentionEnd
@@ -248,6 +269,7 @@ private struct ParticipantHome: View {
     private func refresh() {
         now = Date()
         study.purge(at: now)
+        account.cleanHistory()
     }
 
     private func page<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -274,9 +296,30 @@ private struct ParticipantHome: View {
 
     // Preserve open edits and wait for sign-in and the active sheet to finish.
     private func presentReminder() {
-        guard reminders.openReview, detail == nil, sourceChat == nil, !account.busy else { return }
-        reminders.openReview = false
-        checkIn = true
+        guard detail == nil, sourceChat == nil, !account.busy, !alertSetup, decision == nil, !checkIn else { return }
+        if let id = purchaseAlerts.remoteOffer {
+            purchaseAlerts.remoteOffer = nil
+            tab = .inbox
+            account.perform {
+                do { decision = .store(try await account.openCheckout(id)) }
+                catch AccountError.expired { throw AccountError.expired }
+                catch { account.error = "That checkout is no longer available. Check your inbox for open offers." }
+            }
+        } else if purchaseAlerts.openReview {
+            purchaseAlerts.openReview = false
+            if let id = purchaseAlerts.checkoutID {
+                if let offer = account.checkout?.offers.first(where: { $0.id == id && $0.expiresAt > Date() }) {
+                    decision = .store(offer)
+                } else { tab = .inbox }
+            } else if let id = purchaseAlerts.receiptID {
+                if let file = receipts.files.first(where: { $0.id == id }) { decision = .receipt(file) }
+                else { tab = .inbox }
+            } else { decision = .reminder }
+            purchaseAlerts.cancelAlert()
+        } else if reminders.openReview {
+            reminders.openReview = false
+            checkIn = true
+        }
     }
 
     private var assistantRow: some View {
@@ -294,10 +337,32 @@ private struct ParticipantHome: View {
         }.buttonStyle(.plain).accessibilityIdentifier("assistantHub")
     }
 
+    private var captureRow: some View {
+        Button { decision = .add } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "plus").font(.title3.bold()).foregroundStyle(.white)
+                    .frame(width: 42, height: 42).background(Color.brandGreen, in: Circle())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Add to your story").font(.headline)
+                    Text("Screenshot, file or quick note").font(.subheadline).foregroundStyle(Color.explanation)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary)
+            }.frame(minHeight: 56).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier("addDecision")
+    }
+
+    private var offerRow: some View {
+        Row("Offer alerts", purchaseAlerts.enabled ? "Purchase alerts on" : "Get a reminder after an email or tap", "bell") {
+            alertSetup = true
+        }.accessibilityIdentifier("offerAlerts")
+    }
+
     private var services: some View {
         Group {
             let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12))
                                                  : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            captureRow
             VStack(spacing: 12) {
                 layout {
                     Tile("Find offers", art: .offer) { tab = .inbox }
@@ -309,6 +374,7 @@ private struct ParticipantHome: View {
                     Tile("Privacy", art: .privacy, small: true) { tab = .privacy }
                 }
             }
+            offerRow
             Divider()
             assistantRow
             Divider()
@@ -370,9 +436,13 @@ private struct ParticipantHome: View {
     }
 
     @ViewBuilder private var inbox: some View {
+        Row("Review a purchase", "Eligible categories earn $0.25 in simulated credit", "bag") {
+            decision = .reminder
+        }.accessibilityIdentifier("purchaseInbox")
         Row("AI check-in", "Review a purchase after a question", "bubble.left.and.text.bubble.right") {
             checkIn = true
         }.accessibilityIdentifier("questionInbox")
+        captureRow
         if !account.demo || receipts.folder != nil {
             if receipts.folder != nil { ReceiptConnection() }
             StoreConnection()
@@ -453,6 +523,7 @@ private struct ParticipantHome: View {
         }
         Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
         assistantRow
+        offerRow
         Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
         Row("Privacy policy", "How we handle your data", "hand.raised") { detail = .policy }
         Row("Your sources", answers.picture, "circle.grid.2x2") { draft = answers; detail = .picture }
@@ -461,7 +532,7 @@ private struct ParticipantHome: View {
         demoNotice
         Action("Reset demo", secondary: true) { confirmReset = true }
             .confirmationDialog("Clear the sample offer, decision and credit?", isPresented: $confirmReset, titleVisibility: .visible) {
-                Button("Reset", role: .destructive) { reminders.reset(); study = SampleStudy(); tab = .services }
+                Button("Reset", role: .destructive) { reminders.reset(); purchaseAlerts.reset(); account.cleanHistory(clear: true); study = SampleStudy(); tab = .services }
             }
         if !account.demo {
             Action("Sign out", secondary: true) {

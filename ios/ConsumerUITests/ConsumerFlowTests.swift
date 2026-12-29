@@ -67,6 +67,51 @@ final class ConsumerFlowTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["1 question confirmed"].exists)
     }
 
+    func testHotelResearchToPurchase() {
+        tap("addDecision")
+        capture("Add a step")
+        tap("tryHotel")
+        tap("Save privately")
+        XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 5))
+        tap("Done")
+        tap("addDecision")
+        tap("tryHotel")
+        XCTAssertTrue(app.buttons["linkResearch"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["linkResearch"].isSelected)
+        tap("linkResearch")
+        capture("Link the earlier search")
+        tap("Review $0.25 offer")
+        XCTAssertTrue(app.staticTexts["Share this category?"].waitForExistence(timeout: 5))
+        capture("Category review")
+        tap("shareDecision")
+        XCTAssertTrue(app.staticTexts["$0.25 credited"].waitForExistence(timeout: 5))
+        tap("Done")
+        app.tabBars.buttons["History"].tap()
+        XCTAssertTrue(app.staticTexts["Hotels"].waitForExistence(timeout: 5))
+        capture("Hotel history")
+        tap("Clear")
+        tap("Clear history")
+        XCTAssertTrue(app.staticTexts["Hotels"].waitForNonExistence(timeout: 5))
+    }
+
+    func testPurchaseReminderReviewWithoutNotificationsOrUpload() {
+        tap("offerAlerts")
+        XCTAssertTrue(app.staticTexts["After an email or a tap"].waitForExistence(timeout: 5))
+        capture("Alert setup")
+        tap("Done")
+        app.tabBars.buttons["Inbox"].tap()
+        tap("purchaseInbox")
+        XCTAssertTrue(app.buttons["quick-Groceries"].waitForExistence(timeout: 5))
+        capture("Purchase check-in")
+        tap("quick-Groceries")
+        XCTAssertTrue(app.staticTexts["Share this category?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["shareDecision"].exists)
+        tap("Not now")
+        app.tabBars.buttons["History"].tap()
+        XCTAssertTrue(app.staticTexts["$0.00"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Groceries"].exists)
+    }
+
     func testReceiptSources() {
         tap("Connect")
         XCTAssertTrue(app.buttons["Sync a receipt folder"].waitForExistence(timeout: 5))

@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { sql } from 'kysely';
@@ -12,6 +13,7 @@ import { coreApiOrigin, coreVerifier } from './core-identity.ts';
 import { linkSource, unlinkSource } from '../../packages/db/sources.ts';
 import { openSquarePass, pairingKey } from '../../packages/sources/pairing.ts';
 import { shoppingAvailable, shoppingOffer } from './shopping.ts';
+import { setCheckoutDevice } from '../../packages/db/checkout-alerts.ts';
 import type { CoreVerifier } from './core-identity.ts';
 
 const maxBodyBytes = 256;
@@ -23,6 +25,7 @@ export interface ConsumerApi {
   db: Kysely<Database>;
   verifyCore: CoreVerifier;
   squareKey?: Buffer;
+  pushEnvironment?: string;
 }
 
 function publicOffer(offer: Offer) {
@@ -78,7 +81,7 @@ export function parseDecision(raw: string | null): DecisionBody | null {
   return null;
 }
 
-export function createConsumerServer({ db, verifyCore, squareKey }: ConsumerApi) {
+export function createConsumerServer({ db, verifyCore, squareKey, pushEnvironment }: ConsumerApi) {
   return createServer({ maxHeaderSize: 8192, requestTimeout: 10_000, headersTimeout: 10_000 }, async (req, res) => {
     // Native clients only. Browsers attach these headers; no web origin may call this API.
     if (req.headers.origin !== undefined || req.headers['sec-fetch-site'] !== undefined) {
@@ -110,6 +113,26 @@ export function createConsumerServer({ db, verifyCore, squareKey }: ConsumerApi)
         return;
       }
 
+      if (path === '/v1/sources/square/alerts') {
+        const participant = token ? await authenticateSession(db, token) : null;
+        if (!participant) { reply(res, 401, { error: 'sign_in_required' }); return; }
+        if (req.method === 'DELETE') {
+          if (await readBody(req) !== '') { reply(res, 400, { error: 'invalid_input' }); return; }
+          await setCheckoutDevice(db, participant, null);
+        } else if (req.method === 'PUT') {
+          if (req.headers['content-type'] !== 'application/json') { reply(res, 415, { error: 'json_required' }); return; }
+          const raw = await readBody(req);
+          const match = raw && /^\{"consent":"checkout-alerts-v1","environment":"(sandbox|production)","device":"((?:[0-9a-f]{2}){16,92})"\}$/.exec(raw);
+          if (!match) { reply(res, 400, { error: 'invalid_input' }); return; }
+          if (pushEnvironment !== match[1]) { reply(res, 503, { error: 'alerts_unavailable' }); return; }
+          await setCheckoutDevice(db, participant, match[2]!);
+        } else {
+          reply(res, 405, { error: 'method_not_allowed' }, { Allow: 'PUT, DELETE' }); return;
+        }
+        reply(res, 204);
+        return;
+      }
+
       if (path === '/v1/sources/square') {
         const participantId = token ? await authenticateSession(db, token) : null;
         if (!participantId) { reply(res, 401, { error: 'sign_in_required' }); return; }
@@ -131,8 +154,23 @@ export function createConsumerServer({ db, verifyCore, squareKey }: ConsumerApi)
         // Keep disconnect and pending reviews available even if enrollment is paused.
         const linked = await db.selectFrom('source_links').select('id').where('source', '=', 'square')
           .where('participant_id', '=', participantId).where('unlinked_at', 'is', null).executeTakeFirst();
-        reply(res, 200, { available: !!squareKey, linked: !!linked,
+        const alerts = linked && (pushEnvironment === 'sandbox' || pushEnvironment === 'production')
+          ? !!(await sql`SELECT 1 FROM checkout_alerts WHERE link_id = ${linked.id} AND expires_at > now()`.execute(db)).rows.length
+          : undefined;
+        reply(res, 200, { available: !!squareKey, linked: !!linked, alerts,
           offers: (await listOffers(db, participantId, 0, 100, 'square')).map(publicOffer) });
+        return;
+      }
+
+      // The phone uses this account-specific value to unlock its private timeline.
+      // No timeline entries, filenames or device identifiers travel in either direction.
+      if (path === '/v1/local-history') {
+        if (req.method !== 'GET') { reply(res, 405, { error: 'method_not_allowed' }, { Allow: 'GET' }); return; }
+        const participantId = token ? await authenticateSession(db, token) : null;
+        if (!participantId) { reply(res, 401, { error: 'sign_in_required' }); return; }
+        if (await readBody(req) !== '') { reply(res, 400, { error: 'invalid_input' }); return; }
+        const scope = createHash('sha256').update('consumer/local-history/v1/' + participantId).digest('base64');
+        reply(res, 200, { scope });
         return;
       }
 
@@ -203,7 +241,8 @@ async function main(): Promise<void> {
       }
       throw error;
     });
-    const server = createConsumerServer({ db, verifyCore: coreVerifier(origin), squareKey: pairingKey(process.env.SQUARE_PAIRING_KEY) });
+    const server = createConsumerServer({ db, verifyCore: coreVerifier(origin), squareKey: pairingKey(process.env.SQUARE_PAIRING_KEY),
+      pushEnvironment: process.env.APNS_ENV });
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, host, resolve);

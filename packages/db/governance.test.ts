@@ -339,6 +339,7 @@ test('migrations run as a schema owner without superuser rights', async () => {
 // Each new table or view needs an explicit access and erasure decision here and in
 // docs/privacy-security-register.md before it can ship.
 const relationPolicies: Record<string, { app: string; reporting: string; deletion: string; erasure: string }> = {
+  checkout_alerts: { app: 'DELETE, INSERT, SELECT, UPDATE', reporting: '', deletion: '', erasure: 'deleted with source link' },
   participants: { app: 'INSERT, SELECT, UPDATE(analytics_enabled)', reporting: '', deletion: '', erasure: 'kept as the ledger account; analytics off' },
   offers: { app: 'INSERT, SELECT', reporting: 'SELECT(no event links)', deletion: '', erasure: 'unpaid deleted; paid kept, links replaced' },
   offer_decisions: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'unpaid deleted; accept kept' },

@@ -42,7 +42,12 @@ final class ReceiptSync: ObservableObject {
             do {
                 let scan = try await ReceiptFolder.scan(folder, previous: files, reviewed: reviewed)
                 try Task.checkCancellation()
+                let previous = Set(files.map(\.id))
                 files = scan.receipts.filter { !reviewed.contains($0.id) }
+                if let new = files.first(where: { !previous.contains($0.id) }) {
+                    _ = await AssistantReminders.purchases.send(file: new)
+                    guard !Task.isCancelled else { return }
+                }
                 if scan.skipped > 0 {
                     note = "Some files were skipped. Use up to 20 receipts under 8 MB each."
                 }
@@ -133,10 +138,10 @@ struct ReceiptInbox: View {
             }
         }
         .sheet(item: $selected) { file in
-            ShoppingSheet(area: .purchases, answers: $answers, file: file)
+            DecisionSheet(start: .receipt(file))
         }
         .sheet(item: $checkout) { offer in
-            ShoppingSheet(area: .merchants, answers: $answers, checkout: offer)
+            DecisionSheet(start: .store(offer))
         }
     }
 }
@@ -164,6 +169,7 @@ struct StoreConnection: View {
                                     isPresented: $disconnect, titleVisibility: .visible) {
                     Button("Disconnect store", role: .destructive) { Task { await account.syncStore(.disconnect) } }
                 }
+                if !compact { StorePushControl() }
             } else if account.checkout?.available == true {
                 Button { pairing = true } label: {
                     if compact {

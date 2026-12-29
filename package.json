@@ -17,6 +17,7 @@
     "db:retention-status": "node scripts/database.ts retention-status",
     "db:erase": "node scripts/database.ts erase",
     "analytics:dispatch": "node scripts/database.ts dispatch",
+    "alerts:dispatch": "node scripts/checkout-alerts.ts",
     "analytics:dashboard": "node packages/analytics/provision.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/mobile/tsconfig.json",
     "test": "node --test packages/analytics/*.test.ts packages/db/*.test.ts packages/sources/*.test.ts apps/api/*.test.ts"
