@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// These examples are local shortcuts for a self-report. No provider receives a request.
 struct SourceExample: Identifiable {
@@ -63,6 +64,14 @@ struct LifeAreas: View {
     @EnvironmentObject private var account: ParticipantAccount
     @EnvironmentObject private var receipts: ReceiptSync
     @State private var chat: Destination?
+    @State private var setup: Setup?
+    @ObservedObject private var nearby = NearbyReminder.shared
+    @Environment(\.scenePhase) private var phase
+
+    private enum Setup: String, Identifiable {
+        case store, files, assistant, shortcut, nearby
+        var id: String { rawValue }
+    }
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.colorScheme) private var scheme
 
@@ -71,6 +80,28 @@ struct LifeAreas: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Text("Choose how you’d like to find offers. You decide what to share each time.")
+                .font(.body).foregroundStyle(Color.explanation).fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 12)
+            channel(.store, "Store account", account.checkout?.linked == true
+                ? "Connected · Checkouts go to Inbox"
+                : account.demo ? "Try a sample checkout." : "Get offers after eligible checkouts.") {
+                symbol("bag.fill", color: .brandGreen)
+            }
+            channel(.files, "Receipt folder", receipts.folder != nil
+                ? "Connected · \(receipts.files.count) to review" : "Find receipts when you reopen the app.") {
+                symbol("icloud.fill", color: .blue)
+            }
+            channel(.assistant, "AI check-ins", "Link an AI answer to a purchase.") {
+                marks([.chatGPT, .gemini])
+            }
+            channel(.nearby, "Nearby shops", nearby.scheduled
+                ? "One reminder scheduled" : "Get a reminder when you leave.") {
+                marks([.chipotle, .starbucks])
+            }
+            channel(.shortcut, "Mail, Wallet & apps", "Choose a ready-made shortcut.") {
+                symbol("bolt.fill", color: .indigo)
+            }
             Button { chat = Destination(area: .purchases, generalChat: true) } label: {
                 HStack(spacing: 12) {
                     Image("MolterraMark").resizable().frame(width: 28, height: 28)
@@ -81,26 +112,12 @@ struct LifeAreas: View {
                         .frame(width: 32, height: 32).background(Color.brandGreen, in: Circle())
                 }.padding(.leading, 16).padding(.trailing, 11).padding(.vertical, 11)
                     .background(Color.tile, in: RoundedRectangle(cornerRadius: 28))
-            }.buttonStyle(.plain).accessibilityIdentifier("shoppingChat")
+            }.buttonStyle(.plain).padding(.top, 24).accessibilityIdentifier("shoppingChat")
                 .accessibilityHint("Open shopping chat. You review each category before sharing.")
-            VStack(alignment: .leading, spacing: 0) {
-                if receipts.folder == nil && account.checkout?.available == true && account.checkout?.linked == false
-                    && receipts.note == nil && size <= .large {
-                    HStack(spacing: 10) {
-                        ReceiptConnection(compact: true)
-                        StoreConnection(compact: true)
-                    }.padding(.bottom, 8)
-                    StoreRetry()
-                } else {
-                    ReceiptConnection()
-                    StoreConnection()
-                }
-                if receipts.folder == nil {
-                    Text("Choose a receipts folder to check on this iPhone until you quit or sign out.")
-                        .font(.footnote).foregroundStyle(Color.explanation)
-                }
-                ReceiptInbox(answers: $answers)
-            }.padding(.top, 8)
+            ReceiptInbox(answers: $answers)
+            Text("Favorites").font(.title2.bold()).tracking(-0.5).padding(.top, 32)
+            Text("Pin a shopping topic to Services for quick access.").font(.subheadline)
+                .foregroundStyle(Color.explanation).padding(.top, 4)
             HStack {
                 Text(answers.picture).font(.subheadline.weight(.medium)).foregroundStyle(Color.explanation)
                     .accessibilityIdentifier("picture")
@@ -116,10 +133,24 @@ struct LifeAreas: View {
                 source(area)
             }
             Divider()
-            Text("Tap a row to get started or + to add a shortcut.")
+            Text("Favorites only open a conversation. They don’t link accounts.")
                 .font(.footnote).foregroundStyle(Color.explanation).padding(.top, 14)
         }
-        .task { await account.syncStore() }
+        .task(id: phase) {
+            if phase == .active { await nearby.refresh(); await account.syncStore() }
+        }
+        .sheet(item: $setup, onDismiss: { updatePermissions() }) { item in
+            switch item {
+            case .assistant: AssistantSheet(answers: $answers)
+            case .shortcut: OfferAlertSetup()
+            case .nearby: NearbySheet(zip: answers.zip)
+            case .store:
+                if !account.demo && account.checkout?.available == true && account.checkout?.linked == false {
+                    PairingSheet()
+                } else { SourceSetup(store: true) }
+            case .files: SourceSetup(store: false)
+            }
+        }
         .sheet(item: $chat) { destination in
             if destination.area == .assistants {
                 AssistantSheet(answers: $answers).presentationDragIndicator(.visible)
@@ -127,6 +158,55 @@ struct LifeAreas: View {
                 ShoppingSheet(area: destination.area, answers: $answers, generalChat: destination.generalChat)
                     .presentationDragIndicator(.visible)
             }
+        }
+    }
+
+    private func updatePermissions() {
+        Task {
+            answers.location = PermissionPrompts.currentLocation
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral: answers.notifications = .allowed
+            case .denied: answers.notifications = .denied
+            default: answers.notifications = .notAsked
+            }
+        }
+    }
+
+    private func symbol(_ name: String, color: Color) -> some View {
+        Image(systemName: name).font(.title3.weight(.semibold)).foregroundStyle(color)
+            .frame(width: 42, height: 42).background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+    }
+
+    private func marks(_ brands: [BrandMark.Brand]) -> some View {
+        HStack(spacing: -5) {
+            ForEach(brands, id: \.self) { brand in
+                BrandMark(brand: brand, size: 30)
+                    .background(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .systemBackground), lineWidth: 5))
+            }
+        }
+    }
+
+    private func channel<Mark: View>(_ item: Setup, _ title: String, _ hint: String,
+                                     @ViewBuilder mark: () -> Mark) -> some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                              : AnyLayout(HStackLayout(spacing: 14))
+        return VStack(spacing: 0) {
+            Button { setup = item } label: {
+                HStack(spacing: 8) {
+                    layout {
+                        mark().frame(width: 54).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title).font(.headline).tracking(-0.35)
+                            Text(hint).font(.subheadline).foregroundStyle(Color.explanation)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
+                }.padding(.vertical, 16).multilineTextAlignment(.leading).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier("connect-" + item.rawValue)
+            Divider().padding(.leading, size.isAccessibilitySize ? 0 : 68)
         }
     }
 

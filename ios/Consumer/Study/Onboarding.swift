@@ -3,7 +3,7 @@ import Foundation
 /// In-memory setup. Only the explicit AccountSetup projection can be saved.
 struct Onboarding: Equatable {
     enum Step: CaseIterable {
-        case start, email, code, name, birth, home, location, notifications, picture, choices, review
+        case start, email, code, name, birth, home, picture, choices, review
     }
 
     enum Method: String, CaseIterable {
@@ -268,9 +268,9 @@ struct Onboarding: Equatable {
         }
         add(.you, "Home", [state, zip].compactMap { $0 }.joined(separator: " ").nonEmpty ?? "Not given")
         add(.permissions, "Location services",
-            location == .allowed ? "Allowed while using the app" : "\(location.rawValue) · Typed ZIP used")
+            location == .notAsked ? "Optional · Set up in Nearby shops" : location == .allowed ? "Allowed while using the app" : "\(location.rawValue) · Typed ZIP used")
         add(.permissions, "Notifications",
-            notifications == .allowed ? "Allowed" : "\(notifications.rawValue) · Offers wait in the inbox")
+            notifications == .notAsked ? "Optional · Offers wait in the inbox" : notifications == .allowed ? "Allowed" : "\(notifications.rawValue) · Offers wait in the inbox")
         for area in LifeArea.allCases {
             add(.sharing, area.title, status(of: area))
         }

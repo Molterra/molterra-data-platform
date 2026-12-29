@@ -4,11 +4,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DecisionStart: Identifiable {
-    case shortcut(ShortcutRule)
+    case shortcut(ShortcutRule), nearby
     case add, reminder, research, receipt(LocalReceipt), store(ShoppingOffer), followUp(DecisionHistory.Entry)
     var id: String {
         switch self {
         case .shortcut(let rule): return "rule-" + rule.rawValue
+        case .nearby: return "nearby"
         case .add: return "add"
         case .reminder: return "reminder"
         case .research: return "research"
@@ -82,6 +83,10 @@ struct DecisionSheet: View {
             switch start {
             case .shortcut(let rule):
                 if rule != .screenshot { prepare(rule.draft) }
+            case .nearby:
+                // Only the explicit demo supplies a sample. A region exit says
+                // nothing about whether there was a purchase or its category.
+                prepare(.init(topic: account.demo ? .food : nil, source: .store, step: .purchase))
             case .add: break
             case .receipt(let file): prepare(file.draft)
             case .store: prepare(.init(source: .store, step: .purchase))
@@ -169,6 +174,12 @@ struct DecisionSheet: View {
     @ViewBuilder private var details: some View {
         let buying = draft.step == .purchase
         Heading(buying ? "What did you buy?" : draft.step == .research ? "What did you explore?" : "What happened?")
+        if case .nearby = start, draft.fingerprint == nil {
+            Text(account.demo ? "Sample Chipotle visit. Choose a receipt or review Dining." :
+                    "Only continue if you made a purchase. You can use a receipt or pick a category.")
+                .foregroundStyle(Color.explanation)
+            inputs
+        }
         if case .shortcut(let rule) = start, draft.source == rule.draft.source,
            draft.step == rule.draft.step, draft.fingerprint == nil {
             Text(rule.explanation).foregroundStyle(Color.explanation)
@@ -220,7 +231,7 @@ struct DecisionSheet: View {
                 .font(.footnote).foregroundStyle(.secondary)
         }
         if buying { matches }
-        if draft.fingerprint == nil && store == nil {
+        if draft.fingerprint == nil && store == nil && start.id != "nearby" {
             DisclosureGroup("Use a screenshot or file instead") {
                 inputs.padding(.top, 10)
             }.font(.subheadline.weight(.medium))

@@ -33,6 +33,46 @@ final class ConsumerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["Approve category"].isEnabled)
     }
 
+    func testNearbyPreviewOffersReceiptAndNeedsApproval() {
+        tap("Connect")
+        tap("connect-nearby")
+        XCTAssertTrue(app.staticTexts["Receipt reminders"].waitForExistence(timeout: 5))
+        capture("Choose a shop")
+        tap("demoNearby")
+        XCTAssertTrue(app.buttons["Choose a screenshot or photo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["selectTopic"].label.contains("Dining"))
+        XCTAssertFalse(app.buttons["shareDecision"].exists)
+        capture("A receipt after lunch")
+        tap("Review $0.25 offer")
+        XCTAssertTrue(app.staticTexts["Share this category?"].waitForExistence(timeout: 5))
+        capture("Consent before credit")
+        tap("Not now")
+        XCTAssertTrue(app.staticTexts["Receipt reminders"].waitForExistence(timeout: 5))
+    }
+
+    func testQuickConnections() {
+        tap("Connect")
+        XCTAssertTrue(app.staticTexts["Connections"].waitForExistence(timeout: 5))
+        capture("Connections")
+        tap("connect-store")
+        tap("Try a sample checkout")
+        tap("quick-Groceries")
+        XCTAssertTrue(app.staticTexts["Share this category?"].waitForExistence(timeout: 5))
+        tap("Not now")
+        tap("Done")
+        tap("connect-files")
+        XCTAssertTrue(app.buttons["Choose receipt folder"].waitForExistence(timeout: 5))
+        tap("Done")
+        tap("connect-assistant")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ChatGPT Check-In'")).firstMatch.waitForExistence(timeout: 5))
+        capture("Prebuilt action")
+        tap("Done")
+        tap("connect-shortcut")
+        tap("guide-wallet")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Wallet Tap'")).firstMatch.waitForExistence(timeout: 5))
+        capture("Wallet preset")
+    }
+
     func testAIQuestionNeedsConfirmationWithoutNotificationPermission() {
         tap("assistantHub")
         XCTAssertTrue(app.staticTexts["AI check-ins"].waitForExistence(timeout: 5))

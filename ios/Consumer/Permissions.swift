@@ -1,8 +1,15 @@
 import CoreLocation
-import UserNotifications
 
-/// Onboarding requests permission only. The optional AI reminder has its own switch.
+/// Only a chosen shop reminder requests location. Never subscribe to location updates.
 final class PermissionPrompts: NSObject, CLLocationManagerDelegate {
+    static var currentLocation: Onboarding.Permission {
+        switch CLLocationManager().authorizationStatus {
+        case .authorizedAlways, .authorizedWhenInUse: return .allowed
+        case .denied, .restricted: return .denied
+        default: return .notAsked
+        }
+    }
+
     private lazy var manager: CLLocationManager = {
         let manager = CLLocationManager()
         manager.delegate = self
@@ -29,12 +36,6 @@ final class PermissionPrompts: NSObject, CLLocationManagerDelegate {
         DispatchQueue.main.async {
             self.answer?(allowed)
             self.answer = nil
-        }
-    }
-
-    func requestNotifications(_ answer: @escaping (Bool) -> Void) {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { allowed, _ in
-            DispatchQueue.main.async { answer(allowed) }
         }
     }
 }

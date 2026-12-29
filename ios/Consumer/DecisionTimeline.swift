@@ -202,7 +202,7 @@ struct RuleSteps: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let name = ShortcutRule.caseDisplayRepresentations[rule]?.title {
-                let action = "Molterra Data → Remind Me After → \(String(localized: name))"
+                let action = "Molterra Data → " + (rule.preset ?? "Remind Me After → \(String(localized: name))")
                 if rule.needsNewTrigger && !Self.hasNotificationTrigger {
                     Label("Setup preview · Requires iOS 27", systemImage: "info.circle").font(.subheadline.weight(.medium))
                 }
@@ -212,8 +212,8 @@ struct RuleSteps: View {
                     step(3, "Choose Run Immediately if available, then save.")
                 } else {
                     step(1, "In Shortcuts, tap Automation → + → \(trigger).")
-                    step(2, "Choose Run Immediately, then Next → New Blank Automation.")
-                    step(3, "Add \(action). Tap Done.")
+                    step(2, "Choose Run Immediately, then tap Next.")
+                    step(3, "Choose \(action) and save.")
                 }
             }
         }.padding(.vertical, 6)
@@ -308,7 +308,11 @@ private struct PurchaseGuide: View {
                     }.frame(minHeight: 44)
                     if let status { Text(status).font(.footnote) }
                 } else {
-                    Text("Turn on purchase alerts in Offer alerts to get reminders.").font(.subheadline)
+                    if alerts.blocked, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                        Link("Open notification settings", destination: url)
+                    } else {
+                        Action("Turn on purchase alerts") { Task { await alerts.enable() } }
+                    }
                 }
                 Divider()
                 Button("Review now") { preview.start = .shortcut(rule) }.font(.headline).frame(minHeight: 44)
@@ -325,6 +329,10 @@ struct StorePushControl: View {
     @State private var confirm = false
     var body: some View {
         if let active = account.checkout?.alerts {
+            if active && account.checkout?.thisPhone != true {
+                Button("Move alerts to this iPhone") { confirm = true }
+                    .disabled(account.pairing)
+            }
             Button {
                 if active { account.perform { try await account.changeCheckoutAlerts(enabled: false) } }
                 else { confirm = true }

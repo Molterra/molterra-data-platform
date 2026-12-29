@@ -8,6 +8,19 @@ enum ShortcutRule: String, CaseIterable, Sendable {
     case chatGPTAlert, geminiAlert, claudeAlert
     case hotelAlert, rideAlert, flightAlert, renewalAlert, orderAlert, otherAlert, screenshot
 
+    var preset: String? {
+        switch self {
+        case .chatGPT: return "ChatGPT Check-In"
+        case .gemini: return "Gemini Check-In"
+        case .claude: return "Claude Check-In"
+        case .receiptEmail: return "Receipt Email"
+        case .bookingEmail: return "Hotel Email"
+        case .wallet: return "Wallet Tap"
+        case .message: return "Order Text"
+        default: return nil
+        }
+    }
+
     var draft: DecisionDraft {
         switch self {
         case .chatGPT, .chatGPTStep, .chatGPTAlert: return .init(source: .chatGPT, step: .research)

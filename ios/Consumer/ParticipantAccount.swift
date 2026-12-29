@@ -61,11 +61,12 @@ final class ParticipantAccount: ObservableObject {
         }
         storeProblem = nil
         do {
-            let result = try await api.checkout(action, token: session)
+            let result = try await api.checkout(action, token: session, fingerprint: ConsumerAlerts.fingerprint)
             guard session == token, request == storeRequest else { return }
             let previous = Set(checkout?.offers.map(\.id) ?? [])
             checkout = result
-            if result.linked, result.alerts != true, let offer = result.offers.first(where: { !previous.contains($0.id) }) {
+            if case .disconnect = action { await ConsumerAlerts.stopPush() }
+            if result.linked, (result.alerts != true || result.thisPhone == false), let offer = result.offers.first(where: { !previous.contains($0.id) }) {
                 _ = await AssistantReminders.purchases.send(offer: offer)
             }
         } catch {
@@ -91,6 +92,7 @@ final class ParticipantAccount: ObservableObject {
         let device = enabled ? try await ConsumerAlerts.register() : nil
         guard session == token else { throw CancellationError() }
         try await api.setCheckoutAlerts(device, token: session)
+        guard session == token else { throw CancellationError() }
         if let device { ConsumerAlerts.remember(device) }
         else { await ConsumerAlerts.stopPush() }
         guard session == token else { return }
@@ -100,6 +102,7 @@ final class ParticipantAccount: ObservableObject {
     }
 
     func decline(_ offer: ShoppingOffer) async throws {
+        if demo { return }
         guard let api, let token else { throw AccountError.expired }
         try await api.decline(offer, token: token)
         await syncStore()
@@ -160,6 +163,9 @@ final class ParticipantAccount: ObservableObject {
                let restoredHistory = try? DecisionHistory(directory: directory, scope: scope, now: Date()) {
                 history = restoredHistory
             }
+            if let scope = archiveScope, let directory = historyDirectory {
+                receipts.restore(directory: directory, scope: scope)
+            }
             notice = response.accountTerms.notice
             profile = response.account
             token = session
@@ -215,6 +221,7 @@ final class ParticipantAccount: ObservableObject {
         if erase && !demo {
             do {
                 guard let scope = archiveScope, let directory = historyDirectory else { throw AccountError.unavailable }
+                try FolderAccess(directory: directory, scope: scope).forget()
                 try DecisionHistory.eraseArchive(directory: directory, scope: scope)
             } catch {
                 self.error = "Account deleted. We couldn’t verify removal of the encrypted file. Remove the app to clear local files."
@@ -230,11 +237,12 @@ final class ParticipantAccount: ObservableObject {
     // An expired session must not consume a tapped checkout. The next sign-in
     // resolves the opaque ID again through the authenticated offer endpoint.
     func releaseSession() {
+        NearbyReminder.shared.cancel()
         archiveScope = nil
         historySession = UUID()
         history = DecisionHistory()
         AssistantReminders.shared.session = AssistantCheckIns()
-        receipts.disconnect()
+        receipts.release()
         checkout = nil
         pairing = false
         checkingStore = false

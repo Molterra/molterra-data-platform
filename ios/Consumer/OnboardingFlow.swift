@@ -16,7 +16,6 @@ struct OnboardingFlow: View {
     @State private var confirmRestart = false
     @State private var sheet: Sheet?
     @State private var problem: String?
-    @State private var prompts = PermissionPrompts()
     @State private var email = ""
     @State private var code = ""
     @State private var first = ""
@@ -164,7 +163,7 @@ struct OnboardingFlow: View {
                             .padding(.top, 6).layoutPriority(-1)
                     }
                     Spacer(minLength: 16)
-                    Text("Start Earning today")
+                    Text("Earn on your terms")
                         .font(.largeTitle.bold()).tracking(-1.2).accessibilityAddTraits(.isHeader)
                         .multilineTextAlignment(.center).frame(maxWidth: .infinity)
                         .fixedSize(horizontal: false, vertical: true)
@@ -274,44 +273,8 @@ struct OnboardingFlow: View {
                     }
                 }
             }
-        case .location:
-            page("Use your location?") {
-                LocationArt()
-                    .frame(maxWidth: .infinity)
-                Points([
-                    ("location.fill", "Used only while the app is open."),
-                    ("scope", "You can choose approximate location in the iPhone prompt."),
-                    ("mappin.and.ellipse", "If you skip this, Molterra uses ZIP code \(answers.zip ?? "you typed"). You can still use the app and earn the same rewards.")
-                ])
-            } actions: {
-                Action("Continue") {
-                    prompts.requestLocation { allowed in
-                        answers.location = allowed ? .allowed : .denied
-                        if step == .location { advance() }
-                    }
-                }
-                Action("Not now", secondary: true) { answers.location = .skipped; advance() }
-            }
-        case .notifications:
-            page("Know when an offer arrives", "Optional. Next, iPhone asks for your permission.") {
-                NotificationArt().frame(maxWidth: .infinity)
-                Points([
-                    ("clock.fill", "Get a reminder when we find a receipt or a checkout to review. You can turn alerts off in Privacy."),
-                    ("megaphone.fill", "Molterra does not use notifications for advertising."),
-                    ("tray.fill", "If you skip this, offers wait in your inbox. You can still use the app and earn the same rewards.")
-                ])
-            } actions: {
-                Action("Continue") {
-                    prompts.requestNotifications { allowed in
-                        answers.notifications = allowed ? .allowed : .denied
-                        if allowed { Task { await AssistantReminders.purchases.enable() } }
-                        if step == .notifications { advance() }
-                    }
-                }
-                Action("Not now", secondary: true) { answers.notifications = .skipped; advance() }
-            }
         case .picture:
-            page("Your sources") {
+            page("Connections") {
                 LifeAreas(answers: $answers)
             } actions: {
                 Action("Continue") { advance() }
@@ -329,7 +292,7 @@ struct OnboardingFlow: View {
                     case .account:
                         if account.demo { go(.start) } else { confirmRestart = true }
                     case .you: go(.name)
-                    case .permissions: go(.location)
+                    case .permissions: go(.picture)
                     case .sharing: go(.picture)
                     case .choices: go(.choices)
                     }
@@ -341,10 +304,10 @@ struct OnboardingFlow: View {
                             let setup = try AccountSetup(first: first, last: last, answers: answers)
                             try await account.save(setup)
                             answers.finish(at: Date())
-                            done = true
+                            finish()
                         }
                     }
-                    Action("Continue without saving", secondary: true) { answers.finish(at: Date()); done = true }
+                    Action("Continue without saving", secondary: true) { answers.finish(at: Date()); finish() }
                 }
             } actions: {
                 if account.demo {
@@ -717,7 +680,7 @@ struct PrivacyChoices: View {
             choice("Join the reward program", $answers.rewardProgram,
                    "Molterra offers \(Onboarding.reward) for data you choose to share. Joining is optional. You can leave at any time in Privacy, and you are not treated differently if you do not join.")
             choice("Use my precise location", $answers.preciseLocation,
-                   "Precise location is sensitive personal information. Without this, Molterra uses your ZIP code or approximate area only.")
+                   "This preference is separate from shop reminders. iOS checks those boundaries without sending Molterra your position.")
             choice("Share app analytics", $answers.analytics,
                    "Content-free usage counts that help fix the app. This never affects offers or rewards.")
         }
@@ -796,7 +759,8 @@ struct PolicyText: View {
             Text("Only if you choose Save setup, Molterra keeps your legal name, birth date, state, ZIP, source shortcuts, privacy choices and save time for eligibility and setup until account deletion. These records aren’t sent to Foundry. Changes to saved choices are sent when you tap Done.")
             Text("Deleting your account removes your profile and sign-in link. We keep records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
         }
-        Text("Adding a shortcut gives Molterra no access to your other accounts or location. Chat and pictures clear when you close the chat. If you choose a receipt folder, this phone checks its files when you return to the app. Disconnect the folder, sign out or quit to clear the local review list.")
+        Text("Your shortcuts never read other apps. Chat and pictures clear when you close the chat. Apple Maps handles shop searches. iOS checks your chosen shop boundary for one reminder. Cancel in Privacy.")
+        Text("A linked receipt folder is checked on return. This phone can remember access for your next sign-in with an encrypted bookmark. Disconnect to forget it. Signing out clears the review list.")
         if !account.demo {
             Text("Pairing a store saves an opaque link to your account. The store can send a checkout invitation without sharing the receipt. Disconnect to stop new invitations. Existing invitations keep their expiry. Deleting your account removes the link.")
         }

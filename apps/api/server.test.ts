@@ -369,7 +369,7 @@ test('a verified pass pairs one signed-in shopper, syncs only their checkout and
   assert.equal((await connect(a, pass.slice(0, 10) + (pass[10] === 'x' ? 'y' : 'x') + pass.slice(11))).status, 400);
   assert.equal((await call('POST', path, a, JSON.stringify({ pass, customerId }))).status, 400);
   assert.equal((await connect(a, issueSquarePass(fixtureConfig, customerId, squareKey, Date.now() - 400_000))).status, 400);
-  assert.deepEqual((await call('GET', path, a)).json, { available: true, linked: false, offers: [] });
+  assert.deepEqual((await call('GET', path, a)).json, { available: true, linked: false, pushAvailable: true, offers: [] });
   const secondPass = issueSquarePass(fixtureConfig, customerId, squareKey);
   const attempts = await Promise.all([connect(a), connect(a)]);
   assert.deepEqual(attempts.map(r => r.status).sort(), [200,409]);
@@ -404,7 +404,7 @@ test('a verified pass pairs one signed-in shopper, syncs only their checkout and
   assert.equal(synced.json.linked, true);
   assert.deepEqual(synced.json.offers.map((o: any) => o.offerId), [receipt.offerId]);
   assert.ok(!synced.raw.includes(pass) && !synced.raw.includes(customerId) && !synced.raw.includes(subject));
-  assert.deepEqual((await call('GET', path, b)).json, { available: true, linked: false, offers: [] });
+  assert.deepEqual((await call('GET', path, b)).json, { available: true, linked: false, pushAvailable: true, offers: [] });
   assert.equal((await call('GET','/v1/credits',a)).json.balanceCents, 0);
   assert.equal((await call('DELETE', path, b)).json.linked, false);
   assert.equal((await call('GET', path, a)).json.linked, true);
@@ -443,10 +443,17 @@ test('checkout alerts stop after withdrawal, a decision, invalidation, opt-out o
   };
   const idle = async () => assert.equal(await dispatchCheckout(db, async () => 'accepted'), 'idle');
   await register();
+  const fingerprint = createHash('sha256').update(device).digest('hex');
+  const checkPhone = (id: string) => call('GET', path, { ...auth, 'X-Checkout-Device': id });
+  assert.equal((await checkPhone('bad')).status, 400);
+  const here = await checkPhone(fingerprint);
+  assert.equal(here.json.pushAvailable, true);
+  assert.equal(here.json.thisPhone, true);
+  assert.ok(!here.raw.includes(fingerprint) && !here.raw.includes(device));
+  assert.equal((await checkPhone('0'.repeat(64))).json.thisPhone, false);
   assert.equal((await call('DELETE', alerts, {...auth, 'X-Checkout-Device': 'bad'})).status, 400);
   assert.equal((await call('DELETE', alerts, {...auth, 'X-Checkout-Device': '0'.repeat(64)})).status, 204);
   assert.equal((await call('GET', path, auth)).json.alerts, true);
-  const fingerprint = createHash('sha256').update(device).digest('hex');
   assert.equal((await call('DELETE', alerts, {...auth, 'X-Checkout-Device': fingerprint})).status, 204);
   assert.equal((await call('GET', path, auth)).json.alerts, false);
   await register();

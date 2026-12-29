@@ -88,15 +88,6 @@ final class ConsumerOnboardingTests: XCTestCase {
         add(image)
     }
 
-    /// The simulator remembers an earlier answer, in which case iPhone shows no prompt.
-    private func answerPrompt(_ choice: String, named name: String) {
-        let button = springboard.buttons[choice].firstMatch
-        if button.waitForExistence(timeout: 5) {
-            capture(name)
-            button.tap()
-        }
-    }
-
     private func toggle(_ name: String) {
         let control = app.switches[name].firstMatch
         XCTAssertTrue(control.waitForExistence(timeout: 5), name)
@@ -112,7 +103,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         return tile.value as? String
     }
 
-    private let headline = "Start Earning today"
+    private let headline = "Earn on your terms"
     private let privacyLink = "Privacy Policy"
 
     func testSampleOffersCycleWithoutStartingSignIn() {
@@ -194,10 +185,8 @@ final class ConsumerOnboardingTests: XCTestCase {
     }
 
     private func finishWithEverythingOff() {
-        see("Use your location?")
-        tap("Not now")
-        see("Know when an offer arrives")
-        tap("Not now")
+        see("Connections")
+        XCTAssertFalse(springboard.alerts.firstMatch.exists)
         see("No shortcuts added")
         tap("Continue")
         see("Privacy choices")
@@ -256,16 +245,8 @@ final class ConsumerOnboardingTests: XCTestCase {
         capture("Home state and ZIP")
         tap("Continue")
 
-        see("Use your location?")
-        capture("Location")
-        tap("Continue")
-        answerPrompt("Allow While Using App", named: "Location system prompt")
-
-        see("Know when an offer arrives")
-        capture("Notifications")
-        tap("Continue")
-        answerPrompt("Allow", named: "Notifications system prompt")
-
+        see("Connections")
+        XCTAssertFalse(springboard.alerts.firstMatch.exists)
         see("No shortcuts added")
         capture("Your sources, all off")
         tap("toggle-purchases")
@@ -356,8 +337,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         app.launch()
         signUp(with: "Google")
         home()
-        tap("Not now")
-        tap("Not now")
+        see("Connections")
         see("No shortcuts added")
         capture("Your sources")
         tap("Add all")
@@ -410,11 +390,8 @@ final class ConsumerOnboardingTests: XCTestCase {
         type("1990", into: "Year")
         tap("Continue")
         home()
-        see("Use your location?")
-        tap("Not now")
-        see("Know when an offer arrives")
-        tap("Not now")
-        see("Your sources")
+        see("Connections")
+        XCTAssertFalse(springboard.alerts.firstMatch.exists)
         capture("Large type, chooser")
         tap("assistants")
         see("AI check-ins")
@@ -448,15 +425,13 @@ final class ConsumerOnboardingTests: XCTestCase {
         app.launch()
         signUp()
         home()
-        see("Use your location?")
-        XCTAssertFalse(app.staticTexts["Optional. Next, iPhone asks for your permission."].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["mapAttribution"].firstMatch.exists)
-        see("Example map. You can earn by sharing the types of places you visit.")
-        capture("Example map before location permission")
+        see("Connections")
+        XCTAssertTrue(app.buttons["connect-nearby"].exists)
+        capture("Connections before any permission")
         finishWithEverythingOff()
         see("Apple (demo)")
-        see("Skipped · Typed ZIP used")
-        see("Skipped · Offers wait in the inbox")
+        see("Optional · Set up in Nearby shops")
+        see("Optional · Offers wait in the inbox")
         app.swipeUp()
         see("No shortcuts added")
         app.swipeUp()

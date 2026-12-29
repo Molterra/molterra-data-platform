@@ -59,8 +59,87 @@ struct RemindFromRule: AppIntent {
     }
 }
 
+// One published, parameter-free action per common trigger. These actions
+// can run without passing the automation input to Molterra.
+struct ChatGPTReminder: AppIntent {
+    static var title: LocalizedStringResource = "ChatGPT Check-In"
+    static var description = IntentDescription("Request a private reminder without sending any content.")
+    func perform() async throws -> some IntentResult {
+        _ = await AssistantReminders.shared.send(rule: .chatGPT)
+        return .result()
+    }
+}
+
+struct GeminiReminder: AppIntent {
+    static var title: LocalizedStringResource = "Gemini Check-In"
+    static var description = IntentDescription("Request a private reminder without sending any content.")
+    func perform() async throws -> some IntentResult {
+        _ = await AssistantReminders.shared.send(rule: .gemini)
+        return .result()
+    }
+}
+
+struct ClaudeReminder: AppIntent {
+    static var title: LocalizedStringResource = "Claude Check-In"
+    static var description = IntentDescription("Request a private reminder without sending any content.")
+    func perform() async throws -> some IntentResult {
+        _ = await AssistantReminders.shared.send(rule: .claude)
+        return .result()
+    }
+}
+
+struct MailReceiptReminder: AppIntent {
+    static var title: LocalizedStringResource = "Receipt Email"
+    static var description = IntentDescription("Request a private reminder without sending any content.")
+    func perform() async throws -> some IntentResult {
+        _ = await AssistantReminders.purchases.send(rule: .receiptEmail)
+        return .result()
+    }
+}
+
+struct ReservationReminder: AppIntent {
+    static var title: LocalizedStringResource = "Hotel Email"
+    static var description = IntentDescription("Request a private reminder without sending any content.")
+    func perform() async throws -> some IntentResult {
+        _ = await AssistantReminders.purchases.send(rule: .bookingEmail)
+        return .result()
+    }
+}
+
+struct CardTapReminder: AppIntent {
+    static var title: LocalizedStringResource = "Wallet Tap"
+    static var description = IntentDescription("Request a private reminder without sending any content.")
+    func perform() async throws -> some IntentResult {
+        _ = await AssistantReminders.purchases.send(rule: .wallet)
+        return .result()
+    }
+}
+
+struct OrderTextReminder: AppIntent {
+    static var title: LocalizedStringResource = "Order Text"
+    static var description = IntentDescription("Request a private reminder without sending any content.")
+    func perform() async throws -> some IntentResult {
+        _ = await AssistantReminders.purchases.send(rule: .message)
+        return .result()
+    }
+}
+
 struct ConsumerShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: ChatGPTReminder(), phrases: ["Check my AI search with \(.applicationName)"],
+                    shortTitle: "ChatGPT Check-In", systemImageName: "bubble.left")
+        AppShortcut(intent: GeminiReminder(), phrases: ["Check my Gemini search with \(.applicationName)"],
+                    shortTitle: "Gemini Check-In", systemImageName: "sparkles")
+        AppShortcut(intent: ClaudeReminder(), phrases: ["Check my Claude search with \(.applicationName)"],
+                    shortTitle: "Claude Check-In", systemImageName: "text.bubble")
+        AppShortcut(intent: MailReceiptReminder(), phrases: ["Check a receipt with \(.applicationName)"],
+                    shortTitle: "Receipt Email", systemImageName: "envelope")
+        AppShortcut(intent: ReservationReminder(), phrases: ["Review a hotel email with \(.applicationName)"],
+                    shortTitle: "Hotel Email", systemImageName: "bed.double")
+        AppShortcut(intent: CardTapReminder(), phrases: ["Check a card tap with \(.applicationName)"],
+                    shortTitle: "Wallet Tap", systemImageName: "creditcard")
+        AppShortcut(intent: OrderTextReminder(), phrases: ["Check an order text with \(.applicationName)"],
+                    shortTitle: "Order Text", systemImageName: "message")
         AppShortcut(
             intent: RemindFromRule(),
             phrases: ["Review a reminder with \(.applicationName)"],
@@ -289,6 +368,8 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
            notification.request.content.userInfo["checkoutOffer"] as? String != nil {
             return await Self.fingerprint == nil ? [] : [.banner, .list, .sound]
         }
+        if notification.request.trigger is UNLocationNotificationTrigger,
+           await NearbyReminder.shared.matches(notification.request.identifier) { return [.banner, .list, .sound] }
         guard await AssistantReminders.target(for: notification.request.identifier)?.enabled == true else { return [] }
         return [.banner, .list, .sound]
     }
@@ -306,11 +387,14 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
         let file = fields["receipt"] as? String
         let label = fields["rule"] as? String
         let delivered = response.notification.date
+        let location = response.notification.request.trigger is UNLocationNotificationTrigger
         let push = response.notification.request.trigger is UNPushNotificationTrigger
         Task { @MainActor in
             defer { completionHandler() }
             guard tapped else { return }
-            if push {
+            if location {
+                NearbyReminder.shared.tapped(id, at: delivered)
+            } else if push {
                 if Self.fingerprint != nil, let checkout { AssistantReminders.purchases.remoteOffer = checkout }
             } else {
                 AssistantReminders.target(for: id)?.openedLocal(file: file, checkout: checkout, label: label, delivered: delivered)

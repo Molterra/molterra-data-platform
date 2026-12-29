@@ -5,6 +5,13 @@ import XCTest
 final class DecisionHistoryTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    func testPresetNamesAreUniqueAndEachHasAFixedRoute() {
+        let rules = ShortcutRule.allCases.filter { $0.preset != nil }
+        XCTAssertEqual(Set(rules.compactMap(\.preset)).count, 7)
+        XCTAssertEqual(Set(rules), [.chatGPT, .claude, .gemini, .receiptEmail, .bookingEmail, .wallet, .message])
+        XCTAssertTrue(rules.allSatisfy { !$0.needsNewTrigger && $0.draft.step != nil })
+    }
+
     func testFixedRulesAreHintsOnlyAndDoNotCrossReminderChannels() throws {
         let ai: [ShortcutRule: DecisionSource] = [
             .chatGPT: .chatGPT, .gemini: .gemini, .claude: .claude,

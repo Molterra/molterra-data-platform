@@ -175,7 +175,7 @@ struct ShoppingSheet: View {
                 if area == .merchants { StoreConnection() }
                 ReceiptConnection(primary: true)
                 if receipts.folder == nil {
-                    Text("This iPhone checks your receipt folder when you return, until you quit or sign out.")
+                    Text(receipts.disclosure)
                         .font(.footnote).foregroundStyle(.secondary)
                 } else {
                     ReceiptInbox(answers: $answers)

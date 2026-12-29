@@ -150,6 +150,22 @@ final class AccountAPITests: XCTestCase {
         XCTAssertFalse(disconnected.linked)
     }
 
+    func testReceiptAccessBelongsToOneAccountAndCanBeRevoked() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("Private example receipts", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let scope = Data(repeating: 1, count: 32)
+        let first = try FolderAccess(directory: root, scope: scope)
+        try first.remember(folder)
+        let reopened = try FolderAccess(directory: root, scope: scope)
+        XCTAssertEqual(try reopened.restore()?.resolvingSymlinksInPath().path, folder.resolvingSymlinksInPath().path)
+        XCTAssertNil(try FolderAccess(directory: root, scope: Data(repeating: 2, count: 32)).restore())
+        XCTAssertThrowsError(try FolderAccess(directory: root, scope: Data()))
+        try first.forget()
+        XCTAssertNil(try reopened.restore())
+    }
+
     func testReceiptFolderRefreshAndReviewStayLocal() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let folder = root.appendingPathComponent("Receipts")

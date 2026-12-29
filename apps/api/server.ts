@@ -140,6 +140,10 @@ export function createConsumerServer({ db, verifyCore, squareKey, pushEnvironmen
       if (path === '/v1/sources/square') {
         const participantId = token ? await authenticateSession(db, token) : null;
         if (!participantId) { reply(res, 401, { error: 'sign_in_required' }); return; }
+        const fingerprint = req.headers['x-checkout-device'];
+        if (fingerprint !== undefined && (typeof fingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(fingerprint))) {
+          reply(res, 400, { error: 'invalid_input' }); return;
+        }
         if (req.method === 'POST') {
           if (!squareKey) { reply(res, 503, { error: 'pairing_unavailable' }); return; }
           if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? '')) {
@@ -158,10 +162,16 @@ export function createConsumerServer({ db, verifyCore, squareKey, pushEnvironmen
         // Keep disconnect and pending reviews available even if enrollment is paused.
         const linked = await db.selectFrom('source_links').select('id').where('source', '=', 'square')
           .where('participant_id', '=', participantId).where('unlinked_at', 'is', null).executeTakeFirst();
-        const alerts = linked && (pushEnvironment === 'sandbox' || pushEnvironment === 'production')
-          ? !!(await sql`SELECT 1 FROM checkout_alerts WHERE link_id = ${linked.id} AND expires_at > now()`.execute(db)).rows.length
+        // A second phone can see that alerts are active, but never receives
+        // the existing destination or its fingerprint. Older clients omit the header.
+        const pushAvailable = pushEnvironment === 'sandbox' || pushEnvironment === 'production';
+        const destination = linked && pushAvailable
+          ? (await sql<{ same: boolean }>`SELECT encode(sha256(convert_to(device, 'UTF8')), 'hex') = ${fingerprint ?? ''} AS same
+              FROM checkout_alerts WHERE link_id = ${linked.id} AND expires_at > now()`.execute(db)).rows[0]
           : undefined;
+        const alerts = linked && pushAvailable ? !!destination : undefined;
         reply(res, 200, { available: !!squareKey, linked: !!linked, alerts,
+          pushAvailable: pushAvailable || undefined, thisPhone: fingerprint && alerts ? destination?.same : undefined,
           offers: (await listOffers(db, participantId, 0, 100, 'square')).map(publicOffer) });
         return;
       }

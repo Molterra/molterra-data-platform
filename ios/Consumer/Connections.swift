@@ -15,18 +15,61 @@ final class ReceiptSync: ObservableObject {
     }
     private var job: Task<Void, Never>?
 
-    func connect(_ url: URL) {
-        disconnect()
-        folder = url
-        refresh()
+    private var access: FolderAccess?
+    @Published private(set) var canRemember = false
+    @Published private(set) var needsReconnect = false
+
+    var disclosure: String {
+        canRemember
+            ? "This iPhone remembers your folder for this account and checks it when you return. Files stay on your phone or with your Files provider."
+            : "Checks the folder when you return until you quit or sign out."
     }
 
-    func disconnect() {
+    func restore(directory: URL, scope: Data) {
+        release()
+        do {
+            let access = try FolderAccess(directory: directory, scope: scope)
+            self.access = access
+            canRemember = true
+            folder = try access.restore()
+            refresh()
+        } catch {
+            needsReconnect = canRemember
+            note = "Choose your receipt folder again to resume."
+        }
+    }
+
+    func connect(_ url: URL) {
+        guard disconnect() else { return }
+        folder = url
+        refresh()
+        do { try access?.remember(url) }
+        catch { note = "Access lasts for this session. Choose the folder again after signing in." }
+    }
+
+    @discardableResult func disconnect() -> Bool {
+        do { try access?.forget() }
+        catch {
+            note = "Couldn’t remove folder access. Unlock your phone and try again."
+            return false
+        }
+        stop()
+        return true
+    }
+
+    func release() {
+        stop()
+        access = nil
+        canRemember = false
+    }
+
+    private func stop() {
         job?.cancel()
         job = nil
         reviewed.removeAll()
         files.removeAll()
         reading = false
+        needsReconnect = false
         folder = nil
         note = nil
     }
@@ -109,6 +152,9 @@ struct ReceiptConnection: View {
                 }.buttonStyle(.plain)
             }
             if let note = receipts.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+            if receipts.needsReconnect {
+                Button("Forget saved folder", role: .destructive) { receipts.disconnect() }
+            }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             switch result {
@@ -188,7 +234,7 @@ struct StoreConnection: View {
                         }.frame(minHeight: 50).contentShape(Rectangle())
                     }
                 }.buttonStyle(.plain)
-                .sheet(isPresented: $pairing) { PairingSheet().presentationDetents([.medium, .large]).presentationBackground(Color(uiColor: .systemBackground)) }
+                .sheet(isPresented: $pairing) { PairingSheet().presentationDetents([.large]).presentationBackground(Color(uiColor: .systemBackground)) }
             }
             if !compact { StoreRetry() }
         }
@@ -206,20 +252,28 @@ struct StoreRetry: View {
     }
 }
 
-private struct PairingSheet: View {
+struct PairingSheet: View {
     @EnvironmentObject private var account: ParticipantAccount
     @Environment(\.dismiss) private var dismiss
     @State private var camera = false
     @State private var scanError = false
     @State private var pass = ""
+    @State private var notify = false
+    @State private var connecting = false
+    @State private var failedAlerts = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Heading("Pair a store")
-                    Text("Scan or paste your private store pass to get a review request after each eligible checkout.")
-                    Text("Disconnect anytime to stop new offers. Molterra keeps the link record until account deletion.")
+                    Heading("Link a store")
+                    Text("Use the private pass from a participating store to get checkout offers on your account.")
+                    if account.checkout?.pushAvailable == true {
+                        Toggle("Alert me after checkout", isOn: $notify).font(.headline).tint(.brandGreen)
+                        Text("Optional. Apple delivers alerts to this phone. Molterra keeps its push token for up to 30 days, replacing any previous phone.")
+                            .font(.footnote).foregroundStyle(Color.explanation)
+                    }
+                    Text("You choose what to share each time. Disconnect anytime. Molterra keeps the link record until account deletion.")
                         .font(.subheadline).foregroundStyle(Color.explanation)
                     if DataScannerViewController.isSupported {
                         Action("Scan store pass") {
@@ -231,6 +285,9 @@ private struct PairingSheet: View {
                             }
                         }
                     }
+                    PasteButton(payloadType: String.self) { values in
+                        if values.count == 1, let value = values.first { connect(value) }
+                    }.tint(.brandGreen).accessibilityLabel("Paste and link store")
                     HStack {
                         SecureField("Paste store pass", text: $pass)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -243,6 +300,9 @@ private struct PairingSheet: View {
                 }.padding(.horizontal, 24).padding(.bottom, 24)
             }
             .toolbar { Button("Cancel") { dismiss() } }
+            .alert("Store linked", isPresented: $failedAlerts) {
+                Button("Done") { dismiss() }
+            } message: { Text("Alerts couldn’t start. Your offers will still appear in Inbox.") }
             .fullScreenCover(isPresented: $camera) {
                 ZStack(alignment: .bottom) {
                     PassScanner { result in
@@ -252,15 +312,22 @@ private struct PairingSheet: View {
                     Button("Cancel") { camera = false }.buttonStyle(.borderedProminent).tint(.black)
                 }
             }
-        }.disabled(account.checkingStore).interactiveDismissDisabled(account.checkingStore)
+        }.disabled(connecting).interactiveDismissDisabled(connecting)
     }
 
     private func connect(_ value: String) {
-        guard !account.pairing else { return }
+        guard !account.pairing, !connecting else { return }
         pass = ""
+        connecting = true
         Task {
+            defer { connecting = false }
             await account.syncStore(.connect(value.trimmingCharacters(in: .whitespacesAndNewlines)))
-            if account.checkout?.linked == true { dismiss() }
+            guard account.checkout?.linked == true else { return }
+            if notify {
+                do { try await account.changeCheckoutAlerts(enabled: true) }
+                catch { failedAlerts = true; return }
+            }
+            dismiss()
         }
     }
 }
@@ -302,5 +369,59 @@ private struct PassScanner: UIViewControllerRepresentable {
         func dataScanner(_ dataScanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
             complete(nil)
         }
+    }
+}
+
+struct SourceSetup: View {
+    let store: Bool
+    @EnvironmentObject private var account: ParticipantAccount
+    @EnvironmentObject private var receipts: ReceiptSync
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var alerts = AssistantReminders.purchases
+    @State private var sample = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Image(systemName: store ? "bag.fill" : "icloud.fill")
+                        .font(.largeTitle).foregroundStyle(store ? Color.brandGreen : .blue)
+                    Heading(store ? "Store account" : "Receipt folder")
+                    if store {
+                        if account.demo {
+                            Text("Link a participating store once. When you check out, an offer arrives in Inbox.")
+                            Action("Try a sample checkout") { sample = true }
+                            Text("Preview only. No store will be linked.").font(.footnote).foregroundStyle(.secondary)
+                        } else {
+                            if account.checkout == nil && account.checkingStore { ProgressView("Checking your account…") }
+                            else if account.checkout?.linked == true {
+                                Text("Eligible checkouts arrive in Inbox. You decide whether to share each category.")
+                            } else if account.checkout?.available != true && account.storeProblem == nil {
+                                Text("Store pairing isn’t available for this account yet. You can still use a receipt folder.")
+                            }
+                            StoreConnection()
+                        }
+                    } else {
+                        Text("Pick a folder just for receipts. Molterra suggests categories from images, PDFs and text files.")
+                        Text(receipts.disclosure).font(.subheadline).foregroundStyle(Color.explanation)
+                        ReceiptConnection(primary: true)
+                        if receipts.folder != nil {
+                            Text("Review new receipts in Inbox. Only the category you approve goes to the study.")
+                                .foregroundStyle(Color.explanation)
+                            if alerts.enabled {
+                                Label("Purchase alerts enabled", systemImage: "bell.badge").font(.headline)
+                            } else if alerts.blocked, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                                Link("Open notification settings", destination: url)
+                            } else {
+                                Action("Turn on purchase alerts") { Task { await alerts.enable() } }
+                            }
+                        }
+                    }
+                }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toolbar { Button("Done") { dismiss() } }
+        }.tint(.primary)
+        .presentationDetents([.medium, .large])
+        .sheet(isPresented: $sample) { DecisionSheet(start: .store(.sample())) }
     }
 }
