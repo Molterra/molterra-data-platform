@@ -22,6 +22,12 @@ struct AccountSetup: Codable, Equatable {
         analytics = answers.analytics
     }
 
+    func addingAssistantShortcut() -> Self {
+        var updated = self
+        updated.areas = Set(areas).union([Onboarding.LifeArea.assistants.rawValue]).sorted()
+        return updated
+    }
+
     func restored(for signIn: Onboarding.SignIn) throws -> Onboarding {
         var answers = Onboarding()
         switch signIn {

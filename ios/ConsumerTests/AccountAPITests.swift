@@ -154,6 +154,23 @@ final class AccountAPITests: XCTestCase {
         XCTAssertFalse(try String(data: JSONEncoder().encode(next.receipts[0].choices), encoding: .utf8)!.contains("Apples"))
     }
 
+    func testAssistantShortcutRestoresWithoutSendingLocalChoices() throws {
+        var answers = Onboarding()
+        XCTAssertTrue(answers.setHome(state: "Missouri", zip: "63130"))
+        XCTAssertEqual(answers.setBirth(month: "4", day: "23", year: "1990", now: Date()), .adult)
+        answers.turnOn(.rides, at: Date())
+        var original = try AccountSetup(first: "Pat", last: "Lee", answers: answers)
+        original.savedAt = "2026-12-28T00:00:00.000Z"
+        var expected = original
+        expected.areas = ["assistants", "rides"]
+        let updated = original.addingAssistantShortcut().addingAssistantShortcut()
+        XCTAssertEqual(updated, expected)
+        let restored = try updated.restored(for: .apple)
+        XCTAssertEqual(restored.picture, "2 shortcuts added")
+        XCTAssertNotNil(restored.areas[.assistants])
+        XCTAssertTrue(restored.assistants.isEmpty)
+    }
+
     func testThreeSignInsAndAccountLifecycle() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockAPI.self]

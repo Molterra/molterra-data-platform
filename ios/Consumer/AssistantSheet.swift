@@ -3,6 +3,12 @@ import SwiftUI
 
 struct AssistantSheet: View {
     @Binding var answers: Onboarding
+    // Onboarding and the Connect editor own their drafts. A direct edit in
+    // Services or Privacy applies only to an already saved account.
+    var saveToProfile = false
+    @EnvironmentObject private var account: ParticipantAccount
+    @State private var saving = false
+    @State private var saveError: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var size
@@ -60,6 +66,8 @@ struct AssistantSheet: View {
                 }.padding(.horizontal, 24).padding(.bottom, 24)
             }
         }
+        .disabled(saving)
+        .interactiveDismissDisabled(saving)
         .tint(.primary)
         .presentationBackground(Color(uiColor: .systemBackground))
         .presentationDetents([.large])
@@ -144,11 +152,36 @@ struct AssistantSheet: View {
         }
     }
 
+    private func addShortcut() {
+        guard !saving else { return }
+        guard saveToProfile else { answers.turnOn(.assistants, at: Date()); return }
+        guard let profile = account.profile else { saveError = AccountError.expired.localizedDescription; return }
+        saving = true
+        saveError = nil
+        Task {
+            defer { saving = false }
+            do {
+                try await account.save(profile.addingAssistantShortcut())
+                answers.turnOn(.assistants, at: Date())
+            } catch let error as AccountError {
+                saveError = error.localizedDescription
+            } catch {
+                saveError = "Couldn’t save this shortcut. Try again."
+            }
+        }
+    }
+
     @ViewBuilder private var shortcuts: some View {
         if answers.areas[.assistants] == nil {
-            Button {
-                answers.turnOn(.assistants, at: Date())
-            } label: { Label("Add shortcut", systemImage: "plus").font(.headline).frame(minHeight: 44) }
+            Button { addShortcut() } label: {
+                Label("Add shortcut", systemImage: "plus").font(.headline).frame(minHeight: 44)
+            }
+            if saveToProfile {
+                Text("This saves the AI shortcut to your account. Assistant choices stay on this phone.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if saving { ProgressView("Saving…") }
+            if let saveError { Text(saveError).font(.subheadline) }
         } else {
             DisclosureGroup("Assistants I use on this phone") {
                 ForEach(Onboarding.Assistant.allCases, id: \.self) { assistant in

@@ -29,6 +29,7 @@ struct ShoppingSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
+                if intro { sourceShortcut }
                 if offer != nil && !shared {
                     Button { offer = nil; problem = nil } label: {
                         Image(systemName: "chevron.left").frame(width: 44, height: 44)
@@ -210,10 +211,6 @@ struct ShoppingSheet: View {
                     Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.secondary)
                 }.frame(minHeight: 52).multilineTextAlignment(.leading).contentShape(Rectangle())
             }.disabled(scanning).accessibilityIdentifier("scanReceipt")
-            if !generalChat {
-                Divider()
-                sourceShortcut
-            }
         }
         Label("Chat stays on this iPhone", systemImage: "lock.fill")
             .font(.footnote).foregroundStyle(.secondary)
@@ -226,10 +223,12 @@ struct ShoppingSheet: View {
                 // Keep an unfinished message or a scan in progress on screen.
                 if draft.isEmpty && photo == nil && !scanning { dismiss() }
             } label: {
-                Label("Add shortcut", systemImage: "plus").fontWeight(.medium).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                Label("Add shortcut", systemImage: "plus").font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44).contentShape(Rectangle())
             }
         } else {
-            Label("Shortcut added", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            Label("Shortcut added", systemImage: "checkmark.circle.fill")
+                .font(.subheadline.weight(.medium)).frame(minHeight: 44)
         }
     }
 

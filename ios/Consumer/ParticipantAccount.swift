@@ -118,7 +118,9 @@ final class ParticipantAccount: ObservableObject {
         guard let api, let token else { throw AccountError.expired }
         var update = setup
         update.savedAt = profile?.savedAt
-        profile = try await api.save(update, token: token)
+        let result = try await api.save(update, token: token)
+        guard self.token == token else { throw CancellationError() }
+        profile = result
     }
 
     func ledger() async throws -> AccountAPI.Ledger {

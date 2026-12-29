@@ -148,7 +148,7 @@ private struct ParticipantHome: View {
         }
         .sheet(item: $sourceChat) { area in
             if area == .assistants {
-                AssistantSheet(answers: $answers).presentationDragIndicator(.visible)
+                AssistantSheet(answers: $answers, saveToProfile: account.profile != nil).presentationDragIndicator(.visible)
             } else {
                 ShoppingSheet(area: area, answers: $answers).presentationDragIndicator(.visible)
             }
@@ -212,12 +212,17 @@ private struct ParticipantHome: View {
         }
         .task(id: tab) {
             if tab == .inbox { receipts.refresh() }
-            guard !account.demo else { return }
-            repeat {
-                if phase == .active { await account.syncStore() }
-                guard tab == .inbox && account.checkout?.linked == true else { return }
+            if !account.demo && phase == .active { await account.syncStore() }
+        }
+        // Pairing and foreground refresh can both finish after the tab appears.
+        // Keep the initial load separate so its own result can't cancel it.
+        .task(id: shouldPollStore) {
+            guard shouldPollStore else { return }
+            while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
-            } while !Task.isCancelled
+                guard shouldPollStore && !Task.isCancelled else { return }
+                await account.syncStore()
+            }
         }
         .onChange(of: phase) { _, value in if value == .active { refresh(); Task { await account.syncStore() } } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
@@ -261,6 +266,10 @@ private struct ParticipantHome: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 32)
         }
+    }
+
+    private var shouldPollStore: Bool {
+        tab == .inbox && phase == .active && account.checkout?.linked == true
     }
 
     // Preserve open edits and wait for sign-in and the active sheet to finish.

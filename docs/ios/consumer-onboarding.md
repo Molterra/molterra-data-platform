@@ -44,7 +44,7 @@ After sign-up, **Privacy** shows the receipt, lets the person change life areas 
 
 ## AI check-ins
 
-Open **Services → AI check-ins**. The same screen is under **Your sources → AI assistants** and in Privacy. Choose **Turn on reminders** to allow a generic local alert on this phone. The onboarding notification permission alone never enables the action. **Send a test reminder** exercises delivery. Open **Inbox → AI check-in** with or without alerts.
+Open **Services → AI check-ins**. The same screen is under **Your sources → AI assistants** and in Privacy. With a saved profile, **Add shortcut** directly from Services or Privacy saves only the additional area key with the existing setup. In the Connect editor, Done still commits the draft. Without a saved profile the shortcut stays local. Choose **Turn on reminders** to allow a generic local alert on this phone. The onboarding notification permission alone never enables the action. **Send a test reminder** exercises delivery. Open **Inbox → AI check-in** with or without alerts.
 
 | When | Setup | Meaning |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ The reminder preference is a single app-private device setting. Turning it off r
 
 ## Sources and shopping chat
 
-**Services → Connect** returns to the same setup used during onboarding.
+**Services → Connect** returns to the same setup used during onboarding. When a signed-in shopper pairs a store while Inbox is open, the active Inbox starts checking for new offers every 30 seconds. Switching tabs, leaving the app or disconnecting stops that timer.
 
 - **Sync a receipt folder** opens Files once for all six areas. Choose a dedicated folder on this iPhone or a supported file provider. When the app returns to the foreground or the user opens Inbox, the app checks that folder again. Manual refresh is available. No background mailbox access or vendor login is involved.
 - A scan reads supported top-level PDF, TXT, HEIC, JPEG and PNG files up to 8 MiB each. It reads the first PDF page and shows at most 20 unreviewed receipts per scan. File names, duplicate detection and suggestions are local to this session. Choosing another folder, disconnecting, quitting or signing out ends that session. The review list can reappear if the user selects the same files again later.
