@@ -225,8 +225,13 @@ final class ConsumerFlowTests: XCTestCase {
 
     func testReceiptSources() {
         tap("Connect")
-        XCTAssertTrue(app.buttons["Sync a receipt folder"].waitForExistence(timeout: 5))
+        tap("connect-files")
+        let choose = app.buttons["Choose receipt folder"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 5))
+        XCTAssertTrue(choose.isEnabled)
         capture("Receipt sources")
+        tap("Done")
+        XCTAssertTrue(choose.waitForNonExistence(timeout: 5))
         tap("rides")
         XCTAssertTrue(app.staticTexts["Rides & travel"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Choose receipt folder"].exists)
