@@ -248,6 +248,10 @@ export async function decideOffer(db: Db, input: OfferDecision): Promise<Offer> 
       await tx.insertInto('reward_transfers').values({
         offer_id: offer.id, credit_participant_id: participantId, amount_cents: offer.reward_cents, currency: offer.currency,
       }).execute();
+      await tx.insertInto('foundry_outbox').values({
+        id: randomUUID(), record_id: offer.id, participant_id: participantId, seq: 1,
+        operation: 'upsert', field: offer.permitted_field,
+      }).execute();
       if (analyticsEnabled) await enqueue(tx, offer, ['offer_accepted', 'reward_credited']);
     } else if (analyticsEnabled) {
       await enqueue(tx, offer, ['offer_declined']);
