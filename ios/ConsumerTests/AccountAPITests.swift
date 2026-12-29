@@ -150,6 +150,19 @@ final class AccountAPITests: XCTestCase {
         XCTAssertFalse(disconnected.linked)
     }
 
+    func testReturningProfileDoesNotDependOnStoringAnEmail() throws {
+        var answers = Onboarding()
+        XCTAssertEqual(answers.step(after: .home), .picture)
+        XCTAssertTrue(answers.setHome(state: "MO", zip: "63130"))
+        XCTAssertEqual(answers.setBirth(month: "04", day: "23", year: "1990", now: Date()), .adult)
+        let profile = try AccountSetup(first: "Pat", last: "Lee", answers: answers)
+        let resumed = try profile.restored(for: .returning)
+        XCTAssertEqual(resumed.signIn, .returning)
+        XCTAssertEqual(resumed.name, "Pat Lee")
+        XCTAssertEqual(resumed.notifications, .notAsked)
+        XCTAssertEqual(resumed.location, .notAsked)
+    }
+
     func testReceiptAccessBelongsToOneAccountAndCanBeRevoked() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

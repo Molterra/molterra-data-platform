@@ -49,6 +49,12 @@ require("check-in shortcut", any(a["actionIdentifier"] == "RemindAfterAI" for a 
 require("purchase parameters", actions["actions"]["ReviewPurchase"]["parameters"], [])
 require("purchase shortcut", any(a["actionIdentifier"] == "ReviewPurchase" for a in actions["autoShortcuts"]), True)
 require("rule shortcut", any(a["actionIdentifier"] == "RemindFromRule" for a in actions["autoShortcuts"]), True)
+presets = {"ChatGPTReminder", "GeminiReminder", "ClaudeReminder", "ReservationReminder",
+           "MailReceiptReminder", "CardTapReminder", "OrderTextReminder"}
+published = {item["actionIdentifier"] for item in actions["autoShortcuts"]}
+require("published presets", presets.intersection(published), presets)
+for action in presets:
+    require(action + " input", actions["actions"][action]["parameters"], [])
 params = actions["actions"]["RemindFromRule"]["parameters"]
 require("exactly one rule parameter", len(params), 1)
 require("closed rule", params[0]["valueType"], {"linkEnumeration": {"wrapper": {"identifier": "ShortcutRule"}}})

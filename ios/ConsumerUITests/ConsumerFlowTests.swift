@@ -33,6 +33,28 @@ final class ConsumerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["Approve category"].isEnabled)
     }
 
+    #if targetEnvironment(simulator)
+    func testScheduleAndCancelOneShopReminder() {
+        app.launchArguments += ["--sample-map-search"]
+        app.launch()
+        tap("Connect")
+        tap("connect-nearby")
+        tap("Chipotle")
+        tap("Chipotle, Sample area · Simulator only")
+        capture("Confirm selected area")
+        tap("Remind me when I leave")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for label in ["Allow While Using App", "Allow"] {
+            let button = springboard.buttons[label].firstMatch
+            if button.waitForExistence(timeout: 4) { button.tap() }
+        }
+        capture("Scheduled on iPhone")
+        XCTAssertTrue(app.buttons["Cancel reminder"].waitForExistence(timeout: 8))
+        tap("Cancel reminder")
+        XCTAssertTrue(app.buttons["Cancel reminder"].waitForNonExistence(timeout: 4))
+    }
+    #endif
+
     func testNearbyPreviewOffersReceiptAndNeedsApproval() {
         tap("Connect")
         tap("connect-nearby")

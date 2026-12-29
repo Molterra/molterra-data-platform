@@ -93,6 +93,8 @@ A decision body is exactly `{"decision":"accept","category":"groceries|transport
 
 All three routes return `200 {"available":true,"linked":true,"offers":[Offer…]}` on success. The booleans report whether new pairings are enabled and whether the current account has an active link. Up to 100 pending Square offers are included, excluding self-reported shopping quotes. Closing the link does not withdraw an existing offer. Review and decide each offer through its exact ID. The phone refreshes on foreground entry and when opening Inbox, then every 30 seconds while Inbox is active with a linked store.
 
+When APNs registration is configured, the service includes `pushAvailable: true` for the pairing screen. An enrolled account can send the optional `X-Checkout-Device` fingerprint on refresh. With an active destination the response includes `thisPhone`, a boolean indicating whether that specific destination matches. Neither the token nor the fingerprint is returned. The user can explicitly move alerts to a different phone.
+
 Use the exact compact pass body, with no extra fields. Invalid or expired passes can return `400` or `410`. A consumed pass or competing enrollment returns `409`. If the [enrollment key](square-intake.md#pair-a-shopper) is absent, new pairing returns `503`. Never log the pass, bearer token or request body.
 
 ## Shopping chat

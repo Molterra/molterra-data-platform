@@ -13,6 +13,7 @@ struct OnboardingFlow: View {
 
     @State private var step = Onboarding.Step.start
     @State private var done = false
+    @State private var remember = false
     @State private var confirmRestart = false
     @State private var sheet: Sheet?
     @State private var problem: String?
@@ -100,6 +101,7 @@ struct OnboardingFlow: View {
         account.perform {
             try await account.end(erase: false)
             answers = Onboarding()
+            remember = false
             (email, code, first, last, month, day, year, state, zip) = ("", "", "", "", "", "", "", "", "")
             go(.start)
         }
@@ -140,6 +142,7 @@ struct OnboardingFlow: View {
                 finish()
             } else {
                 switch method {
+                case .returning: throw AccountError.invalid
                 case .apple: answers.choose(.apple)
                 case .google: answers.choose(.google)
                 case .email(let email): _ = answers.signIn(email: email)
@@ -299,10 +302,14 @@ struct OnboardingFlow: View {
                 }
                 if !account.demo {
                     Text(account.notice).font(.subheadline)
+                    Toggle("Stay signed in if I save setup", isOn: $remember).tint(.brandGreen)
+                    Text("Keep this session on this iPhone for up to 30 days. Sign out in Privacy.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     Action("Save setup to my account") {
                         account.perform {
                             let setup = try AccountSetup(first: first, last: last, answers: answers)
                             try await account.save(setup)
+                            if remember { account.remember(true) }
                             answers.finish(at: Date())
                             finish()
                         }
@@ -755,7 +762,7 @@ struct PolicyText: View {
         if account.demo {
             Text("Your answers and source shortcuts stay on this phone and clear when you quit the demo. Nothing is sent to Molterra.")
         } else {
-            Text("Molterra verifies your Apple or Google token, or sends your address and a one-time code to Resend for delivery. We don’t keep the raw address, code or provider token. Sign in again to restore a saved setup.")
+            Text("Molterra verifies your Apple or Google token, or sends your address and a one-time code to Resend for delivery. We don’t keep the raw address, code or provider token. If you opt in, Keychain keeps your session on this iPhone for up to 30 days. Sign out in Privacy to remove it.")
             Text("Only if you choose Save setup, Molterra keeps your legal name, birth date, state, ZIP, source shortcuts, privacy choices and save time for eligibility and setup until account deletion. These records aren’t sent to Foundry. Changes to saved choices are sent when you tap Done.")
             Text("Deleting your account removes your profile and sign-in link. We keep records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
         }

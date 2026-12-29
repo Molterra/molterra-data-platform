@@ -18,6 +18,7 @@ private struct Root: View {
     @State private var opening = !ProcessInfo.processInfo.arguments.contains("--still")
     // UI tests of the tabs pass this argument to start past sign-up.
     @State private var signedUp = false
+    @State private var checkedSession = false
 
     var body: some View {
         ZStack {
@@ -31,6 +32,17 @@ private struct Root: View {
             } else {
                 OnboardingFlow(answers: $answers) { signedUp = true }
                     .onAppear { opening = false }
+            }
+        }
+        .onChange(of: scenePhase, initial: true) {
+            guard scenePhase == .active, !checkedSession else { return }
+            checkedSession = true
+            Task {
+                if let restored = await account.resume() {
+                    answers = restored
+                    opening = false
+                    signedUp = true
+                }
             }
         }
         .environmentObject(account)
@@ -583,6 +595,11 @@ private struct ParticipantHome: View {
                 }
             }
         if !account.demo {
+            if account.profile != nil {
+                Toggle("Stay signed in on this iPhone", isOn: Binding(get: { account.remembered }, set: account.remember))
+                    .tint(.brandGreen)
+                Text("Use the remaining session on this device for up to 30 days.").font(.footnote).foregroundStyle(.secondary)
+            }
             Action("Sign out", secondary: true) {
                 account.perform { try await account.end(erase: false); deleteAccount() }
             }

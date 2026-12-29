@@ -10,6 +10,12 @@ import type { Kysely } from 'kysely';
 import { databaseRoles, migrate, openDatabase, sweepExpiredSignInCodes } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
 import { createConsumerServer, parseFields } from './server.ts';
+import { issueSquarePass } from '../../packages/sources/pairing.ts';
+import { fixtureConfig, signFixture, squareFixture } from '../../packages/sources/fixtures/index.ts';
+import { readSquareEvent } from '../../packages/sources/square.ts';
+import { recordPurchase } from '../../packages/db/sources.ts';
+import { dispatchNextFoundry } from '../../packages/foundry-sync/dispatch.ts';
+import type { FoundrySyncEvent } from '../../packages/foundry-sync/contracts.ts';
 import { canErase } from './account.ts';
 import {
   appleIssuer, emailIssuer, googleIssuer, normalizeEmail, oidcVerifier, signInFromEnv, signInIdentity, SignInConfigError,
@@ -20,6 +26,7 @@ if (!connectionString) throw new Error('Set DATABASE_URL to a disposable Postgre
 const admin = openDatabase(connectionString);
 const schemaName = 'consumer_sign_in_test_' + randomUUID().replaceAll('-', '');
 const digestKey = 'test-digest-key-at-least-32-characters';
+const squareKey = Buffer.from(randomUUID().replaceAll('-', ''));
 const bundleId = 'co.molterra.consumer';
 const googleClient = 'ios-client.apps.googleusercontent.com';
 let db: Kysely<Database>;
@@ -63,7 +70,7 @@ before(async () => {
   deletion = openDatabase(connection.toString());
   const verifyCore = async () => ({ ok: false, reason: 'rejected' } as const);
   server = createConsumerServer({
-    db: service, deletion, verifyCore, signIn: {
+    db: service, deletion, verifyCore, squareKey, signIn: {
       digestKey,
       apple: oidcVerifier({ issuers: [appleIssuer], audiences: [bundleId], fetchKeys: async () => [apple.jwk] }),
       google: oidcVerifier({ issuers: [googleIssuer, 'accounts.google.com'], audiences: [googleClient], fetchKeys: async () => [google.jwk] }),
@@ -310,6 +317,63 @@ test('erasure must be available in the account schema before collecting a profil
   assert.equal(await canErase(service, service), false);
   assert.equal(await canErase(service, deletion), true);
   assert.equal(await canErase(service, admin), false);
+});
+
+test('native sign-in restores the store and only a reviewed category reaches the Foundry sender', async () => {
+  const login = async (sub: string) => {
+    const result = await post('/v1/session/apple', { identityToken: appleToken({ sub }) });
+    assert.equal(result.status, 201);
+    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + result.json.token };
+    return (path: string, method = 'GET', body?: unknown) => post('/v1/' + path, body, { method, headers });
+  };
+  const store = 'sources/square';
+  const customerId = randomUUID();
+  const alice = await login('store-account');
+  const pass = issueSquarePass(fixtureConfig, customerId, squareKey);
+  assert.equal((await alice(store, 'POST', { pass })).json.linked, true);
+  const before = (await alice('local-history')).json.scope;
+  assert.equal((await alice('session', 'DELETE')).status, 204);
+
+  const raw = squareFixture('square-payment-completed', {
+    eventId: randomUUID(), customerId, paymentId: randomUUID(), createdAt: new Date(),
+  });
+  const event = readSquareEvent(fixtureConfig, raw, signFixture(raw), new Date());
+  assert.ok(event.kind === 'purchase');
+  const result = await recordPurchase(service, { ...event, source: 'square', rewardCents: 25, offerTtlMs: 3600000 });
+  assert.ok(result.outcome === 'accepted' && result.reason === 'offer_created');
+  const another = await login('other-store-account');
+  assert.equal((await another(store)).json.linked, false);
+  assert.deepEqual((await another(store)).json.offers, []);
+  assert.notEqual((await another('local-history')).json.scope, before);
+  const again = await login('store-account');
+  assert.equal((await again('local-history')).json.scope, before);
+  const inbox = await again(store);
+  assert.equal(inbox.json.offers[0].offerId, result.offerId);
+  assert.equal((await again('credits')).json.balanceCents, 0);
+  const connection = new URL(connectionString!);
+  connection.searchParams.set('options', '-c search_path=' + schemaName + ' -c role=' + databaseRoles.foundrySync);
+  const worker = openDatabase(connection.toString());
+  const sent: FoundrySyncEvent[] = [];
+  const dispatch = () => dispatchNextFoundry(worker, async value => { sent.push(value); });
+  try {
+    assert.equal(await dispatch(), 'idle');
+    const path = 'offers/' + result.offerId + '/decision';
+    const answer = { decision: 'accept', category: 'dining' };
+    assert.equal((await again(path, 'POST', { ...answer, location: 'test' })).status, 400);
+    assert.equal(await dispatch(), 'idle');
+    for (let i = 0; i < 2; i++) assert.equal((await again(path, 'POST', answer)).status, 200);
+    assert.equal((await again('credits')).json.balanceCents, 25);
+    assert.equal(await dispatch(), 'sent');
+    assert.equal(await dispatch(), 'idle');
+    assert.ok(sent[0]?.operation === 'upsert' && sent[0].value === 'dining');
+    assert.equal(sent[0].recordId, result.offerId);
+    assert.ok([pass, customerId, before].every(text => !JSON.stringify(sent).includes(text)));
+    assert.equal((await again('account', 'DELETE')).status, 204);
+    assert.equal(await dispatch(), 'sent');
+    assert.equal(sent[1]?.operation, 'delete');
+    assert.equal(sent[1]?.recordId, result.offerId);
+    assert.equal((await again(store)).status, 401);
+  } finally { await worker.destroy(); }
 });
 
 test('account setup is explicit, adult-only, isolated and erased with all sessions', async () => {

@@ -121,7 +121,7 @@ struct NearbySheet: View {
         .tint(.primary)
         .interactiveDismissDisabled(waiting)
         .task(id: phase) { if phase == .active { await nearby.refresh() } }
-        .sheet(isPresented: $example) { DecisionSheet(start: .nearby) }
+        .sheet(isPresented: $example) { DecisionSheet(start: .sampleLunch) }
     }
 
     private var search: some View {
@@ -188,6 +188,14 @@ struct NearbySheet: View {
         results = []
         searching = true
         message = nil
+        #if DEBUG && targetEnvironment(simulator)
+        if account.demo && ProcessInfo.processInfo.arguments.contains("--sample-map-search") {
+            results = [Place(name: term, address: "Sample area · Simulator only",
+                             coordinate: .init(latitude: 37.3349, longitude: -122.0090))]
+            searching = false
+            return
+        }
+        #endif
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = [term, zip].compactMap { $0 }.joined(separator: " ")
         request.resultTypes = .pointOfInterest
@@ -219,7 +227,7 @@ struct NearbySheet: View {
             Marker(selection.name, coordinate: selection.coordinate).tint(Color.brandGreen)
         }.frame(height: 176).clipShape(RoundedRectangle(cornerRadius: 18))
         Text("iPhone checks when you leave this 150 m area, even with Molterra closed. Nearby shops can trigger it too.")
-        Text("Allow location while using the app and notifications for this reminder. Your location stays with iOS. You can always review a purchase in Inbox.")
+        Text("This needs notifications and Precise Location while using the app. iOS checks the boundary. You can review a purchase in Inbox without either permission.")
             .font(.subheadline).foregroundStyle(.secondary)
         if waiting { ProgressView() }
         Action(nearby.scheduled ? "Replace reminder" : "Remind me when I leave") { request(selection) }
@@ -237,8 +245,8 @@ struct NearbySheet: View {
                 defer { waiting = false }
                 do {
                     guard session == account.historySession else { return }
-                    guard allowed, try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) else {
-                        message = "Allow location and alerts in Settings to use this reminder."
+                    guard allowed, prompts.precise, try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) else {
+                        message = "Allow Precise Location and notifications in Settings to use this reminder."
                         needsSettings = true
                         return
                     }

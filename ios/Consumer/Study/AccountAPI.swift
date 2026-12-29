@@ -31,6 +31,7 @@ struct AccountSetup: Codable, Equatable {
     func restored(for signIn: Onboarding.SignIn) throws -> Onboarding {
         var answers = Onboarding()
         switch signIn {
+        case .returning: answers.markReturning()
         case .apple: answers.choose(.apple)
         case .google: answers.choose(.google)
         case .email(let address): guard answers.signIn(email: address) else { throw AccountError.invalid }
@@ -121,6 +122,7 @@ struct AccountAPI {
     func signIn(_ method: Onboarding.SignIn, proof: String) async throws -> String {
         let path: String, body: [String: String]
         switch method {
+        case .returning: throw AccountError.invalid
         case .apple: path = "apple"; body = ["identityToken": proof]
         case .google: path = "google"; body = ["idToken": proof]
         case .email(let email): path = "email"; body = ["email": email, "code": proof]

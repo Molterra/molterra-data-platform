@@ -14,6 +14,7 @@ struct Onboarding: Equatable {
         case apple
         case google
         case email(String)
+        case returning
     }
 
     enum Permission: String {
@@ -173,6 +174,8 @@ struct Onboarding: Equatable {
         return true
     }
 
+    mutating func markReturning() { signIn = .returning }
+
     func accepts(code: String) -> Bool {
         code.trimmingCharacters(in: .whitespacesAndNewlines) == Self.demoCode
     }
@@ -256,6 +259,7 @@ struct Onboarding: Equatable {
         case .apple: add(.account, "Sign-in", "Apple\(label)")
         case .google: add(.account, "Sign-in", "Google\(label)")
         case .email(let email): add(.account, "Sign-in", "Email\(label) · \(email)")
+        case .returning: add(.account, "Sign-in", "Saved session on this iPhone")
         case nil: add(.account, "Sign-in", "None")
         }
         add(.account, "Terms and Privacy Policy", signIn == nil ? "Not shown" : "Shown at sign-up")

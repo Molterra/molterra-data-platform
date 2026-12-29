@@ -69,7 +69,7 @@ struct LifeAreas: View {
     @Environment(\.scenePhase) private var phase
 
     private enum Setup: String, Identifiable {
-        case store, files, assistant, shortcut, nearby
+        case store, pair, files, assistant, shortcut, nearby
         var id: String { rawValue }
     }
     @Environment(\.dynamicTypeSize) private var size
@@ -89,7 +89,7 @@ struct LifeAreas: View {
                 symbol("bag.fill", color: .brandGreen)
             }
             channel(.files, "Receipt folder", receipts.folder != nil
-                ? "Connected · \(receipts.files.count) to review" : "Find receipts when you reopen the app.") {
+                ? "Connected · \(receipts.files.count) to review" : "Check Files when you return.") {
                 symbol("icloud.fill", color: .blue)
             }
             channel(.assistant, "AI check-ins", "Link an AI answer to a purchase.") {
@@ -144,10 +144,8 @@ struct LifeAreas: View {
             case .assistant: AssistantSheet(answers: $answers)
             case .shortcut: OfferAlertSetup()
             case .nearby: NearbySheet(zip: answers.zip)
-            case .store:
-                if !account.demo && account.checkout?.available == true && account.checkout?.linked == false {
-                    PairingSheet()
-                } else { SourceSetup(store: true) }
+            case .pair: PairingSheet()
+            case .store: SourceSetup(store: true)
             case .files: SourceSetup(store: false)
             }
         }
@@ -192,7 +190,11 @@ struct LifeAreas: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                                               : AnyLayout(HStackLayout(spacing: 14))
         return VStack(spacing: 0) {
-            Button { setup = item } label: {
+            Button {
+                let readyToPair = item == .store && !account.demo && account.checkout?.available == true
+                    && account.checkout?.linked == false
+                setup = readyToPair ? .pair : item
+            } label: {
                 HStack(spacing: 8) {
                     layout {
                         mark().frame(width: 54).accessibilityHidden(true)

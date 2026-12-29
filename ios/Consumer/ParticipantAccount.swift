@@ -2,6 +2,46 @@ import AuthenticationServices
 import GoogleSignIn
 import UserNotifications
 import SwiftUI
+import Security
+
+/// The random local lookup key is removed on logout. A reinstall has no
+/// lookup key, and a different service origin cannot read this session.
+private struct DeviceSession {
+    let origin: String
+    private var preference: String { "consumer.login." + origin }
+
+    private func query(_ id: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: preference, kSecAttrAccount as String: id,
+         kSecAttrSynchronizable as String: false]
+    }
+
+    func save(_ token: String) throws {
+        clear()
+        let id = UUID().uuidString
+        var item = query(id)
+        item[kSecValueData as String] = Data(token.utf8)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw AccountError.unavailable }
+        UserDefaults.standard.set(id, forKey: preference)
+    }
+
+    func read() -> String? {
+        guard let id = UserDefaults.standard.string(forKey: preference) else { return nil }
+        var item = query(id)
+        item[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess, let data = result as? Data,
+              let token = String(data: data, encoding: .utf8), token.hasPrefix("mcs_"), token.count == 47 else { return nil }
+        return token
+    }
+
+    func clear() {
+        guard let id = UserDefaults.standard.string(forKey: preference) else { return }
+        UserDefaults.standard.removeObject(forKey: preference)
+        SecItemDelete(query(id) as CFDictionary)
+    }
+}
 
 @MainActor
 final class ParticipantAccount: ObservableObject {
@@ -109,6 +149,39 @@ final class ParticipantAccount: ObservableObject {
     }
 
     private let api: AccountAPI?
+    private let deviceSession: DeviceSession
+    @Published private(set) var remembered = false
+
+    func remember(_ on: Bool) {
+        guard !demo, profile != nil, let token else { return }
+        if on {
+            do { try deviceSession.save(token) }
+            catch {
+                remembered = false
+                self.error = "Couldn’t keep you signed in. Your account setup is saved."
+                return
+            }
+        } else { deviceSession.clear() }
+        remembered = on
+    }
+
+    func resume() async -> Onboarding? {
+        guard !demo, !busy, token == nil, let api, let session = deviceSession.read() else { return nil }
+        busy = true
+        defer { busy = false }
+        do {
+            let response = try await api.account(session)
+            guard let saved = response.account else { deviceSession.clear(); return nil }
+            let answers = try saved.restored(for: .returning)
+            await activate(api, session, response)
+            remembered = true
+            return answers
+        } catch {
+            if case AccountError.expired = error { deviceSession.clear() }
+            return nil
+        }
+    }
+
     let demo: Bool
 
     init() {
@@ -122,6 +195,7 @@ final class ParticipantAccount: ObservableObject {
         demo = false
         #endif
         api = try? AccountAPI(origin: origin)
+        deviceSession = DeviceSession(origin: origin)
     }
 
     func perform(_ operation: @escaping @MainActor () async throws -> Void) {
@@ -146,6 +220,7 @@ final class ParticipantAccount: ObservableObject {
         guard let api else { throw AccountError.configuration }
         let credential: String
         switch method {
+        case .returning: throw AccountError.invalid
         case .apple: credential = try await AppleSheet().present()
         case .google: credential = try await google()
         case .email:
@@ -156,24 +231,29 @@ final class ParticipantAccount: ObservableObject {
         do {
             let response = try await api.account(session)
             let restored = try response.account?.restored(for: method)
-            historySession = UUID()
-            history = DecisionHistory()
-            archiveScope = try? await api.localHistoryScope(token: session)
-            if let scope = archiveScope, let directory = historyDirectory,
-               let restoredHistory = try? DecisionHistory(directory: directory, scope: scope, now: Date()) {
-                history = restoredHistory
-            }
-            if let scope = archiveScope, let directory = historyDirectory {
-                receipts.restore(directory: directory, scope: scope)
-            }
-            notice = response.accountTerms.notice
-            profile = response.account
-            token = session
+            deviceSession.clear()
+            await activate(api, session, response)
             return restored
         } catch {
             try? await api.end(session, erase: false)
             throw error
         }
+    }
+
+    private func activate(_ api: AccountAPI, _ session: String, _ response: AccountAPI.Response) async {
+        historySession = UUID()
+        history = DecisionHistory()
+        archiveScope = try? await api.localHistoryScope(token: session)
+        if let scope = archiveScope, let directory = historyDirectory,
+           let restoredHistory = try? DecisionHistory(directory: directory, scope: scope, now: Date()) {
+            history = restoredHistory
+        }
+        if let scope = archiveScope, let directory = historyDirectory {
+            receipts.restore(directory: directory, scope: scope)
+        }
+        notice = response.accountTerms.notice
+        profile = response.account
+        token = session
     }
 
     func save(_ setup: AccountSetup) async throws {
@@ -221,8 +301,9 @@ final class ParticipantAccount: ObservableObject {
         if erase && !demo {
             do {
                 guard let scope = archiveScope, let directory = historyDirectory else { throw AccountError.unavailable }
-                try FolderAccess(directory: directory, scope: scope).forget()
+                let folderDeleted = (try? FolderAccess(directory: directory, scope: scope).forget()) != nil
                 try DecisionHistory.eraseArchive(directory: directory, scope: scope)
+                guard folderDeleted else { throw AccountError.unavailable }
             } catch {
                 self.error = "Account deleted. We couldn’t verify removal of the encrypted file. Remove the app to clear local files."
             }
@@ -237,6 +318,8 @@ final class ParticipantAccount: ObservableObject {
     // An expired session must not consume a tapped checkout. The next sign-in
     // resolves the opaque ID again through the authenticated offer endpoint.
     func releaseSession() {
+        if !demo { deviceSession.clear() }
+        remembered = false
         NearbyReminder.shared.cancel()
         archiveScope = nil
         historySession = UUID()

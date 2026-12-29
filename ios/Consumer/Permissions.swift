@@ -15,6 +15,7 @@ final class PermissionPrompts: NSObject, CLLocationManagerDelegate {
         manager.delegate = self
         return manager
     }()
+    var precise: Bool { manager.accuracyAuthorization == .fullAccuracy }
     private var answer: ((Bool) -> Void)?
 
     func requestLocation(_ answer: @escaping (Bool) -> Void) {
