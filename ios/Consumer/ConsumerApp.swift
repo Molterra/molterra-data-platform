@@ -3,6 +3,7 @@ import GoogleSignIn
 
 @main
 struct ConsumerApp: App {
+    @UIApplicationDelegateAdaptor(ConsumerAlerts.self) private var alerts
     var body: some Scene {
         WindowGroup { Root() }
     }
@@ -34,6 +35,7 @@ private struct Root: View {
         }
         .environmentObject(account)
         .environmentObject(account.receipts)
+        .environmentObject(AssistantReminders.shared)
         .onChange(of: scenePhase) { if scenePhase == .active { account.receipts.refresh() } }
         .disabled(account.busy)
         .overlay { if account.busy { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
@@ -109,6 +111,8 @@ private struct ParticipantHome: View {
     @State private var tab = SectionTab.services
     @State private var detail: Detail?
     @State private var sourceChat: Onboarding.LifeArea?
+    @EnvironmentObject private var reminders: AssistantReminders
+    @State private var checkIn = false
     @State private var confirmRemoval = false
     @State private var confirmReset = false
     @Environment(\.scenePhase) private var phase
@@ -135,8 +139,19 @@ private struct ParticipantHome: View {
                 .tabItem { Label("Privacy", systemImage: "lock") }.tag(SectionTab.privacy)
         }
         .tint(.primary)
+        .onChange(of: reminders.openReview, initial: true) { presentReminder() }
+        .onChange(of: account.busy) { presentReminder() }
+        .onChange(of: detail) { presentReminder() }
+        .onChange(of: sourceChat) { presentReminder() }
+        .sheet(isPresented: $checkIn) {
+            ShoppingSheet(area: .assistants, answers: $answers, afterAI: true)
+        }
         .sheet(item: $sourceChat) { area in
-            ShoppingSheet(area: area, answers: $answers).presentationDragIndicator(.visible)
+            if area == .assistants {
+                AssistantSheet(answers: $answers).presentationDragIndicator(.visible)
+            } else {
+                ShoppingSheet(area: area, answers: $answers).presentationDragIndicator(.visible)
+            }
         }
         .sheet(item: $detail) { item in
             NavigationStack {
@@ -248,6 +263,28 @@ private struct ParticipantHome: View {
         }
     }
 
+    // Preserve open edits and wait for sign-in and the active sheet to finish.
+    private func presentReminder() {
+        guard reminders.openReview, detail == nil, sourceChat == nil, !account.busy else { return }
+        reminders.openReview = false
+        checkIn = true
+    }
+
+    private var assistantRow: some View {
+        Button { sourceChat = .assistants } label: {
+            HStack(spacing: 14) {
+                SourceMarks(area: .assistants)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("AI check-ins").font(.headline)
+                    Text(reminders.session.questions > 0 ? reminders.session.summary : "Siri & Shortcuts")
+                        .font(.subheadline).foregroundStyle(Color.explanation)
+                }.multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary)
+            }.frame(minHeight: 50).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier("assistantHub")
+    }
+
     private var services: some View {
         Group {
             let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12))
@@ -264,13 +301,15 @@ private struct ParticipantHome: View {
                 }
             }
             Divider()
+            assistantRow
+            Divider()
             Row("Your sources", answers.picture, "bubble.left.and.text.bubble.right") { draft = answers; detail = .picture }
             if receipts.folder != nil || account.checkout?.linked == true {
                 Row("Receipts to review", String(receipts.files.count + (account.checkout?.offers.count ?? 0)), "tray") { tab = .inbox }
             }
-            if !answers.areas.isEmpty {
+            if answers.areas.keys.contains(where: { $0 != .assistants }) {
                 VStack(spacing: 0) {
-                    ForEach(Onboarding.LifeArea.allCases.filter { answers.areas[$0] != nil }) { area in
+                    ForEach(Onboarding.LifeArea.allCases.filter { $0 != .assistants && answers.areas[$0] != nil }) { area in
                         Divider()
                         Button { sourceChat = area } label: {
                             HStack(spacing: 12) {
@@ -322,6 +361,9 @@ private struct ParticipantHome: View {
     }
 
     @ViewBuilder private var inbox: some View {
+        Row("AI check-in", "Review a purchase after a question", "bubble.left.and.text.bubble.right") {
+            checkIn = true
+        }.accessibilityIdentifier("questionInbox")
         if !account.demo || receipts.folder != nil {
             if receipts.folder != nil { ReceiptConnection() }
             StoreConnection()
@@ -401,6 +443,7 @@ private struct ParticipantHome: View {
                 } message: { Text("Your decision and simulated credit stay in History.") }
         }
         Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
+        assistantRow
         Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
         Row("Privacy policy", "How we handle your data", "hand.raised") { detail = .policy }
         Row("Your sources", answers.picture, "circle.grid.2x2") { draft = answers; detail = .picture }
@@ -409,7 +452,7 @@ private struct ParticipantHome: View {
         demoNotice
         Action("Reset demo", secondary: true) { confirmReset = true }
             .confirmationDialog("Clear the sample offer, decision and credit?", isPresented: $confirmReset, titleVisibility: .visible) {
-                Button("Reset", role: .destructive) { study = SampleStudy(); tab = .services }
+                Button("Reset", role: .destructive) { reminders.reset(); study = SampleStudy(); tab = .services }
             }
         if !account.demo {
             Action("Sign out", secondary: true) {

@@ -42,6 +42,22 @@ Use the consumer backend from [PR #40](https://github.com/Molterra/molterra-data
 
 After sign-up, **Privacy** shows the receipt, lets the person change life areas and privacy choices, and has **Delete my account and answers**, which removes saved setup and contributions while retaining accounting evidence and returns to the start screen (Apple 5.1.1(v): account deletion inside the app).
 
+## AI check-ins
+
+Open **Services → AI check-ins**. The same screen is under **Your sources → AI assistants** and in Privacy. Choose **Turn on reminders** to allow a generic local alert on this phone. The onboarding notification permission alone never enables the action. **Send a test reminder** exercises delivery. Open **Inbox → AI check-in** with or without alerts.
+
+| When | Setup | Meaning |
+| --- | --- | --- |
+| After a question asked through a shortcut | In Shortcuts, put **AI Check-In** immediately after the assistant action. For example, on a supported iPhone use [Use Model with ChatGPT](https://support.apple.com/guide/iphone/iph78c41eaf8/ios), then **AI Check-In**. Select the model response explicitly for any subsequent Show Content action. | The shortcut reached this step. The action takes no text or attachments and does not know whether the model answered correctly. |
+| After talking to Siri | Say “Siri, check in with Molterra Data.” | Explicitly runs the [App Shortcut](https://developer.apple.com/documentation/appintents/acceleratingappinteractionswithappintents). Other Siri requests are invisible to the app. |
+| After leaving ChatGPT, Gemini, Claude or another installed app | In Shortcuts create an [App automation](https://support.apple.com/en-euro/guide/shortcuts/apde31e9638b/9.0/ios/26), choose the app, **Is Closed** and **Run Immediately**. Add **AI Check-In**. | A switch away from the app is sufficient. A reminder does not establish that a question was asked. The automation belongs to the device owner. |
+
+The [iOS sandbox](https://support.apple.com/guide/security/security-of-runtime-process-sec15bfe098e/web) keeps other apps' activity private. Choosing a logo shows setup instructions. It grants no account access. The [action](../../ios/Consumer/AssistantReminders.swift) requests a [local notification](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app) immediately when both settings allow it. Focus and notification settings affect delivery. It coalesces alerts using one identifier and suppresses repeats within 30 minutes while a recent notification remains visible or the process remembers its last submission. The explicit test bypasses this interval.
+
+A tap opens the category question after setup. Dismissal sends nothing. **Count my question only** increments a visible session total and grants no credit. Choosing to share a purchase category also counts one question after a successful decision. Clear the count from AI check-ins. It disappears on quit, sign-out, reset or deletion. No assistant name, prompt, response, app-use event, timestamp or count enters the participant database, analytics or Foundry. Only the existing approved purchase category and its consent metadata may reach the worker. A prompt itself has no payout. The separate [pilot rules](../ios-sources.md) keep all credits simulated.
+
+The reminder preference is a single app-private device setting. Turning it off removes the local alert. Sign-out, account deletion or demo reset also turns it off. Remove any personal automation separately in Shortcuts. Physical release checks must cover Siri invocation by name, model-action chaining, app switching without asking a question, repeat suppression, locked and unlocked delivery, denied permission, Focus, cold launch, and deletion while a reminder is visible.
+
 ## Sources and shopping chat
 
 **Services → Connect** returns to the same setup used during onboarding.
@@ -53,7 +69,7 @@ After sign-up, **Privacy** shows the receipt, lets the person change life areas 
 
 Test system picker permissions, changing folders and the [camera availability fallback](https://developer.apple.com/documentation/visionkit/datascannerviewcontroller/isavailable) on a physical iPhone. Use a private synthetic shopper, sandbox QR and signed fixture before enabling a partner.
 
-[Sources.swift](../../ios/Consumer/Sources.swift) shows three bundled examples for each of online orders, rides, paid AI plans, local purchases, subscriptions and in-store shopping. **Add all** and the individual plus buttons change which shortcuts appear in Services. Review saves the six existing area keys with the optional profile. A profile saved previously can be updated from Privacy. Removing a shortcut removes no approved contributions. Each example fills an editable starter. It never initiates third-party sign-in, pulls an account history or implies a merchant agreement.
+[Sources.swift](../../ios/Consumer/Sources.swift) shows three bundled examples for each of online orders, rides, AI assistants, local purchases, subscriptions and in-store shopping. **Add all** and the individual plus buttons change which shortcuts appear in Services. Review saves the six existing area keys with the optional profile. A profile saved previously can be updated from Privacy. Removing a shortcut removes no approved contributions. Shopping examples fill editable starters. AI logos select setup instructions. It never initiates third-party sign-in, pulls an account history or implies a merchant agreement.
 
 [ShoppingSheet.swift](../../ios/Consumer/ShoppingSheet.swift) accepts a message or one user-selected picture. Vision reads a downsampled copy locally. [Shopping.swift](../../ios/Consumer/Study/Shopping.swift) suggests categories using whole words and phrases and asks for clarification when there is no single match. The participant can correct a suggestion or choose one of the four categories. No chat, receipt, merchant name, assistant name or OCR result is part of setup, analytics or a server request. Closing the sheet discards its conversation. A scan never echoes OCR text.
 

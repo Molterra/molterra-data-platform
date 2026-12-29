@@ -275,7 +275,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("Assistants I use on this phone")
         pick("Claude")
         pick("Gemini")
-        for name in ["ChatGPT", "Claude", "Gemini", "Muse", "Other"] {
+        for name in ["Siri", "ChatGPT", "Claude", "Gemini", "Muse", "Other"] {
             let expected = ["Claude", "Gemini"].contains(name) ? "1" : "0"
             XCTAssertEqual(app.switches[name].firstMatch.value as? String, expected, name)
         }
@@ -417,7 +417,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         see("Your sources")
         capture("Large type, chooser")
         tap("assistants")
-        see("Chat stays on this iPhone")
+        see("AI check-ins")
         tap("Add shortcut")
         capture("Large type, area sheet")
         tap("Done")

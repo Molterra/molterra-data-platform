@@ -111,18 +111,22 @@ struct LifeAreas: View {
                 .buttonStyle(.plain).font(.subheadline.bold()).foregroundStyle(accent)
                 .frame(minWidth: 58, minHeight: 44)
             }.padding(.top, 4)
-            ForEach(Onboarding.LifeArea.allCases) { area in
+            ForEach([Onboarding.LifeArea.assistants] + Onboarding.LifeArea.allCases.filter { $0 != .assistants }) { area in
                 Divider()
                 source(area)
             }
             Divider()
-            Text("Tap a row to chat or scan. Tap + to add a shortcut.")
+            Text("Tap a row to get started or + to add a shortcut.")
                 .font(.footnote).foregroundStyle(Color.explanation).padding(.top, 14)
         }
         .task { await account.syncStore() }
         .sheet(item: $chat) { destination in
-            ShoppingSheet(area: destination.area, answers: $answers, generalChat: destination.generalChat)
-                .presentationDragIndicator(.visible)
+            if destination.area == .assistants {
+                AssistantSheet(answers: $answers).presentationDragIndicator(.visible)
+            } else {
+                ShoppingSheet(area: destination.area, answers: $answers, generalChat: destination.generalChat)
+                    .presentationDragIndicator(.visible)
+            }
         }
     }
 
@@ -134,15 +138,20 @@ struct LifeAreas: View {
             Button { chat = Destination(area: area, generalChat: false) } label: {
                 layout {
                     SourceMarks(area: area)
-                    Text(area.shortTitle).font(.body.weight(.semibold)).tracking(-0.3)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(area.shortTitle).font(.body.weight(.semibold)).tracking(-0.3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if area == .assistants {
+                            Text("Siri & Shortcuts").font(.footnote).foregroundStyle(Color.explanation)
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 .multilineTextAlignment(.leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityLabel(area.shortTitle)
             .accessibilityValue(answers.status(of: area))
-            .accessibilityHint("Open chat or scan a picture").accessibilityIdentifier(area.rawValue)
+            .accessibilityHint(area == .assistants ? "Set up reminders with Siri and Shortcuts" : "Open chat or scan a picture").accessibilityIdentifier(area.rawValue)
             Button {
                 if added { answers.turnOff(area) } else { answers.turnOn(area, at: Date()) }
             } label: {

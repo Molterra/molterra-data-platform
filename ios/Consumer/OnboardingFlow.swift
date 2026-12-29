@@ -673,7 +673,7 @@ extension Onboarding.Assistant {
         case .claude: return .claude
         case .gemini: return .gemini
         case .muse: return .muse
-        case .other: return nil
+        case .siri, .other: return nil
         }
     }
 }
@@ -687,7 +687,7 @@ struct AssistantChip: View {
             if let brand = assistant.brand {
                 BrandMark(brand: brand, size: 34)
             } else {
-                Image(systemName: "ellipsis").font(.subheadline.weight(.bold)).frame(width: 34, height: 34)
+                Image(systemName: assistant == .siri ? "waveform" : "ellipsis").font(.subheadline.weight(.bold)).frame(width: 34, height: 34)
                     .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
                     .accessibilityHidden(true)
             }

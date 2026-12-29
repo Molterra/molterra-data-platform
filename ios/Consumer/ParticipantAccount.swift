@@ -148,6 +148,7 @@ final class ParticipantAccount: ObservableObject {
         } else if erase && !demo {
             throw AccountError.expired
         }
+        AssistantReminders.shared.reset()
         receipts.disconnect()
         checkout = nil
         pairing = false

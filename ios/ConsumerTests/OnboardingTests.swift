@@ -6,6 +6,24 @@ final class OnboardingTests: XCTestCase {
     private let calendar = Calendar(identifier: .gregorian)
     private var now: Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 12))! }
 
+    func testRemindersHaveNoQuestionPayloadAndDoNotCountAsContributions() {
+        var session = AssistantCheckIns()
+        XCTAssertEqual(ReminderPolicy.evaluate(enabled: false, authorized: true, lastAlert: nil, now: now), .off)
+        XCTAssertEqual(ReminderPolicy.evaluate(enabled: true, authorized: false, lastAlert: nil, now: now), .blocked)
+        XCTAssertEqual(ReminderPolicy.evaluate(enabled: true, authorized: true, lastAlert: nil, now: now), .ready)
+        XCTAssertEqual(ReminderPolicy.evaluate(enabled: true, authorized: true, lastAlert: now, now: now), .recent)
+        XCTAssertEqual(ReminderPolicy.evaluate(enabled: true, authorized: true, lastAlert: now,
+                                                now: now.addingTimeInterval(1800)), .ready)
+        XCTAssertEqual(ReminderPolicy.body, "Bought something? Review a category for a possible $0.25 simulated credit.")
+        XCTAssertEqual(session.questions, 0)
+        session.confirm()
+        XCTAssertEqual(session.summary, "1 question confirmed")
+        session.confirm()
+        XCTAssertEqual(session.summary, "2 questions confirmed")
+        session = AssistantCheckIns()
+        XCTAssertEqual(session.questions, 0)
+    }
+
     func testEverythingStartsOff() {
         let answers = Onboarding()
         XCTAssertTrue(answers.areas.isEmpty)

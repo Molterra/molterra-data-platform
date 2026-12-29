@@ -8,7 +8,9 @@ struct ShoppingSheet: View {
     var file: LocalReceipt?
     var checkout: ShoppingOffer?
     @EnvironmentObject private var receipts: ReceiptSync
-    private var isReview: Bool { file != nil || checkout != nil }
+    var afterAI = false
+    @EnvironmentObject private var reminders: AssistantReminders
+    private var isReview: Bool { file != nil || checkout != nil || afterAI }
     private var intro: Bool { !generalChat && !isReview && chat.turns.isEmpty && offer == nil }
     @EnvironmentObject private var account: ParticipantAccount
     @Environment(\.dismiss) private var dismiss
@@ -53,10 +55,26 @@ struct ShoppingSheet: View {
             } else if isReview {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        Heading("What did you buy?")
-                        Text(file?.name ?? "Your paired store sent a checkout. Choose one category to review.")
-                            .foregroundStyle(Color.explanation)
+                        if afterAI {
+                            Heading("Did AI help you shop?")
+                            Text("Choose a category only if you bought something. Sharing an eligible category earns $0.25 in simulated credit.")
+                                .font(.title3).foregroundStyle(Color.explanation)
+                        } else {
+                            Heading("What did you buy?")
+                            Text(file?.name ?? "Your paired store sent a checkout. Choose one category to review.")
+                                .foregroundStyle(Color.explanation)
+                        }
                         categories
+                        if afterAI {
+                            Divider()
+                            Text("Your question count stays on this iPhone until you quit or sign out. Molterra never gets your prompt or the assistant’s response.")
+                                .font(.subheadline).foregroundStyle(Color.explanation)
+                            Button("Count my question only") {
+                                reminders.session.confirm()
+                                dismiss()
+                            }.font(.headline).frame(minHeight: 44)
+                            Text("No category shared or credit earned.").font(.footnote).foregroundStyle(.secondary)
+                        }
                         if let checkout {
                             Button("Decline offer", role: .destructive) {
                                 working = true
@@ -207,16 +225,6 @@ struct ShoppingSheet: View {
             }
         } else {
             Label("Shortcut added", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            if area == .assistants {
-                DisclosureGroup("Assistants I use on this phone") {
-                    ForEach(Onboarding.Assistant.allCases, id: \.self) { assistant in
-                        AssistantChip(assistant: assistant, assistants: Binding(
-                            get: { answers.assistants },
-                            set: { if $0 != answers.assistants { answers.toggle(assistant) } }
-                        ))
-                    }
-                }
-            }
         }
     }
 
@@ -310,6 +318,9 @@ struct ShoppingSheet: View {
         Text(account.demo ? "This is a demo. Nothing leaves your iPhone." :
              "Sharing saves the category to your account now and lets Molterra analyze it in Foundry. Your words, files and store name stay private.")
             .foregroundStyle(Color.explanation)
+        if afterAI {
+            Text("This also adds one to the question count on this iPhone for this session.").font(.footnote)
+        }
         Divider()
         Label(SampleStudy.amount(offer.rewardCents) + " simulated USD credit", systemImage: "creditcard")
         Label("Expires " + offer.expiresAt.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
@@ -324,6 +335,7 @@ struct ShoppingSheet: View {
                 do {
                     try await account.share(choice, offer: offer)
                     shared = true
+                    if afterAI { reminders.session.confirm() }
                     if let file { receipts.finish(file) }
                     if checkout != nil { await account.syncStore() }
                     chat = ShoppingChat()

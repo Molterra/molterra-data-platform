@@ -21,7 +21,7 @@ struct Onboarding: Equatable {
     }
 
     enum Assistant: String, CaseIterable {
-        case chatGPT = "ChatGPT", claude = "Claude", gemini = "Gemini", muse = "Muse", other = "Other"
+        case siri = "Siri", chatGPT = "ChatGPT", claude = "Claude", gemini = "Gemini", muse = "Muse", other = "Other"
     }
 
     enum LifeArea: String, CaseIterable, Identifiable {
@@ -43,7 +43,7 @@ struct Onboarding: Equatable {
             switch self {
             case .purchases: return "See what you order most often, from groceries to a new pair of shoes."
             case .rides: return "Bring your rides and flights together without sharing routes, fares or addresses."
-            case .assistants: return "Add receipts for your AI subscriptions and keep your conversations private."
+            case .assistants: return "If AI helped you shop, share the purchase category for $0.25 in simulated credit."
             case .places: return "Tell us what you pick up at your favorite spots without sharing your location."
             case .bills: return "Add the bills you pay each month, from streaming plans to phone service."
             case .merchants: return "Pair a participating store or add a receipt from your last shopping trip."

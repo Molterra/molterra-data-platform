@@ -1,5 +1,6 @@
 """Check the consumer sign-in configuration, disclosures and separation from Meeting Notes."""
 
+import json
 import plistlib
 import sys
 from urllib.parse import urlsplit
@@ -41,6 +42,10 @@ for key in info:
     }:
         raise SystemExit(f"Unexpected {key} in the consumer build")
 
+# The iPhone action must remain callable without receiving any assistant content.
+actions = json.loads((app / "Metadata.appintents/extract.actionsdata").read_bytes())
+require("check-in parameters", actions["actions"]["RemindAfterAI"]["parameters"], [])
+require("check-in shortcut", any(a["actionIdentifier"] == "RemindAfterAI" for a in actions["autoShortcuts"]), True)
 require("privacy manifest", read(app / "PrivacyInfo.xcprivacy"), {
     "NSPrivacyTracking": False,
     "NSPrivacyTrackingDomains": [],
@@ -56,6 +61,9 @@ require("privacy manifest", read(app / "PrivacyInfo.xcprivacy"), {
         }
         for kind in ("Name", "EmailAddress", "UserID", "CoarseLocation", "OtherDataTypes", "PurchaseHistory")
     ],
-    "NSPrivacyAccessedAPITypes": [],
+    "NSPrivacyAccessedAPITypes": [{
+        "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+        "NSPrivacyAccessedAPITypeReasons": ["CA92.1"],
+    }],
 })
 print("Verified Molterra Data identity, callback and account privacy settings.")
