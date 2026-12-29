@@ -340,6 +340,9 @@ test('migrations run as a schema owner without superuser rights', async () => {
 // docs/privacy-security-register.md before it can ship.
 const relationPolicies: Record<string, { app: string; reporting: string; deletion: string; foundrySync: string; erasure: string }> = {
   checkout_alerts: { app: 'DELETE, INSERT, SELECT, UPDATE', reporting: '', deletion: '', foundrySync: '', erasure: 'deleted with source link' },
+  pending_analytics_erasure: { app: '', reporting: '', deletion: 'DELETE, INSERT, SELECT', foundrySync: '', erasure: 'deletion operator clears each distinct ID after PostHog confirmation' },
+  sign_in_mail_budget: { app: '', reporting: '', deletion: '', foundrySync: '', erasure: 'last minute of sender reservations, no identities' },
+  used_apple_challenges: { app: '', reporting: '', deletion: '', foundrySync: '', erasure: 'unlinked challenge digests expire in 15 minutes' },
   account_setup: { app: 'INSERT, SELECT, UPDATE(choices)', reporting: '', deletion: '', foundrySync: '', erasure: 'cascades on identity deletion' },
   email_sign_in_codes: { app: 'DELETE, INSERT, SELECT, UPDATE(code)', reporting: '', deletion: '', foundrySync: '', erasure: 'not linked to a participant; keyed digests expire after 10 minutes' },
   participants: { app: 'INSERT, SELECT, UPDATE(analytics_enabled)', reporting: '', deletion: '', foundrySync: '', erasure: 'kept as the ledger account; analytics off' },

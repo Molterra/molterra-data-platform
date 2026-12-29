@@ -76,19 +76,30 @@ const digestFormat = /^[0-9a-f]{64}$/;
 
 /**
  * Stores the one live code for an address. Returns false, storing nothing, when a code
- * for that address was issued less than a minute ago.
+ * for that address was issued less than a minute ago or the shared sender budget is full.
  */
 export async function issueEmailCode(db: Db, emailDigest: string, codeDigest: string): Promise<boolean> {
   if (!digestFormat.test(emailDigest) || !digestFormat.test(codeDigest)) throw new Error('Expected keyed digests');
-  const expiresAt = sql<Date>`clock_timestamp() + ${emailCodeTtlMs + ' milliseconds'}::interval`;
-  const row = await db.insertInto('email_sign_in_codes')
-    .values({ email_digest: emailDigest, code_digest: codeDigest, attempts_left: emailCodeAttempts, expires_at: expiresAt })
-    .onConflict(oc => oc.column('email_digest').doUpdateSet({
-      code_digest: codeDigest, attempts_left: emailCodeAttempts, sent_at: sql<Date>`clock_timestamp()`, expires_at: expiresAt,
-    }).where('email_sign_in_codes.sent_at', '<=', sql<Date>`clock_timestamp() - ${emailCodeResendMs + ' milliseconds'}::interval`))
-    .returning('email_digest').executeTakeFirst();
-  return row !== undefined;
+  return db.transaction().execute(async tx => {
+    const expiresAt = sql<Date>`clock_timestamp() + ${emailCodeTtlMs + ' milliseconds'}::interval`;
+    const row = await tx.insertInto('email_sign_in_codes')
+      .values({ email_digest: emailDigest, code_digest: codeDigest, attempts_left: emailCodeAttempts, expires_at: expiresAt })
+      .onConflict(oc => oc.column('email_digest').doUpdateSet({
+        code_digest: codeDigest, attempts_left: emailCodeAttempts, sent_at: sql<Date>`clock_timestamp()`, expires_at: expiresAt,
+      }).where('email_sign_in_codes.sent_at', '<=', sql<Date>`clock_timestamp() - ${emailCodeResendMs + ' milliseconds'}::interval`))
+      .returning('email_digest').executeTakeFirst();
+    if (!row) return false;
+    const budget = await sql<{ allowed: boolean }>`SELECT reserve_sign_in_mail() AS allowed`.execute(tx);
+    if (budget.rows[0]?.allowed) return true;
+    // Roll back the tentative code, preserving any earlier usable code.
+    throw new SenderBudgetExceeded();
+  }).catch(error => {
+    if (error instanceof SenderBudgetExceeded) return false;
+    throw error;
+  });
 }
+
+class SenderBudgetExceeded extends Error {}
 
 /** Removes a code that could not be delivered, so the address is not held to the resend wait. */
 export async function discardEmailCode(db: Db, emailDigest: string, codeDigest: string): Promise<void> {

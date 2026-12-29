@@ -61,7 +61,6 @@ function buildEvent(payload: SyncPayloadRow): FoundrySyncEvent {
       field: payload.field,
       operation: 'delete',
     };
-    assertFoundrySyncEvent(event);
     return event;
   }
   if (!payload.terms_version || !payload.recipient || !payload.purpose || !payload.retain_until || !payload.value) {
@@ -80,7 +79,6 @@ function buildEvent(payload: SyncPayloadRow): FoundrySyncEvent {
     retainUntil: payload.retain_until.toISOString(),
     value: payload.value,
   };
-  assertFoundrySyncEvent(event);
   return event;
 }
 
@@ -117,7 +115,13 @@ export async function dispatchNextFoundry(db: Db, send: FoundrySender): Promise<
     }
 
     try {
-      const event = buildEvent(payload);
+      let event: FoundrySyncEvent;
+      try {
+        event = buildEvent(payload);
+        assertFoundrySyncEvent(event);
+      } catch {
+        throw new FoundryDeliveryError('invalid_event', 'Foundry projection failed validation.');
+      }
       await send(event);
     } catch (error) {
       const { code, reason, status, needsCorrection } = classifyError(error);

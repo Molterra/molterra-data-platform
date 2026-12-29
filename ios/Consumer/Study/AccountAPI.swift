@@ -119,11 +119,13 @@ struct AccountAPI {
         _ = try await call("POST", "session/email/code", data: JSONEncoder().encode(["email": email]), status: 202)
     }
 
-    func signIn(_ method: Onboarding.SignIn, proof: String) async throws -> String {
+    func signIn(_ method: Onboarding.SignIn, proof: String, nonce: String? = nil) async throws -> String {
         let path: String, body: [String: String]
         switch method {
         case .returning: throw AccountError.invalid
-        case .apple: path = "apple"; body = ["identityToken": proof]
+        case .apple:
+            guard let nonce, UUID(uuidString: nonce) != nil else { throw AccountError.invalid }
+            path = "apple"; body = ["identityToken": proof, "nonce": nonce]
         case .google: path = "google"; body = ["idToken": proof]
         case .email(let email): path = "email"; body = ["email": email, "code": proof]
         }

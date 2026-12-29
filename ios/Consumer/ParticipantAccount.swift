@@ -1,4 +1,5 @@
 import AuthenticationServices
+import CryptoKit
 import GoogleSignIn
 import UserNotifications
 import SwiftUI
@@ -219,15 +220,19 @@ final class ParticipantAccount: ObservableObject {
     func signIn(_ method: Onboarding.SignIn, proof: String? = nil) async throws -> Onboarding? {
         guard let api else { throw AccountError.configuration }
         let credential: String
+        var nonce: String?
         switch method {
         case .returning: throw AccountError.invalid
-        case .apple: credential = try await AppleSheet().present()
+        case .apple:
+            let challenge = UUID().uuidString.lowercased()
+            nonce = challenge
+            credential = try await AppleSheet().present(nonce: challenge)
         case .google: credential = try await google()
         case .email:
             guard let proof else { throw AccountError.invalid }
             credential = proof
         }
-        let session = try await api.signIn(method, proof: credential)
+        let session = try await api.signIn(method, proof: credential, nonce: nonce)
         do {
             let response = try await api.account(session)
             let restored = try response.account?.restored(for: method)
@@ -366,13 +371,15 @@ private final class AppleSheet: NSObject, ASAuthorizationControllerDelegate, ASA
     private var controller: ASAuthorizationController?
     private var anchor: UIWindow?
 
-    func present() async throws -> String {
+    func present(nonce: String) async throws -> String {
         guard let window = keyWindow else { throw AccountError.unavailable }
         anchor = window
         defer { controller = nil; anchor = nil }
         return try await withCheckedThrowingContinuation { continuation in
             result = continuation
-            let controller = ASAuthorizationController(authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()])
+            let request = ASAuthorizationAppleIDProvider().createRequest()
+            request.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+            let controller = ASAuthorizationController(authorizationRequests: [request])
             self.controller = controller
             controller.delegate = self
             controller.presentationContextProvider = self

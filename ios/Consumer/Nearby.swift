@@ -78,7 +78,7 @@ struct NearbySheet: View {
     @State private var waiting = false
     @State private var message: String?
     @State private var needsSettings = false
-    @State private var example = false
+    @State private var decision: DecisionStart?
     @FocusState private var typing: Bool
 
     private struct Place: Identifiable {
@@ -121,7 +121,16 @@ struct NearbySheet: View {
         .tint(.primary)
         .interactiveDismissDisabled(waiting)
         .task(id: phase) { if phase == .active { await nearby.refresh() } }
-        .sheet(isPresented: $example) { DecisionSheet(start: .sampleLunch) }
+        .sheet(item: $decision) { DecisionSheet(start: $0) }
+        .onChange(of: nearby.review, initial: true) { openReminder() }
+        .onChange(of: decision?.id) { openReminder() }
+        .onChange(of: waiting) { openReminder() }
+    }
+
+    private func openReminder() {
+        guard nearby.review, decision == nil, !waiting else { return }
+        nearby.review = false
+        decision = .nearby
     }
 
     private var search: some View {
@@ -162,7 +171,7 @@ struct NearbySheet: View {
                 }
             }
             if account.demo {
-                Button("Try a Chipotle receipt") { example = true }
+                Button("Try a Chipotle receipt") { decision = .sampleLunch }
                     .font(.headline).frame(minHeight: 44).accessibilityIdentifier("demoNearby")
                 Text("Preview a sample purchase without sharing your location.").font(.footnote).foregroundStyle(.secondary)
             }

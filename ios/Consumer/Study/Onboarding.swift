@@ -182,7 +182,10 @@ struct Onboarding: Equatable {
 
     mutating func setName(first: String, last: String) -> Bool {
         let parts = [first, last].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard parts.allSatisfy({ !$0.isEmpty && $0.count <= 60 }) else { return false }
+        guard parts.allSatisfy({ part in
+            part.unicodeScalars.count <= 60 && part.rangeOfCharacter(from: .letters) != nil &&
+                part.range(of: #"^[\p{L}\p{M}\p{Pd} .·’'ʻʼ]+$"#, options: .regularExpression) != nil
+        }) else { return false }
         name = parts.joined(separator: " ")
         return true
     }

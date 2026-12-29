@@ -7,7 +7,7 @@ export const googleIssuer = 'https://accounts.google.com';
 /** Names the email-code method in participant_identities; it is a label, not a host that is ever called. */
 export const emailIssuer = 'https://email.sign-in.invalid';
 
-export type TokenVerification = { ok: true; subject: string } | { ok: false; reason: 'rejected' | 'unavailable' };
+export type TokenVerification = { ok: true; subject: string; nonce?: string } | { ok: false; reason: 'rejected' | 'unavailable' };
 export type TokenVerifier = (token: string) => Promise<TokenVerification>;
 /** Delivers a sign-in code. Resolves false when the provider did not accept it. */
 export type CodeSender = (email: string, code: string) => Promise<boolean>;
@@ -98,11 +98,12 @@ export function oidcVerifier({ issuers, audiences, fetchKeys, now = Date.now }: 
     const seconds = now() / 1000;
     const { iss, aud, exp, iat, sub } = claims;
     if (typeof iss !== 'string' || !issuers.includes(iss) || typeof aud !== 'string' || !audiences.includes(aud)
-      || typeof exp !== 'number' || exp <= seconds || typeof iat !== 'number' || iat > seconds + clockSkewSeconds
+      || typeof exp !== 'number' || !Number.isFinite(exp) || exp <= seconds || typeof iat !== 'number' || !Number.isFinite(iat)
+      || iat > seconds + clockSkewSeconds || (iss === appleIssuer && iat <= seconds - 600)
       || typeof sub !== 'string' || sub.length < 1 || sub.length > 255) {
       return { ok: false, reason: 'rejected' };
     }
-    return { ok: true, subject: sub };
+    return { ok: true, subject: sub, ...(typeof claims.nonce === 'string' ? { nonce: claims.nonce } : {}) };
   };
 }
 
@@ -167,6 +168,9 @@ export function signInFromEnv(env: Record<string, string | undefined>): SignIn |
   const from = env.EMAIL_FROM?.trim();
   if (Boolean(resendKey) !== Boolean(from)) throw new SignInConfigError('Set RESEND_API_KEY and EMAIL_FROM together.');
   if (!apple && !google.length && !resendKey) return undefined;
+  if (env.CONSUMER_NATIVE_SIGN_IN !== 'pilot') {
+    throw new SignInConfigError('Native sign-in requires explicit pilot configuration. Otherwise use Core.');
+  }
   const digestKey = env.SIGN_IN_DIGEST_KEY ?? '';
   if (digestKey.length < 32) throw new SignInConfigError('SIGN_IN_DIGEST_KEY must be at least 32 characters.');
   const base = env.RESEND_API_BASE?.trim() || undefined;

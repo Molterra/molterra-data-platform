@@ -109,12 +109,20 @@ export function createConsumerServer({ db, verifyCore, squareKey, pushEnvironmen
     const session = await openSession(db, await resolveParticipant(db, signInIdentity(signIn!.digestKey, issuer, value)), signInSessionTtlMs);
     reply(res, 201, { token: session.token, expiresAt: session.expiresAt.toISOString() });
   };
-  const tokenSignIn = async (res: ServerResponse, issuer: string, verifyToken: TokenVerifier, token: string) => {
+  const tokenSignIn = async (res: ServerResponse, issuer: string, verifyToken: TokenVerifier, token: string, nonce?: string) => {
     const verified = await verifyToken(token);
     if (!verified.ok) {
       reply(res, verified.reason === 'rejected' ? 401 : 503,
         { error: verified.reason === 'rejected' ? 'sign_in_rejected' : 'sign_in_unavailable' });
       return;
+    }
+    if (issuer === appleIssuer) {
+      const digest = nonce && createHash('sha256').update(nonce).digest('hex');
+      if (!digest || verified.nonce !== digest ||
+          !(await sql<{ ok: boolean }>`SELECT consume_apple_challenge(${digest}) AS ok`.execute(db)).rows[0]?.ok) {
+        reply(res, 401, { error: 'sign_in_rejected' });
+        return;
+      }
     }
     await startSession(res, issuer, verified.subject);
   };
@@ -129,10 +137,13 @@ export function createConsumerServer({ db, verifyCore, squareKey, pushEnvironmen
     if (!jsonType.test(req.headers['content-type'] ?? '')) { reply(res, 415, { error: 'json_required' }); return true; }
     const raw = await readBody(req, maxSignInBodyBytes);
     if (method === 'apple' || method === 'google') {
-      const body = parseFields(raw, [method === 'apple' ? 'identityToken' : 'idToken']);
-      const token = body && Object.values(body)[0];
-      if (!token) { reply(res, 400, { error: 'invalid_input' }); return true; }
-      await tokenSignIn(res, method === 'apple' ? appleIssuer : googleIssuer, enabled as TokenVerifier, token);
+      const apple = method === 'apple';
+      const body = parseFields(raw, apple ? ['identityToken', 'nonce'] : ['idToken']);
+      const token = apple ? body?.identityToken : body?.idToken;
+      if (!token || (apple && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(body!.nonce))) {
+        reply(res, 400, { error: 'invalid_input' }); return true;
+      }
+      await tokenSignIn(res, apple ? appleIssuer : googleIssuer, enabled as TokenVerifier, token, body?.nonce);
       return true;
     }
     const body = method === 'code' ? parseFields(raw, ['email']) : parseFields(raw, ['email', 'code']);
@@ -279,7 +290,13 @@ export function createConsumerServer({ db, verifyCore, squareKey, pushEnvironmen
           return;
         }
         if (req.method === 'DELETE') {
-          await eraseParticipant(deletion, id);
+          await deletion.transaction().execute(async tx => {
+            const { analyticsIds } = await eraseParticipant(tx, id);
+            if (analyticsIds.length) {
+              await sql`INSERT INTO pending_analytics_erasure(analytics_id)
+                SELECT unnest(${analyticsIds}::uuid[]) ON CONFLICT DO NOTHING`.execute(tx);
+            }
+          });
           reply(res, 204);
         } else if (req.method === 'GET') {
           reply(res, 200, { account: await readAccount(db, id), accountTerms });
@@ -357,7 +374,7 @@ async function main(): Promise<void> {
   const deletion = process.env.DELETION_DATABASE_URL ? openDatabase(process.env.DELETION_DATABASE_URL) : undefined;
   const shutdown = () => Promise.all([db.destroy(), deletion?.destroy()]);
   try {
-    await sql`SELECT 1 FROM participant_erasures, consumer_sessions, checkout_alerts, email_sign_in_codes, account_setup LIMIT 0`.execute(db).catch((error: unknown) => {
+    await sql`SELECT 'reserve_sign_in_mail()'::regprocedure, 'consume_apple_challenge(text)'::regprocedure FROM participant_erasures, consumer_sessions, checkout_alerts, email_sign_in_codes, account_setup LIMIT 0`.execute(db).catch((error: unknown) => {
       // 42P01: a relation from the latest migration is missing.
       if (error && typeof error === 'object' && 'code' in error && error.code === '42P01') {
         throw Object.assign(new Error('Consumer schema is not current'), { code: 'SCHEMA_NOT_MIGRATED' });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createSign, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { createHash, createSign, generateKeyPairSync, randomUUID } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import { once } from 'node:events';
 import { request } from 'node:http';
@@ -52,6 +52,10 @@ function idToken(key: { kid: string; privateKey: KeyObject }, claims: Record<str
   return signed + '.' + createSign('RSA-SHA256').update(signed).sign(key.privateKey).toString('base64url');
 }
 const appleToken = (claims: Record<string, unknown> = {}) => idToken(apple, { iss: appleIssuer, aud: bundleId, sub: '001234.abc', ...claims });
+function appleProof(claims: Record<string, unknown> = {}) {
+  const nonce = randomUUID();
+  return { identityToken: appleToken({ nonce: createHash('sha256').update(nonce).digest('hex'), ...claims }), nonce };
+}
 const googleToken = (claims: Record<string, unknown> = {}) => idToken(google, { iss: googleIssuer, aud: googleClient, sub: '1122334455', ...claims });
 
 // Stands in for the email provider: records what would have been sent.
@@ -122,13 +126,15 @@ async function codeFor(email: string): Promise<string> {
 }
 
 test('an Apple or Google sign-in opens a session for one participant per account, and stores no account ID or token', async () => {
-  const token = appleToken();
-  const first = await post('/v1/session/apple', { identityToken: token });
+  const proof = appleProof();
+  const token = proof.identityToken;
+  const first = await post('/v1/session/apple', proof);
+  assert.equal((await post('/v1/session/apple', proof)).status, 401);
   assert.equal(first.status, 201);
   assert.match(first.json.token, /^mcs_/);
   const days = (Date.parse(first.json.expiresAt) - Date.now()) / 86_400_000;
   assert.ok(days > 29.9 && days <= 30, String(days));
-  const second = await post('/v1/session/apple', { identityToken: appleToken() });
+  const second = await post('/v1/session/apple', appleProof());
   assert.equal(second.status, 201);
   const identity = signInIdentity(digestKey, appleIssuer, '001234.abc');
   const linked = await db.selectFrom('participant_identities').selectAll().where('issuer', '=', appleIssuer).execute();
@@ -146,7 +152,7 @@ test('an Apple or Google sign-in opens a session for one participant per account
   assert.equal((await db.selectFrom('participant_identities').selectAll().where('issuer', '=', googleIssuer).execute()).length, 1);
 
   // Concurrent first sign-ins link exactly one participant.
-  const fresh = Array.from({ length: 4 }, () => post('/v1/session/apple', { identityToken: appleToken({ sub: 'concurrent' }) }));
+  const fresh = Array.from({ length: 4 }, () => post('/v1/session/apple', appleProof({ sub: 'concurrent' })));
   assert.deepEqual((await Promise.all(fresh)).map(response => response.status), [201, 201, 201, 201]);
   const concurrent = signInIdentity(digestKey, appleIssuer, 'concurrent').subject;
   assert.equal((await db.selectFrom('participant_identities').selectAll().where('subject', '=', concurrent).execute()).length, 1);
@@ -160,6 +166,16 @@ test('an Apple or Google sign-in opens a session for one participant per account
       res => { res.resume(); resolve(res.statusCode ?? 0); }).on('error', reject).end();
   });
   assert.equal(inbox, 200);
+});
+
+test('Apple challenges are required, bound to the signed token, fresh and single use across concurrent requests', async () => {
+  const proof = appleProof({ sub: 'new-phone' });
+  assert.equal((await post('/v1/session/apple', { identityToken: proof.identityToken })).status, 400);
+  assert.equal((await post('/v1/session/apple', { ...proof, nonce: randomUUID() })).status, 401);
+  assert.equal((await post('/v1/session/apple', appleProof({ nonce: undefined }))).status, 401);
+  assert.equal((await post('/v1/session/apple', appleProof({ iat: Math.floor(Date.now()/1000) - 700 }))).status, 401);
+  const results = await Promise.all([post('/v1/session/apple', proof), post('/v1/session/apple', proof)]);
+  assert.deepEqual(results.map(row => row.status).sort(), [201, 401]);
 });
 
 test('a token that is forged, expired or meant for another app is rejected and opens no session', async () => {
@@ -183,7 +199,7 @@ test('a token that is forged, expired or meant for another app is rejected and o
     googleToken(),
   ];
   for (const token of rejected) {
-    const response = await post('/v1/session/apple', { identityToken: token });
+    const response = await post('/v1/session/apple', { identityToken: token, nonce: randomUUID() });
     assert.deepEqual([response.status, response.json], [401, { error: 'sign_in_rejected' }], token.slice(0, 40));
   }
   assert.equal((await post('/v1/session/google', { idToken: appleToken() })).status, 401);
@@ -193,9 +209,9 @@ test('a token that is forged, expired or meant for another app is rejected and o
   for (const body of ['', '{}', '[]', '{"identityToken":1}', '{"identityToken":"a","extra":"b"}', '{"idToken":"a"}', 'x'.repeat(9000)]) {
     assert.equal((await post('/v1/session/apple', body)).status, 400, body.slice(0, 40));
   }
-  assert.equal((await post('/v1/session/apple', { identityToken: appleToken() }, { headers: { 'Content-Type': 'text/plain' } })).status, 415);
+  assert.equal((await post('/v1/session/apple', appleProof(), { headers: { 'Content-Type': 'text/plain' } })).status, 415);
   assert.equal((await post('/v1/session/apple', '', { method: 'GET', headers: {} })).status, 405);
-  assert.equal((await post('/v1/session/apple', { identityToken: appleToken() },
+  assert.equal((await post('/v1/session/apple', appleProof(),
     { headers: { 'Content-Type': 'application/json', Origin: 'https://example.com' } })).status, 403);
   assert.equal(await count(), before);
 });
@@ -321,7 +337,7 @@ test('erasure must be available in the account schema before collecting a profil
 
 test('native sign-in restores the store and only a reviewed category reaches the Foundry sender', async () => {
   const login = async (sub: string) => {
-    const result = await post('/v1/session/apple', { identityToken: appleToken({ sub }) });
+    const result = await post('/v1/session/apple', appleProof({ sub }));
     assert.equal(result.status, 201);
     const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + result.json.token };
     return (path: string, method = 'GET', body?: unknown) => post('/v1/' + path, body, { method, headers });
@@ -368,7 +384,11 @@ test('native sign-in restores the store and only a reviewed category reaches the
     assert.ok(sent[0]?.operation === 'upsert' && sent[0].value === 'dining');
     assert.equal(sent[0].recordId, result.offerId);
     assert.ok([pass, customerId, before].every(text => !JSON.stringify(sent).includes(text)));
+    const offer = await db.selectFrom('offers').select('analytics_id').where('id', '=', result.offerId).executeTakeFirstOrThrow();
     assert.equal((await again('account', 'DELETE')).status, 204);
+    const queued = await sql<{ analytics_id: string }>`SELECT analytics_id FROM pending_analytics_erasure`.execute(deletion);
+    assert.deepEqual(queued.rows, [offer]);
+    await assert.rejects(sql`SELECT * FROM pending_analytics_erasure`.execute(service), /permission denied/);
     assert.equal(await dispatch(), 'sent');
     assert.equal(sent[1]?.operation, 'delete');
     assert.equal(sent[1]?.recordId, result.offerId);
@@ -377,14 +397,14 @@ test('native sign-in restores the store and only a reviewed category reaches the
 });
 
 test('account setup is explicit, adult-only, isolated and erased with all sessions', async () => {
-  const signIn = async (sub: string) => (await post('/v1/session/apple', { identityToken: appleToken({ sub }) })).json.token;
+  const signIn = async (sub: string) => (await post('/v1/session/apple', appleProof({ sub }))).json.token;
   const token = await signIn('profile');
   const other = await signIn('other');
   const account = (token: string, method = 'GET', body?: unknown) => post('/v1/account', body, {
     method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
   });
   const setup = {
-    terms: 'account-v1', firstName: 'Pat', lastName: 'Lee', birthDate: '1990-04-23', state: 'MO', zip: '63130',
+    terms: 'account-v1', firstName: 'Pat', lastName: 'Col·lell', birthDate: '1990-04-23', state: 'MO', zip: '63130',
     areas: [], rewardProgram: false, preciseLocation: false, analytics: false,
   };
   assert.equal((await account('bad')).status, 401);
@@ -394,7 +414,7 @@ test('account setup is explicit, adult-only, isolated and erased with all sessio
   const accepted = { ...setup, acceptAccountStorage: true };
   for (const change of [{ acceptAccountStorage: false }, { acceptAccountStorage: undefined },
     { terms: undefined }, { birthDate: '2020-01-01' }, { birthDate: '1990-02-30' },
-    { areas: ['health'] }, { receipt: 'no' }, { rewardProgram: 1 }, { zip: '1234' }, { participantId: randomUUID() }]) {
+    { firstName: '123' }, { lastName: 'X'.repeat(61) }, { areas: ['health'] }, { receipt: 'no' }, { rewardProgram: 1 }, { zip: '1234' }, { participantId: randomUUID() }]) {
     assert.equal((await account(token, 'PUT', { ...accepted, ...change })).status, 400);
   }
   assert.equal((await account(token)).json.account, null);
@@ -421,19 +441,29 @@ test('account setup is explicit, adult-only, isolated and erased with all sessio
 
 test('sign-in settings come from the environment and need a long digest key', () => {
   assert.equal(signInFromEnv({}), undefined);
-  assert.throws(() => signInFromEnv({ APPLE_BUNDLE_ID: bundleId }), SignInConfigError);
-  assert.throws(() => signInFromEnv({ APPLE_BUNDLE_ID: bundleId, SIGN_IN_DIGEST_KEY: 'short' }), SignInConfigError);
+  assert.throws(() => signInFromEnv({ APPLE_BUNDLE_ID: bundleId, SIGN_IN_DIGEST_KEY: digestKey }), SignInConfigError);
+  assert.throws(() => signInFromEnv({ CONSUMER_NATIVE_SIGN_IN: 'pilot', APPLE_BUNDLE_ID: bundleId, SIGN_IN_DIGEST_KEY: 'short' }), SignInConfigError);
   assert.throws(() => signInFromEnv({ RESEND_API_KEY: 'key', SIGN_IN_DIGEST_KEY: digestKey }), SignInConfigError);
   assert.throws(() => signInFromEnv({
-    RESEND_API_KEY: 'key', EMAIL_FROM: 'Molterra <codes@example.com>', RESEND_API_BASE: 'http://example.com', SIGN_IN_DIGEST_KEY: digestKey,
+    CONSUMER_NATIVE_SIGN_IN: 'pilot', RESEND_API_KEY: 'key', EMAIL_FROM: 'Molterra <codes@example.com>', RESEND_API_BASE: 'http://example.com', SIGN_IN_DIGEST_KEY: digestKey,
   }), SignInConfigError);
-  const onlyApple = signInFromEnv({ APPLE_BUNDLE_ID: bundleId, SIGN_IN_DIGEST_KEY: digestKey });
+  const onlyApple = signInFromEnv({ CONSUMER_NATIVE_SIGN_IN: 'pilot', APPLE_BUNDLE_ID: bundleId, SIGN_IN_DIGEST_KEY: digestKey });
   assert.ok(onlyApple?.apple && !onlyApple.google && !onlyApple.sendCode);
   const all = signInFromEnv({
-    APPLE_BUNDLE_ID: bundleId, GOOGLE_CLIENT_IDS: 'a.apps.googleusercontent.com, b.apps.googleusercontent.com',
+    CONSUMER_NATIVE_SIGN_IN: 'pilot', APPLE_BUNDLE_ID: bundleId, GOOGLE_CLIENT_IDS: 'a.apps.googleusercontent.com, b.apps.googleusercontent.com',
     RESEND_API_KEY: 'key', EMAIL_FROM: 'Molterra <codes@example.com>', RESEND_API_BASE: 'http://127.0.0.1:9', SIGN_IN_DIGEST_KEY: digestKey,
   });
   assert.ok(all?.apple && all.google && all.sendCode);
+});
+
+test('one shared sender budget covers concurrent code requests across distinct addresses', async () => {
+  const prior = sent.length;
+  await sql`UPDATE sign_in_mail_budget SET reservations = array_fill(clock_timestamp(), ARRAY[29])`.execute(db);
+  const responses = await Promise.all(['a', 'b', 'c'].map(name => post('/v1/session/email/code', { email: name + '@budget.example' })));
+  assert.deepEqual(responses.map(result => result.status), [202, 202, 202]);
+  assert.equal(sent.length, prior + 1);
+  await sql`UPDATE sign_in_mail_budget SET reservations = array_fill(clock_timestamp() - interval '61 seconds', ARRAY[30])`.execute(db);
+  await codeFor('fresh@budget.example');
 });
 
 test('addresses are lower-cased and only single plausible addresses pass; bodies hold exactly the named strings', () => {

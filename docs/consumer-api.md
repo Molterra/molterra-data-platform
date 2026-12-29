@@ -17,13 +17,13 @@ Consumer sessions last 15 minutes. Only a SHA-256 digest of the token is stored.
 
 ## Apple, Google and email-code sign-in
 
-Decided in [ADR 0007](adr/0007-consumer-sign-in.md). Each route takes a JSON body of at most 8 KB and answers `201 {"token":"mcs_…","expiresAt":"…"}`. The token works like the one from `POST /v1/session` but lasts 30 days, because these sign-ins cannot be repeated without the person; `DELETE /v1/session` ends it.
+Core verification remains the default. The separate synthetic pilot in [proposed ADR 0007](adr/0007-consumer-sign-in.md) requires explicit activation. It cannot authenticate a Core account. Keep native routes disabled for production pending approval of the identity policy. Each route takes a JSON body of at most 8 KB and answers `201 {"token":"mcs_…","expiresAt":"…"}`. The token works like the one from `POST /v1/session` but lasts 30 days, because these sign-ins cannot be repeated without the person; `DELETE /v1/session` ends it.
 
 | Request | Body | Checks |
 | --- | --- | --- |
-| `POST /v1/session/apple` | `{"identityToken":"<JWT>"}` | RS256 signature against `https://appleid.apple.com/auth/keys`; issuer `https://appleid.apple.com`; audience `APPLE_BUNDLE_ID`; not expired |
+| `POST /v1/session/apple` | `{"identityToken":"<JWT>","nonce":"<lowercase UUIDv4>"}` | RS256 signature against `https://appleid.apple.com/auth/keys`; issuer `https://appleid.apple.com`; audience `APPLE_BUNDLE_ID`, unexpired, issued in the last ten minutes, signed SHA-256 of the fresh device nonce, used once |
 | `POST /v1/session/google` | `{"idToken":"<JWT>"}` | RS256 signature against `https://www.googleapis.com/oauth2/v3/certs`; issuer `accounts.google.com`; audience one of `GOOGLE_CLIENT_IDS`; not expired |
-| `POST /v1/session/email/code` | `{"email":"…"}` | `202 {}`. Emails a six-digit code that lasts 10 minutes. A second request within a minute sends nothing and gets the same answer. |
+| `POST /v1/session/email/code` | `{"email":"…"}` | `202 {}`. Emails a six-digit code that lasts 10 minutes. At most once per minute per address and 30 sends per rolling minute across the pilot. Limited requests get the same answer. |
 | `POST /v1/session/email` | `{"email":"…","code":"123456"}` | The code is right, unexpired and unused. Five wrong guesses spend it. |
 
 - `401 sign_in_rejected`: the token or code did not verify. No session is issued.
@@ -35,6 +35,7 @@ Signing keys are cached, refetched for an unknown key ID at most once a minute, 
 
 | Setting | Turns on |
 | --- | --- |
+| `CONSUMER_NATIVE_SIGN_IN=pilot` | Explicit synthetic pilot opt-in required alongside provider settings. |
 | `SIGN_IN_DIGEST_KEY` | Required with any method below; at least 32 characters. Changing it disconnects existing accounts. |
 | `APPLE_BUNDLE_ID` | Apple, e.g. `co.molterra.consumer` |
 | `GOOGLE_CLIENT_IDS` | Google; comma-separated iOS client IDs |

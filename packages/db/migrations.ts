@@ -821,6 +821,54 @@ const foundryOutbox: Migration = {
   },
 };
 
+// The service can consume one fresh challenge or reserve one delivery. It
+// cannot read replay history, reset the budget or see the deletion queue.
+const accountSafeguards: Migration = {
+  async up(db) {
+    const { schema } = await db.selectNoFrom(sql<string>`current_schema()`.as('schema')).executeTakeFirstOrThrow();
+    const path = sql`SET search_path = ${sql.id(schema)}, pg_temp`;
+    const app = sql.id(databaseRoles.app);
+    const deletion = sql.id(databaseRoles.deletion);
+    await sql`
+      CREATE TABLE used_apple_challenges (
+        digest text PRIMARY KEY CHECK (digest ~ '^[0-9a-f]{64}$'),
+        expires_at timestamptz NOT NULL
+      );
+      CREATE INDEX used_apple_challenges_expiry ON used_apple_challenges(expires_at);
+      CREATE FUNCTION consume_apple_challenge(challenge text) RETURNS boolean
+        LANGUAGE plpgsql VOLATILE SECURITY DEFINER ${path} AS $$
+        BEGIN
+          DELETE FROM used_apple_challenges WHERE expires_at <= clock_timestamp();
+          INSERT INTO used_apple_challenges VALUES (challenge, clock_timestamp() + interval '15 minutes')
+            ON CONFLICT DO NOTHING;
+          RETURN FOUND;
+        END $$;
+      CREATE TABLE sign_in_mail_budget (
+        singleton boolean PRIMARY KEY CHECK (singleton),
+        reservations timestamptz[] NOT NULL
+      );
+      INSERT INTO sign_in_mail_budget VALUES (true, '{}');
+      CREATE FUNCTION reserve_sign_in_mail() RETURNS boolean
+        LANGUAGE plpgsql VOLATILE SECURITY DEFINER ${path} AS $$
+        DECLARE recent timestamptz[];
+        BEGIN
+          SELECT reservations INTO STRICT recent FROM sign_in_mail_budget WHERE singleton FOR UPDATE;
+          recent := ARRAY(SELECT stamp FROM unnest(recent) stamp WHERE stamp > clock_timestamp() - interval '1 minute');
+          IF cardinality(recent) >= 30 THEN RETURN false; END IF;
+          UPDATE sign_in_mail_budget SET reservations = array_append(recent, clock_timestamp()) WHERE singleton;
+          RETURN true;
+        END $$;
+      REVOKE ALL ON FUNCTION reserve_sign_in_mail(), consume_apple_challenge(text) FROM PUBLIC;
+      GRANT EXECUTE ON FUNCTION reserve_sign_in_mail(), consume_apple_challenge(text) TO ${app};
+      CREATE TABLE pending_analytics_erasure (
+        analytics_id uuid PRIMARY KEY,
+        queued_at timestamptz NOT NULL DEFAULT clock_timestamp()
+      );
+      GRANT SELECT, INSERT, DELETE ON pending_analytics_erasure TO ${deletion};
+    `.execute(db);
+  },
+};
+
 export async function migrate(db: Kysely<Database>): Promise<void> {
   // Kysely introspects all PostgreSQL schemas. Scope its history and lock to
   // the same schema that will own the application tables.
@@ -838,6 +886,7 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
       '005_email_sign_in': emailSignIn,
       '005_foundry_outbox': foundryOutbox,
       '006_account_setup': accountSetup,
+      '007_account_safeguards': accountSafeguards,
     }) },
   });
   const { error } = await migrator.migrateToLatest();

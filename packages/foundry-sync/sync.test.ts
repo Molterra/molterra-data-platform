@@ -235,6 +235,38 @@ test('transient delivery failures defer with backoff and retry with the same eve
   assert.equal(seenIds[0], seenIds[1]);
 });
 
+test('a malformed local projection defers for correction without contacting the sender', async () => {
+  const id = randomUUID();
+  const participant = randomUUID();
+  await owner.transaction().execute(async tx => {
+    await tx.insertInto('participants').values({ id: participant }).execute();
+    await tx.insertInto('offers').values({
+      id, participant_id: participant, source_event_id: randomUUID(), analytics_id: randomUUID(),
+      terms_version: 'v1', recipient: '   ', purpose: 'test', permitted_field: 'purchase_category',
+      retention_days: 30, reward_cents: 25, currency: 'USD', expires_at: new Date(Date.now() + 60000),
+    }).execute();
+    await tx.insertInto('offer_decisions').values({ offer_id: id, decision: 'accept' }).execute();
+    await tx.insertInto('contributions').values({
+      offer_id: id, category: 'other', delete_after: new Date(Date.now() + 60000),
+    }).execute();
+    await tx.insertInto('reward_transfers').values({
+      offer_id: id, credit_participant_id: participant, amount_cents: 25, currency: 'USD',
+    }).execute();
+    await tx.insertInto('foundry_outbox').values({
+      id: randomUUID(), record_id: id, participant_id: participant, seq: 1, operation: 'upsert', field: 'purchase_category',
+    }).execute();
+  });
+  let sent = false;
+  assert.equal(await dispatchNextFoundry(foundrySync, async () => { sent = true; }), 'deferred');
+  assert.equal(sent, false);
+  const row = await owner.selectFrom('foundry_outbox').select(['last_error_code', 'next_attempt_at'])
+    .where('record_id', '=', id).executeTakeFirstOrThrow();
+  assert.equal(row.last_error_code, 'invalid_event');
+  assert.ok(row.next_attempt_at.getTime() > Date.now() + 3500000);
+  await eraseParticipant(deletion, participant);
+  assert.equal(await dispatchNextFoundry(foundrySync, async () => {}), 'sent');
+});
+
 test('single-writer role boundaries prevent Foundry sync from mutating operational data and app from reading categories', async () => {
   const denied = /permission denied/;
   await assert.rejects(foundrySync.selectFrom('contributions').selectAll().execute(), denied);

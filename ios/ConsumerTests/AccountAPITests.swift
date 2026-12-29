@@ -26,7 +26,9 @@ private final class MockAPI: URLProtocol {
         if url.path.hasPrefix("/v1/session/") { XCTAssertNil(request.value(forHTTPHeaderField: "Authorization")) }
         else { XCTAssertTrue(request.value(forHTTPHeaderField: "Authorization")?.hasPrefix("Bearer mcs_") == true) }
         switch (request.httpMethod, url.path) {
-        case ("POST", "/v1/session/apple"): XCTAssertEqual(fields?["identityToken"] as? String, "apple-proof")
+        case ("POST", "/v1/session/apple"):
+            XCTAssertEqual(fields?["identityToken"] as? String, "apple-proof")
+            XCTAssertNotNil(UUID(uuidString: fields?["nonce"] as? String ?? ""))
         case ("POST", "/v1/session/google"): XCTAssertEqual(fields?["idToken"] as? String, "google-proof")
         case ("POST", "/v1/session/email/code"):
             XCTAssertEqual(fields?["email"] as? String, "pat@example.com")
@@ -114,7 +116,7 @@ final class AccountAPITests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockAPI.self]
         let api = try AccountAPI(origin: "https://consumer.invalid", transport: URLSession(configuration: config))
-        let token = try await api.signIn(.apple, proof: "apple-proof")
+        let token = try await api.signIn(.apple, proof: "apple-proof", nonce: UUID().uuidString.lowercased())
         let scope = try await api.localHistoryScope(token: token)
         XCTAssertEqual(scope.count, 32)
         try await api.setCheckoutAlerts(Data(repeating: 15, count: 32), token: token)
@@ -223,7 +225,7 @@ final class AccountAPITests: XCTestCase {
         config.protocolClasses = [MockAPI.self]
         let api = try AccountAPI(origin: "https://consumer.invalid", transport: URLSession(configuration: config))
         for (method, proof) in [(Onboarding.SignIn.apple, "apple-proof"), (.google, "google-proof")] {
-            let token = try await api.signIn(method, proof: proof)
+            let token = try await api.signIn(method, proof: proof, nonce: UUID().uuidString.lowercased())
             try await api.end(token, erase: false)
         }
         let method = Onboarding.SignIn.email("pat@example.com")

@@ -213,7 +213,12 @@ struct RuleSteps: View {
                 } else {
                     step(1, "In Shortcuts, tap Automation → + → \(trigger).")
                     step(2, "Choose Run Immediately, then tap Next.")
-                    step(3, "Choose \(action) and save.")
+                    if rule.preset != nil {
+                        step(3, "Choose \(action) and save.")
+                    } else {
+                        step(3, "Tap New Blank Automation and add Molterra Data → Remind Me After.")
+                        step(4, "Set the rule to \(String(localized: name)), then tap Done.")
+                    }
                 }
             }
         }.padding(.vertical, 6)

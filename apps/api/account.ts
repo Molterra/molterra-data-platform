@@ -32,7 +32,7 @@ export function parseAccount(raw: string | null): Account | null {
   const count = fields.length + Number(typeof value.savedAt === 'string');
   if (Object.keys(value).length !== count || !fields.every(key => Object.hasOwn(value, key))) return null;
   if (value.terms !== accountTerms.version || value.acceptAccountStorage !== true || ![value.firstName, value.lastName].every(name =>
-    typeof name === 'string' && name === name.trim() && /^[\p{L}\p{M} .’'-]{1,60}$/u.test(name) && /\p{L}/u.test(name))
+    typeof name === 'string' && name === name.trim() && /^[\p{L}\p{M}\p{Pd} .·’'ʻʼ]{1,60}$/u.test(name) && /\p{L}/u.test(name))
     || typeof value.birthDate !== 'string' || !adult(value.birthDate, new Date())
     || typeof value.state !== 'string' || !states.has(value.state)
     || typeof value.zip !== 'string' || !/^\d{5}$/.test(value.zip)
@@ -57,7 +57,8 @@ export async function canErase(db: Kysely<Database>, deletion: Kysely<Database>)
   const inspect = sql<{ target: string; allowed: boolean }>`
     SELECT json_build_array(current_database(), pg_postmaster_start_time() AT TIME ZONE 'UTC',
       'account_setup'::regclass::oid, 'erase_participant(uuid)'::regprocedure::oid)::text AS target,
-      has_function_privilege('erase_participant(uuid)', 'EXECUTE') AS allowed`;
+      has_function_privilege('erase_participant(uuid)', 'EXECUTE') AND
+      has_table_privilege('pending_analytics_erasure', 'INSERT') AS allowed`;
   try {
     const [service, eraser] = await Promise.all([inspect.execute(db), inspect.execute(deletion)]);
     return eraser.rows[0].allowed && eraser.rows[0].target === service.rows[0].target;

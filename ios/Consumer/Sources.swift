@@ -65,6 +65,7 @@ struct LifeAreas: View {
     @EnvironmentObject private var receipts: ReceiptSync
     @State private var chat: Destination?
     @State private var setup: Setup?
+    @State private var reviewingVisit = false
     @ObservedObject private var nearby = NearbyReminder.shared
     @Environment(\.scenePhase) private var phase
 
@@ -139,6 +140,10 @@ struct LifeAreas: View {
         .task(id: phase) {
             if phase == .active { await nearby.refresh(); await account.syncStore() }
         }
+        .sheet(isPresented: $reviewingVisit) { DecisionSheet(start: .nearby) }
+        .onChange(of: nearby.review, initial: true) { openVisit() }
+        .onChange(of: setup) { openVisit() }
+        .onChange(of: chat?.id) { openVisit() }
         .sheet(item: $setup, onDismiss: { updatePermissions() }) { item in
             switch item {
             case .assistant: AssistantSheet(answers: $answers)
@@ -157,6 +162,12 @@ struct LifeAreas: View {
                     .presentationDragIndicator(.visible)
             }
         }
+    }
+
+    private func openVisit() {
+        guard nearby.review, setup == nil, chat == nil, !reviewingVisit else { return }
+        nearby.review = false
+        reviewingVisit = true
     }
 
     private func updatePermissions() {

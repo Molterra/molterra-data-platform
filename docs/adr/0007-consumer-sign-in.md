@@ -16,7 +16,7 @@ The consumer API verifies three sign-ins itself and issues a consumer session th
 - **Email:** the API emails a six-digit code that lasts 10 minutes, allows five wrong guesses and works once.
 - **What is stored:** `participant_identities` holds the issuer and a keyed digest (HMAC-SHA-256 under `SIGN_IN_DIGEST_KEY`) of the provider account ID or the email address. The database holds no provider account ID, email address, token or code.
 
-The Core route (`POST /v1/session`) stays until the consumer app no longer uses it; this record supersedes ADR 0002 for the consumer app only.
+The Core route (`POST /v1/session`) stays until the consumer app no longer uses it; this proposal would supersede ADR 0002 for the consumer app only. Until that decision, Core is the default and the synthetic pilot needs explicit activation.
 
 ## Consequences
 
@@ -24,8 +24,8 @@ The Core route (`POST /v1/session`) stays until the consumer app no longer uses 
 - Rotating or losing `SIGN_IN_DIGEST_KEY` disconnects every Apple, Google and email account from its participant. It must be backed up like the database.
 - Because no address is stored, the service cannot email a participant except in reply to a code request.
 - Revoking access at Apple or Google does not end an open consumer session. It ends at sign-out, at account erasure or after 30 days. A stolen session token is usable for that long; only its SHA-256 digest is stored.
-- Requesting a code is unauthenticated and sends email. The API limits it to one message a minute per address; per-client rate limiting belongs at the network edge and is not built.
-- Apple's token is not bound to a nonce, so a stolen unexpired token could be replayed within its lifetime. Add a nonce with the app change if this matters before launch.
+- Requesting a code is unauthenticated and sends email. The API limits it to one message per minute per address and 30 per rolling minute across the sender. The database counts delivery attempts including provider failures. Per-client rate limiting belongs at the network edge and is not built.
+- For Apple the device creates a fresh random UUID and sends its SHA-256 digest as the request nonce. The API checks the signed digest and token age, then consumes the digest once across replicas. Google uses its own SDK flow.
 
 ## Alternatives considered
 
