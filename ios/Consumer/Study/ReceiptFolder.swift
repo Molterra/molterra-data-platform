@@ -4,6 +4,48 @@ import PDFKit
 import Vision
 import UniformTypeIdentifiers
 
+/// Only a bookmark to a user-selected folder survives a session. A separate
+/// key and file per account keep provider URLs and access off the server.
+struct FolderAccess {
+    private let file: URL
+    private let key: SymmetricKey
+
+    init(directory: URL, scope: Data) throws {
+        guard scope.count == 32 else { throw AccountError.invalid }
+        var root = directory.appendingPathComponent("ReceiptAccess", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var flags = URLResourceValues()
+        flags.isExcludedFromBackup = true
+        try root.setResourceValues(flags)
+        key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: scope),
+            info: Data("receipt-folder-v1".utf8), outputByteCount: 32)
+        file = root.appendingPathComponent(SHA256.hash(data: scope).map { String(format: "%02x", $0) }.joined())
+    }
+
+    func remember(_ url: URL) throws {
+        let granted = url.startAccessingSecurityScopedResource()
+        defer { if granted { url.stopAccessingSecurityScopedResource() } }
+        let bookmark = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+        guard let data = try AES.GCM.seal(bookmark, using: key).combined else { throw AccountError.unavailable }
+        try data.write(to: file, options: [.atomic, .completeFileProtection])
+    }
+
+    func restore() throws -> URL? {
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        let box = try AES.GCM.SealedBox(combined: Data(contentsOf: file))
+        let bookmark = try AES.GCM.open(box, using: key)
+        var stale = false
+        let url = try URL(resolvingBookmarkData: bookmark, options: [.withoutUI], relativeTo: nil,
+                          bookmarkDataIsStale: &stale)
+        guard !stale, url.isFileURL else { throw AccountError.invalid }
+        return url
+    }
+
+    func forget() throws {
+        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+    }
+}
+
 /// These values stay in memory for the current app session. The network receives
 /// only a category selected in the ordinary purchase review.
 struct LocalReceipt: Identifiable, Equatable {

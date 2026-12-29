@@ -63,6 +63,7 @@
 		9458728AAC887461E483F0CD /* AudioWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C6931EB915CDEE77CE9DE1C /* AudioWaveform.swift */; };
 		96A1B09BF779A9E1D88376A7 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DCF37AA259EB35A360DC1D8 /* APIClient.swift */; };
 		9729E3D783FCCC0BAE7C915E /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = A182E6052A8294549914AB64 /* Onboarding.swift */; };
+		972A00E4EF0F30EEC173ED61 /* Nearby.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FA4B60CE51FEA750D1A72BB /* Nearby.swift */; };
 		97D6FCCE83DE060FD0DEBE35 /* NoteExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71E6419EC7C78919B74ABBFD /* NoteExport.swift */; };
 		9C4389C12810F4CD0F723CED /* RecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCB11A88CA1C74D33EF50969 /* RecorderView.swift */; };
 		9D0C9185649C21266DE5FAF9 /* WorkspaceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30D733F263D98312B88751DC /* WorkspaceModels.swift */; };
@@ -171,6 +172,7 @@
 		8CD111C248F8C852742582E4 /* Shopping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shopping.swift; sourceTree = "<group>"; };
 		8DCF37AA259EB35A360DC1D8 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		991537A869918BA49EEBA8BD /* Store.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Store.xcconfig; sourceTree = "<group>"; };
+		9FA4B60CE51FEA750D1A72BB /* Nearby.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Nearby.swift; sourceTree = "<group>"; };
 		9FE1EF6015B6796C5E54AE9D /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		A182E6052A8294549914AB64 /* Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
 		A265055D9E1F532D6750F3DA /* ShoppingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingSheet.swift; sourceTree = "<group>"; };
@@ -251,6 +253,7 @@
 				229E6E1252F1074B6115B9B4 /* DecisionSheet.swift */,
 				6491F98F89CBD5F7FBC81C14 /* DecisionTimeline.swift */,
 				430CF3CEC16A448E67B68BCA /* DeviceQuestionSheet.swift */,
+				9FA4B60CE51FEA750D1A72BB /* Nearby.swift */,
 				E8D20F841D25110AF2193C09 /* OnboardingFlow.swift */,
 				017A0FF650B0270ECD1FB3CC /* ParticipantAccount.swift */,
 				8844262B536B635D4010EF71 /* Permissions.swift */,
@@ -650,6 +653,7 @@
 				64392FDA579EBFEFBAD170BA /* DecisionTimeline.swift in Sources */,
 				8D17B9E93E8909A0FC24F6B6 /* DeviceAnswer.swift in Sources */,
 				F9E8B68DEFD0EEDD50DC3B9B /* DeviceQuestionSheet.swift in Sources */,
+				972A00E4EF0F30EEC173ED61 /* Nearby.swift in Sources */,
 				9729E3D783FCCC0BAE7C915E /* Onboarding.swift in Sources */,
 				EA5DFC3AB06B41CF6D91A536 /* OnboardingFlow.swift in Sources */,
 				55A85DE7F56DFB709864988C /* ParticipantAccount.swift in Sources */,
@@ -743,7 +747,7 @@
 				INFOPLIST_FILE = Config/Consumer.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Molterra Data";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Molterra Data uses your location while the app is open to show offers near you. You can skip this and use your ZIP code instead.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your iPhone checks when you leave the shop area you chose to remind you about a receipt, even with Molterra closed. You can search by ZIP code and review purchases without location.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -809,7 +813,7 @@
 				INFOPLIST_FILE = Config/Consumer.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Molterra Data";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Molterra Data uses your location while the app is open to show offers near you. You can skip this and use your ZIP code instead.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your iPhone checks when you leave the shop area you chose to remind you about a receipt, even with Molterra closed. You can search by ZIP code and review purchases without location.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

@@ -26,7 +26,9 @@ private final class MockAPI: URLProtocol {
         if url.path.hasPrefix("/v1/session/") { XCTAssertNil(request.value(forHTTPHeaderField: "Authorization")) }
         else { XCTAssertTrue(request.value(forHTTPHeaderField: "Authorization")?.hasPrefix("Bearer mcs_") == true) }
         switch (request.httpMethod, url.path) {
-        case ("POST", "/v1/session/apple"): XCTAssertEqual(fields?["identityToken"] as? String, "apple-proof")
+        case ("POST", "/v1/session/apple"):
+            XCTAssertEqual(fields?["identityToken"] as? String, "apple-proof")
+            XCTAssertNotNil(UUID(uuidString: fields?["nonce"] as? String ?? ""))
         case ("POST", "/v1/session/google"): XCTAssertEqual(fields?["idToken"] as? String, "google-proof")
         case ("POST", "/v1/session/email/code"):
             XCTAssertEqual(fields?["email"] as? String, "pat@example.com")
@@ -114,7 +116,7 @@ final class AccountAPITests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockAPI.self]
         let api = try AccountAPI(origin: "https://consumer.invalid", transport: URLSession(configuration: config))
-        let token = try await api.signIn(.apple, proof: "apple-proof")
+        let token = try await api.signIn(.apple, proof: "apple-proof", nonce: UUID().uuidString.lowercased())
         let scope = try await api.localHistoryScope(token: token)
         XCTAssertEqual(scope.count, 32)
         try await api.setCheckoutAlerts(Data(repeating: 15, count: 32), token: token)
@@ -148,6 +150,35 @@ final class AccountAPITests: XCTestCase {
         XCTAssertTrue(linked.linked)
         let disconnected = try await api.checkout(.disconnect, token: token)
         XCTAssertFalse(disconnected.linked)
+    }
+
+    func testReturningProfileDoesNotDependOnStoringAnEmail() throws {
+        var answers = Onboarding()
+        XCTAssertEqual(answers.step(after: .home), .picture)
+        XCTAssertTrue(answers.setHome(state: "MO", zip: "63130"))
+        XCTAssertEqual(answers.setBirth(month: "04", day: "23", year: "1990", now: Date()), .adult)
+        let profile = try AccountSetup(first: "Pat", last: "Lee", answers: answers)
+        let resumed = try profile.restored(for: .returning)
+        XCTAssertEqual(resumed.signIn, .returning)
+        XCTAssertEqual(resumed.name, "Pat Lee")
+        XCTAssertEqual(resumed.notifications, .notAsked)
+        XCTAssertEqual(resumed.location, .notAsked)
+    }
+
+    func testReceiptAccessBelongsToOneAccountAndCanBeRevoked() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("Private example receipts", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let scope = Data(repeating: 1, count: 32)
+        let first = try FolderAccess(directory: root, scope: scope)
+        try first.remember(folder)
+        let reopened = try FolderAccess(directory: root, scope: scope)
+        XCTAssertEqual(try reopened.restore()?.resolvingSymlinksInPath().path, folder.resolvingSymlinksInPath().path)
+        XCTAssertNil(try FolderAccess(directory: root, scope: Data(repeating: 2, count: 32)).restore())
+        XCTAssertThrowsError(try FolderAccess(directory: root, scope: Data()))
+        try first.forget()
+        XCTAssertNil(try reopened.restore())
     }
 
     func testReceiptFolderRefreshAndReviewStayLocal() async throws {
@@ -194,7 +225,7 @@ final class AccountAPITests: XCTestCase {
         config.protocolClasses = [MockAPI.self]
         let api = try AccountAPI(origin: "https://consumer.invalid", transport: URLSession(configuration: config))
         for (method, proof) in [(Onboarding.SignIn.apple, "apple-proof"), (.google, "google-proof")] {
-            let token = try await api.signIn(method, proof: proof)
+            let token = try await api.signIn(method, proof: proof, nonce: UUID().uuidString.lowercased())
             try await api.end(token, erase: false)
         }
         let method = Onboarding.SignIn.email("pat@example.com")

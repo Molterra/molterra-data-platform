@@ -33,6 +33,68 @@ final class ConsumerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["Approve category"].isEnabled)
     }
 
+    #if targetEnvironment(simulator)
+    func testScheduleAndCancelOneShopReminder() {
+        app.launchArguments += ["--sample-map-search"]
+        app.launch()
+        tap("Connect")
+        tap("connect-nearby")
+        tap("Chipotle")
+        tap("Chipotle, Sample area · Simulator only")
+        capture("Confirm selected area")
+        tap("Remind me when I leave")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for label in ["Allow While Using App", "Allow"] {
+            let button = springboard.buttons[label].firstMatch
+            if button.waitForExistence(timeout: 4) { button.tap() }
+        }
+        capture("Scheduled on iPhone")
+        XCTAssertTrue(app.buttons["Cancel reminder"].waitForExistence(timeout: 8))
+        tap("Cancel reminder")
+        XCTAssertTrue(app.buttons["Cancel reminder"].waitForNonExistence(timeout: 4))
+    }
+    #endif
+
+    func testNearbyPreviewOffersReceiptAndNeedsApproval() {
+        tap("Connect")
+        tap("connect-nearby")
+        XCTAssertTrue(app.staticTexts["Receipt reminders"].waitForExistence(timeout: 5))
+        capture("Choose a shop")
+        tap("demoNearby")
+        XCTAssertTrue(app.buttons["Choose a screenshot or photo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["selectTopic"].label.contains("Dining"))
+        XCTAssertFalse(app.buttons["shareDecision"].exists)
+        capture("A receipt after lunch")
+        tap("Review $0.25 offer")
+        XCTAssertTrue(app.staticTexts["Share this category?"].waitForExistence(timeout: 5))
+        capture("Consent before credit")
+        tap("Not now")
+        XCTAssertTrue(app.staticTexts["Receipt reminders"].waitForExistence(timeout: 5))
+    }
+
+    func testQuickConnections() {
+        tap("Connect")
+        XCTAssertTrue(app.staticTexts["Connections"].waitForExistence(timeout: 5))
+        capture("Connections")
+        tap("connect-store")
+        tap("Try a sample checkout")
+        tap("quick-Groceries")
+        XCTAssertTrue(app.staticTexts["Share this category?"].waitForExistence(timeout: 5))
+        tap("Not now")
+        tap("Done")
+        tap("connect-files")
+        XCTAssertTrue(app.buttons["Choose receipt folder"].waitForExistence(timeout: 5))
+        tap("Done")
+        tap("connect-assistant")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ChatGPT Check-In'")).firstMatch.waitForExistence(timeout: 5))
+        capture("Prebuilt action")
+        tap("Done")
+        tap("connect-shortcut")
+        tap("guide-wallet")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Wallet Tap'")).firstMatch.waitForExistence(timeout: 5))
+        capture("Wallet preset")
+    }
+
     func testAIQuestionNeedsConfirmationWithoutNotificationPermission() {
         tap("assistantHub")
         XCTAssertTrue(app.staticTexts["AI check-ins"].waitForExistence(timeout: 5))
@@ -163,8 +225,13 @@ final class ConsumerFlowTests: XCTestCase {
 
     func testReceiptSources() {
         tap("Connect")
-        XCTAssertTrue(app.buttons["Sync a receipt folder"].waitForExistence(timeout: 5))
+        tap("connect-files")
+        let choose = app.buttons["Choose receipt folder"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 5))
+        XCTAssertTrue(choose.isEnabled)
         capture("Receipt sources")
+        tap("Done")
+        XCTAssertTrue(choose.waitForNonExistence(timeout: 5))
         tap("rides")
         XCTAssertTrue(app.staticTexts["Rides & travel"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Choose receipt folder"].exists)

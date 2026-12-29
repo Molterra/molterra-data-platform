@@ -79,7 +79,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Molterra Data uses your location while the app is open to show offers near you. You can skip this and use your ZIP code instead.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Your iPhone checks when you leave the shop area you chose to remind you about a receipt, even with Molterra closed. You can search by ZIP code and review purchases without location.
   MolterraConsumerUITests:
     type: bundle.ui-testing
     platform: iOS

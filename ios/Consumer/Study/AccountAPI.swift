@@ -31,6 +31,7 @@ struct AccountSetup: Codable, Equatable {
     func restored(for signIn: Onboarding.SignIn) throws -> Onboarding {
         var answers = Onboarding()
         switch signIn {
+        case .returning: answers.markReturning()
         case .apple: answers.choose(.apple)
         case .google: answers.choose(.google)
         case .email(let address): guard answers.signIn(email: address) else { throw AccountError.invalid }
@@ -118,10 +119,13 @@ struct AccountAPI {
         _ = try await call("POST", "session/email/code", data: JSONEncoder().encode(["email": email]), status: 202)
     }
 
-    func signIn(_ method: Onboarding.SignIn, proof: String) async throws -> String {
+    func signIn(_ method: Onboarding.SignIn, proof: String, nonce: String? = nil) async throws -> String {
         let path: String, body: [String: String]
         switch method {
-        case .apple: path = "apple"; body = ["identityToken": proof]
+        case .returning: throw AccountError.invalid
+        case .apple:
+            guard let nonce, UUID(uuidString: nonce) != nil else { throw AccountError.invalid }
+            path = "apple"; body = ["identityToken": proof, "nonce": nonce]
         case .google: path = "google"; body = ["idToken": proof]
         case .email(let email): path = "email"; body = ["email": email, "code": proof]
         }
@@ -176,13 +180,14 @@ struct AccountAPI {
         let available, linked: Bool
         let offers: [ShoppingOffer]
         let alerts: Bool?
+        let pushAvailable, thisPhone: Bool?
     }
 
     enum CheckoutAction {
         case refresh, connect(String), disconnect
     }
 
-    func checkout(_ action: CheckoutAction, token: String) async throws -> Checkout {
+    func checkout(_ action: CheckoutAction, token: String, fingerprint: String? = nil) async throws -> Checkout {
         let method: String
         var body: Data?
         switch action {
@@ -195,11 +200,12 @@ struct AccountAPI {
             body = try JSONEncoder().encode(["pass": pass])
         case .disconnect: method = "DELETE"
         }
-        let data = try await call(method, "sources/square", token: token, data: body, status: 200)
+        let data = try await call(method, "sources/square", token: token, data: body, status: 200, deviceFingerprint: fingerprint)
         let result = try decodeStudy(Checkout.self, from: data)
         let now = Date()
         for offer in result.offers where offer.expiresAt > now { try offer.check(at: now) }
-        return Checkout(available: result.available, linked: result.linked, offers: result.offers.filter { $0.expiresAt > now }, alerts: result.alerts)
+        return Checkout(available: result.available, linked: result.linked, offers: result.offers.filter { $0.expiresAt > now }, alerts: result.alerts,
+                        pushAvailable: result.pushAvailable, thisPhone: result.thisPhone)
     }
 
     func setCheckoutAlerts(_ device: Data?, token: String, deviceFingerprint: String? = nil) async throws {

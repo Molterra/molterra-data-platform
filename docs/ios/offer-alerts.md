@@ -9,13 +9,14 @@ A person can act from a notification or open **Inbox → Review a purchase**. Ei
 | Trigger | What happens | Limitation |
 | --- | --- | --- |
 | Paired Square checkout | A verified, matched purchase queues a generic Apple push for the opted-in phone. The notification opens its offer after sign-in and revalidation. | Requires a participating store, Apple configuration and a running worker. The Inbox works without push. |
+| Nearby shops | Choose a store in Apple Maps for one local receipt reminder after leaving the area. | A 150 m area can include other stores. No purchase is inferred. |
 | Mail rule | In Shortcuts, choose an [Email automation](https://support.apple.com/guide/shortcuts/communication-triggers-apdd711f9dff/ios) filtered by sender or subject. Choose Run Immediately and add **Purchase Check-In**. | The action receives no message or sender. A matching message could be a cancellation. |
 | Wallet tap | Choose [Transaction](https://support.apple.com/en-euro/guide/shortcuts/apd65c67538a/ios) in Shortcuts, select a supported card and add the same action. | A tap alone cannot establish a completed sale. |
 | AI assistant | Set up [AI Check-In](consumer-onboarding.md#ai-check-ins) and choose **Still researching? Save a topic**. | Leaving an app says nothing about whether a prompt was submitted. |
-| Receipt folder | A new readable file can trigger an alert when the app checks the selected folder on return or Inbox refresh. | Session-only file access. A local file alert uses a random handle. A lost handle opens Inbox. |
+| Receipt folder | A new readable file can trigger an alert when the app checks the selected folder on return or Inbox refresh. | For signed-in participants, the phone can reopen a chosen folder using an encrypted bookmark. A local file alert uses a random handle. A lost handle opens Inbox. |
 | Manual capture | Choose **Services → Add to your story** and use Photos, Files or a short note. | One image, text file or the first page of a PDF, up to 8 MiB. Suggestions can be edited. |
 
-Turn local reminders on or off in **Offer alerts**. Run the test alert there. A generic hint can open a check-in without an existing offer. It mentions a possible simulated credit. A paired store alert shows the checked quote. Neither delivery nor dismissal authorizes a contribution. The operating system can delay delivery. After a cold launch the app requires sign-in before opening a store offer. Local and remote checkout alerts carry only an opaque offer ID. On a session timeout the app keeps the ID in memory for the next sign-in. A missing or stale offer falls back to Inbox.
+Turn local reminders on or off in **Offer alerts**. Run the test alert there. A generic hint can open a check-in without an existing offer. It mentions a possible simulated credit. A paired store alert shows the checked quote. Neither delivery nor dismissal authorizes a contribution. The operating system can delay delivery. After a cold launch the app validates the optional saved session or asks the user to sign in before opening a store offer. Local and remote checkout alerts carry only an opaque offer ID. On a session timeout the app keeps the ID in memory for the next sign-in. A missing or stale offer falls back to Inbox.
 
 ## Try the hotel example
 

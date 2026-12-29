@@ -2,10 +2,23 @@
 
 For the shortest hotel flow, choose one assistant and one booking source. Each rule needs a one-time setup on that iPhone. You can still review a purchase through Inbox with all reminders off.
 
+## Prebuilt actions
+
+Molterra publishes seven fixed actions on install. No file, input variable, message, card number, prompt or reply is accepted. On iOS 26, open **Automation → +** in Shortcuts, select the trigger, choose immediate execution if available, then select the action below. Search for its name under Molterra Data if necessary. On iOS 27, add the action and choose **Edit → Automation**. Users enable their own triggers.
+
+| Trigger | Action |
+| --- | --- |
+| App closes | ChatGPT Check-In, Gemini Check-In or Claude Check-In |
+| Email matching your receipt or booking filter | Receipt Email or Hotel Email |
+| Selected Wallet transaction | Wallet Tap |
+| Confirmation message | Order Text |
+
+Use the **Remind Me After** action for a custom rule, including the notification-specific labels in the next section. A preset cannot silently enroll an account or listen to the notification feed.
+
 ## Start in Molterra Data
 
 1. In **Services → AI check-ins**, choose your assistant and turn on reminders. For booking or purchase rules, turn on **Services → Offer alerts → Turn on purchase alerts** separately.
-2. Pick a guide. The guide shows the exact **Remind Me After** label to select. “Review now” takes you through the same questions without installing a rule.
+2. Pick a guide. The guide shows the preset or **Remind Me After** label to select. “Review now” takes you through the same questions without installing a rule.
 3. In Shortcuts, create the automation below yourself. Choosing a logo in Molterra does not connect an account. The rule label is a suggestion you can correct. Never pass notification content, messages, prompts, responses, files or card details to the action.
 
 ## A notification from a selected app on iOS 27

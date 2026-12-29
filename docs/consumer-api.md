@@ -1,6 +1,6 @@
 # Consumer API
 
-The iPhone app signs in through Molterra Core. This service accepts that sign-in once, then issues its own short-lived consumer session. Every inbox read, decision and credit is bound to the participant linked to that Core account.
+The iPhone app signs in with Apple, Google, an emailed code or Molterra Core. This service verifies that sign-in once, then issues its own short-lived consumer session. Every inbox read, decision and credit is bound to the participant linked to that account.
 
 ## Verifying a Core sign-in
 
@@ -14,6 +14,48 @@ Core access tokens are HS256 JWTs signed with Core's private `JWT_SECRET`. Core 
 The Core account is linked to one participant by `(issuer, subject)` = (Core API origin, Core user ID) in `participant_identities`. The first sign-in creates the participant. Concurrent first sign-ins create exactly one.
 
 Consumer sessions last 15 minutes. Only a SHA-256 digest of the token is stored. When the session expires the app signs in again with a current Core access token, so a Core revocation takes effect within 15 minutes. `npm run db:purge` removes expired sessions.
+
+## Apple, Google and email-code sign-in
+
+Core verification remains the default. The separate synthetic pilot in [proposed ADR 0007](adr/0007-consumer-sign-in.md) requires explicit activation. It cannot authenticate a Core account. Keep native routes disabled for production pending approval of the identity policy. Each route takes up to 8 KB of JSON. Requesting a code returns `202 {}`. Only the three sign-in exchanges issue a session with `201 {"token":"mcs_…","expiresAt":"…"}`. The token works like the one from `POST /v1/session` but lasts 30 days, because these sign-ins cannot be repeated without the person; `DELETE /v1/session` ends it.
+
+| Request | Body | Checks |
+| --- | --- | --- |
+| `POST /v1/session/apple` | `{"identityToken":"<JWT>","nonce":"<lowercase UUIDv4>"}` | RS256 signature against `https://appleid.apple.com/auth/keys`; issuer `https://appleid.apple.com`; audience `APPLE_BUNDLE_ID`, unexpired, issued in the last ten minutes, signed SHA-256 of the fresh device nonce, used once |
+| `POST /v1/session/google` | `{"idToken":"<JWT>"}` | RS256 signature against `https://www.googleapis.com/oauth2/v3/certs`; issuer `accounts.google.com`; audience one of `GOOGLE_CLIENT_IDS`; not expired |
+| `POST /v1/session/email/code` | `{"email":"…"}` | `202 {}`. Emails a six-digit code that lasts 10 minutes. At most once per minute per address, 15 requests per minute per direct peer on this process and 30 sends per rolling minute across the pilot. Limited requests get the same answer. |
+| `POST /v1/session/email` | `{"email":"…","code":"123456"}` | The code is right, unexpired and unused. Five wrong guesses spend it. |
+
+- `401 sign_in_rejected`: the token or code did not verify. No session is issued.
+- `503 sign_in_unavailable`: the provider's signing keys or the email provider could not be reached. A code that was not delivered is not kept.
+- `400 invalid_input`, `415 json_required`: malformed body or content type.
+- `404 not_found`: that method is not configured on this deployment.
+
+Signing keys are cached, refetched for an unknown key ID at most once a minute, and refetched hourly so a withdrawn key stops being trusted. The first sign-in for an account creates the participant; the stored identity is the issuer plus a keyed digest of the provider account ID or the lower-cased address, so the database holds no account ID, address, token or code. Each method links its own participant: the same person signing in two ways has two accounts.
+
+| Setting | Turns on |
+| --- | --- |
+| `CONSUMER_NATIVE_SIGN_IN=pilot` | Local synthetic accounts only. Requires a loopback bind and a non-production environment. Deployed clients must continue to verify through Core. |
+| `SIGN_IN_DIGEST_KEY` | Required with any method below; at least 32 characters. Changing it disconnects existing accounts. |
+| `APPLE_BUNDLE_ID` | Apple, e.g. `co.molterra.consumer` |
+| `GOOGLE_CLIENT_IDS` | Google; comma-separated iOS client IDs |
+| `RESEND_API_KEY` and `EMAIL_FROM` | Email codes through Resend. `RESEND_API_BASE` points at a stand-in for local tests. |
+
+`npm run db:purge` also removes expired codes.
+
+## Saving account setup
+
+`/v1/account` is only for native Apple, Google or email sessions, not Core. All methods require a configured `DELETION_DATABASE_URL`. Saving or deleting also checks database identity and deletion privileges. An authenticated read can still work if the deletion database is unavailable. Use synthetic accounts only until the identity, retention, provider revocation and deployment reviews are complete. Never log request bodies or authorization headers.
+
+- `GET` returns `accountTerms` (the version and participant-facing notice) and `account` (null until saved). Display that notice before asking for storage permission, separate from sign-in. Only send `acceptAccountStorage: true` on an explicit save. A saved account includes the fields below except the acceptance flag, plus the server's `savedAt` timestamp.
+- `PUT` with JSON (2 KB maximum) records the account after the person explicitly elects to save it. The identity fields are immutable thereafter (`409` if changed); subsequent saves replace the choice snapshot. Missing fields, unknown fields, unknown areas, duplicates, invalid dates or ages outside 18–120 return `400`. No location coordinates, device permissions, assistant names or source content are accepted.
+- `DELETE` erases the authenticated participant through the existing erasure routine, including the profile, sign-in link and every session. No participant ID is accepted as an input. The existing ledger and external erasure limits still apply. `DELETE /v1/session` only signs out.
+
+```json
+{"terms":"account-v1","acceptAccountStorage":true,"firstName":"Pat","lastName":"Lee","birthDate":"1990-04-23","state":"MO","zip":"63130","areas":[],"rewardProgram":false,"preciseLocation":false,"analytics":false}
+```
+
+For edits, include the exact `savedAt` string from the last successful read or save. Missing or stale versions on an existing account return `409`; never automatically replay a stale consent over a newer change. `areas` contains only selected names from `purchases`, `rides`, `assistants`, `places`, `bills`, `merchants`. This is a setup preference, **not** an offer approval or permission to publish a record to Foundry.
 
 ## Endpoints
 
@@ -51,6 +93,8 @@ A decision body is exactly `{"decision":"accept","category":"groceries|transport
 ## Checkout connections
 
 All three routes return `200 {"available":true,"linked":true,"offers":[Offer…]}` on success. The booleans report whether new pairings are enabled and whether the current account has an active link. Up to 100 pending Square offers are included, excluding self-reported shopping quotes. Closing the link does not withdraw an existing offer. Review and decide each offer through its exact ID. The phone refreshes on foreground entry and when opening Inbox, then every 30 seconds while Inbox is active with a linked store.
+
+When APNs registration is configured, the service includes `pushAvailable: true` for the pairing screen. An enrolled account can send the optional `X-Checkout-Device` fingerprint on refresh. With an active destination the response includes `thisPhone`, a boolean indicating whether that specific destination matches. Neither the token nor the fingerprint is returned. The user can explicitly move alerts to a different phone.
 
 Use the exact compact pass body, with no extra fields. Invalid or expired passes can return `400` or `410`. A consumed pass or competing enrollment returns `409`. If the [enrollment key](square-intake.md#pair-a-shopper) is absent, new pairing returns `503`. Never log the pass, bearer token or request body.
 

@@ -3,7 +3,7 @@ import Foundation
 /// In-memory setup. Only the explicit AccountSetup projection can be saved.
 struct Onboarding: Equatable {
     enum Step: CaseIterable {
-        case start, email, code, name, birth, home, location, notifications, picture, choices, review
+        case start, email, code, name, birth, home, picture, choices, review
     }
 
     enum Method: String, CaseIterable {
@@ -14,6 +14,7 @@ struct Onboarding: Equatable {
         case apple
         case google
         case email(String)
+        case returning
     }
 
     enum Permission: String {
@@ -173,13 +174,18 @@ struct Onboarding: Equatable {
         return true
     }
 
+    mutating func markReturning() { signIn = .returning }
+
     func accepts(code: String) -> Bool {
         code.trimmingCharacters(in: .whitespacesAndNewlines) == Self.demoCode
     }
 
     mutating func setName(first: String, last: String) -> Bool {
         let parts = [first, last].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard parts.allSatisfy({ !$0.isEmpty && $0.count <= 60 }) else { return false }
+        guard parts.allSatisfy({ part in
+            part.unicodeScalars.count <= 60 && part.rangeOfCharacter(from: .letters) != nil &&
+                part.range(of: #"^[\p{L}\p{M}\p{Pd} .·’'ʻʼ]+$"#, options: .regularExpression) != nil
+        }) else { return false }
         name = parts.joined(separator: " ")
         return true
     }
@@ -256,6 +262,7 @@ struct Onboarding: Equatable {
         case .apple: add(.account, "Sign-in", "Apple\(label)")
         case .google: add(.account, "Sign-in", "Google\(label)")
         case .email(let email): add(.account, "Sign-in", "Email\(label) · \(email)")
+        case .returning: add(.account, "Sign-in", "Saved session on this iPhone")
         case nil: add(.account, "Sign-in", "None")
         }
         add(.account, "Terms and Privacy Policy", signIn == nil ? "Not shown" : "Shown at sign-up")
@@ -268,9 +275,9 @@ struct Onboarding: Equatable {
         }
         add(.you, "Home", [state, zip].compactMap { $0 }.joined(separator: " ").nonEmpty ?? "Not given")
         add(.permissions, "Location services",
-            location == .allowed ? "Allowed while using the app" : "\(location.rawValue) · Typed ZIP used")
+            location == .notAsked ? "Optional · Set up in Nearby shops" : location == .allowed ? "Allowed while using the app" : "\(location.rawValue) · Typed ZIP used")
         add(.permissions, "Notifications",
-            notifications == .allowed ? "Allowed" : "\(notifications.rawValue) · Offers wait in the inbox")
+            notifications == .notAsked ? "Optional · Offers wait in the inbox" : notifications == .allowed ? "Allowed" : "\(notifications.rawValue) · Offers wait in the inbox")
         for area in LifeArea.allCases {
             add(.sharing, area.title, status(of: area))
         }

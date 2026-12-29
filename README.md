@@ -4,11 +4,13 @@
 
 Molterra’s iPhone app lets people choose which data to contribute. The first pilot asks for a single purchase category for Molterra’s own research. Before deciding, participants see the exact field, who will receive it, how it will be used, how long it will be kept, when the offer expires, and what it pays.
 
-The development pilot uses synthetic offers and simulated USD credits. Merchant events, push delivery, external payouts, and buyer access are later milestones. [Pilot milestones](docs/architecture.md#pilot-decisions-and-evidence)
+The development pilot uses synthetic offers and simulated USD credits. The native account, Square and consent-gated Foundry paths support local testing. Live merchant events and push delivery require provisioning. External payouts and buyer access remain later milestones. [Pilot milestones](docs/architecture.md#pilot-decisions-and-evidence)
 
 [Product overview](docs/product/overview.md) · [Architecture](docs/architecture.md) · [Privacy and security](docs/privacy-security-register.md) · [Team onboarding](docs/onboarding.md)
 
 ## Develop the iPhone app
+
+Open [Connections](docs/ios/consumer-onboarding.md#nearby-shops) to pair a store, choose an iCloud Drive folder or try a reminder when leaving a shop.
 
 Use [Shortcuts on iPhone](docs/ios/shortcut-rules.md) for a reminder after a selected app notification, a booking, a saved screenshot or an assistant session. The guide covers iOS 27 triggers and alternatives for earlier versions.
 

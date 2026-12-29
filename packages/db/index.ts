@@ -7,10 +7,13 @@ import { sweepRetention } from './governance.ts';
 
 export { openDatabase } from './schema.ts';
 export { databaseRoles, migrate } from './migrations.ts';
-export { authenticateSession, closeSession, creditSummary, openSession, purgeExpiredSessions, resolveParticipant, sessionTtlMs } from './participants.ts';
+export {
+  authenticateSession, closeSession, creditSummary, discardEmailCode, emailCodeTtlMs, issueEmailCode, openSession,
+  purgeExpiredSessions, redeemEmailCode, resolveParticipant, sessionTtlMs, signInSessionTtlMs,
+} from './participants.ts';
 export type { ConsumerSession, CreditSummary, VerifiedIdentity } from './participants.ts';
 export type { AnalyticsEvent, ContributionAccessPurpose, Database, PurchaseCategory } from './schema.ts';
-export { eraseParticipant, readContributions, retentionAlerts, retentionStatus, sweepExpiredSessions, sweepRetention, sweepSourceDeliveries } from './governance.ts';
+export { eraseParticipant, readContributions, retentionAlerts, retentionStatus, sweepExpiredSessions, sweepExpiredSignInCodes, sweepRetention, sweepSourceDeliveries } from './governance.ts';
 export type { Erasure, RetentionStatus, RetentionSweep } from './governance.ts';
 
 export interface Offer {
@@ -244,6 +247,10 @@ export async function decideOffer(db: Db, input: OfferDecision): Promise<Offer> 
       await tx.insertInto('contributions').values({ offer_id: offer.id, category: input.category, delete_after: deleteAfter }).execute();
       await tx.insertInto('reward_transfers').values({
         offer_id: offer.id, credit_participant_id: participantId, amount_cents: offer.reward_cents, currency: offer.currency,
+      }).execute();
+      await tx.insertInto('foundry_outbox').values({
+        id: randomUUID(), record_id: offer.id, participant_id: participantId, seq: 1,
+        operation: 'upsert', field: offer.permitted_field,
       }).execute();
       if (analyticsEnabled) await enqueue(tx, offer, ['offer_accepted', 'reward_credited']);
     } else if (analyticsEnabled) {

@@ -18,6 +18,7 @@ private struct Root: View {
     @State private var opening = !ProcessInfo.processInfo.arguments.contains("--still")
     // UI tests of the tabs pass this argument to start past sign-up.
     @State private var signedUp = false
+    @State private var checkedSession = false
 
     var body: some View {
         ZStack {
@@ -31,6 +32,17 @@ private struct Root: View {
             } else {
                 OnboardingFlow(answers: $answers) { signedUp = true }
                     .onAppear { opening = false }
+            }
+        }
+        .onChange(of: scenePhase, initial: true) {
+            guard scenePhase == .active, !checkedSession else { return }
+            checkedSession = true
+            Task {
+                if let restored = await account.resume() {
+                    answers = restored
+                    opening = false
+                    signedUp = true
+                }
             }
         }
         .environmentObject(account)
@@ -110,9 +122,14 @@ private struct ParticipantHome: View {
     @State private var confirmDeletion = false
     @State private var tab = SectionTab.services
     @State private var detail: Detail?
+    #if DEBUG
+    @State private var previewConnections = ProcessInfo.processInfo.arguments.contains("--preview-connections")
+    #endif
     @State private var sourceChat: Onboarding.LifeArea?
     @EnvironmentObject private var reminders: AssistantReminders
     @ObservedObject private var purchaseAlerts = AssistantReminders.purchases
+    @ObservedObject private var nearby = NearbyReminder.shared
+    @State private var showNearby = false
     @State private var decision: DecisionStart?
     @State private var alertSetup = false
     @State private var checkIn = false
@@ -124,7 +141,7 @@ private struct ParticipantHome: View {
 
     private var status: SampleStudy.Status { study.status(at: now) }
 
-    var body: some View {
+    private var tabs: some View {
         TabView(selection: $tab) {
             page("Services") { services }
                 .tabItem { Label("Services", systemImage: "square.grid.2x2") }.tag(SectionTab.services)
@@ -145,6 +162,14 @@ private struct ParticipantHome: View {
                 .tabItem { Label("Privacy", systemImage: "lock") }.tag(SectionTab.privacy)
         }
         .tint(.primary)
+    }
+
+    private var routedTabs: some View {
+        tabs
+        .onChange(of: nearby.review, initial: true) { presentReminder() }
+        .onChange(of: showNearby) { presentReminder() }
+        .sheet(isPresented: $showNearby) { NearbySheet(zip: answers.zip) }
+        .task(id: phase) { if phase == .active { await nearby.refresh() } }
         .onChange(of: reminders.openReview, initial: true) { presentReminder() }
         .onChange(of: purchaseAlerts.openReview, initial: true) { presentReminder() }
         .onChange(of: purchaseAlerts.remoteOffer, initial: true) { presentReminder() }
@@ -166,6 +191,10 @@ private struct ParticipantHome: View {
                 ShoppingSheet(area: area, answers: $answers).presentationDragIndicator(.visible)
             }
         }
+    }
+
+    var body: some View {
+        routedTabs
         .sheet(item: $detail) { item in
             NavigationStack {
                 ScrollView {
@@ -174,7 +203,7 @@ private struct ParticipantHome: View {
                         case .source: source
                         case .policy: PolicyText()
                         case .picture:
-                            Heading("Your sources")
+                            Heading("Connections")
                             LifeAreas(answers: $draft)
                         case .choices:
                             Heading("Privacy choices")
@@ -223,6 +252,15 @@ private struct ParticipantHome: View {
                 }
             }.tint(.primary)
         }
+        #if DEBUG
+        .onAppear {
+            if account.demo && previewConnections {
+                previewConnections = false
+                draft = answers
+                detail = .picture
+            }
+        }
+        #endif
         .task(id: tab) {
             if tab == .inbox { receipts.refresh() }
             if !account.demo && phase == .active { await account.syncStore() }
@@ -293,7 +331,7 @@ private struct ParticipantHome: View {
 
     // Preserve open edits and wait for sign-in and the active sheet to finish.
     private func presentReminder() {
-        guard detail == nil, sourceChat == nil, !account.busy, !alertSetup, decision == nil, !checkIn else { return }
+        guard !showNearby, detail == nil, sourceChat == nil, !account.busy, !alertSetup, decision == nil, !checkIn else { return }
         if let id = purchaseAlerts.remoteOffer {
             tab = .inbox
             account.perform {
@@ -312,6 +350,9 @@ private struct ParticipantHome: View {
                     account.error = "Couldn’t open this checkout. Check your inbox for open offers."
                 }
             }
+        } else if nearby.review {
+            nearby.review = false
+            decision = .nearby
         } else if purchaseAlerts.openReview {
             purchaseAlerts.openReview = false
             if purchaseAlerts.needsInbox { tab = .inbox }
@@ -531,6 +572,9 @@ private struct ParticipantHome: View {
         Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
         assistantRow
         offerRow
+        Row("Receipt reminders", nearby.scheduled ? "One reminder scheduled" : "Choose a shop", "location") {
+            showNearby = true
+        }
         Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
         Row("Privacy policy", "How we handle your data", "hand.raised") { detail = .policy }
         Row("Your sources", answers.picture, "circle.grid.2x2") { draft = answers; detail = .picture }
@@ -543,6 +587,7 @@ private struct ParticipantHome: View {
                     if account.demo {
                         reminders.reset()
                         purchaseAlerts.reset()
+                        nearby.cancel()
                         account.cleanHistory(clear: true)
                     }
                     study = SampleStudy()
@@ -550,6 +595,11 @@ private struct ParticipantHome: View {
                 }
             }
         if !account.demo {
+            if account.profile != nil {
+                Toggle("Stay signed in on this iPhone", isOn: Binding(get: { account.remembered }, set: account.remember))
+                    .tint(.brandGreen)
+                Text("Use the remaining session on this device for up to 30 days.").font(.footnote).foregroundStyle(.secondary)
+            }
             Action("Sign out", secondary: true) {
                 account.perform { try await account.end(erase: false); deleteAccount() }
             }
