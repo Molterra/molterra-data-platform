@@ -5,7 +5,7 @@ import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { dispatchNext } from '../analytics/dispatch.ts';
 import {
-  createOffer, databaseRoles, decideOffer, eraseParticipant, getOffer, migrate, openDatabase, openSession, readContributions, resolveParticipant, sweepExpiredSessions, authenticateSession,
+  createOffer, databaseRoles, decideOffer, eraseParticipant, getOffer, migrate, openDatabase, openSession, readContributions, redeemEmailCode, issueEmailCode, resolveParticipant, sweepExpiredSessions, sweepExpiredSignInCodes, authenticateSession,
   retentionAlerts, retentionStatus, setAnalyticsConsent, StoreError, sweepRetention,
 } from './index.ts';
 import { linkSource, recordPurchase, recordRefund, sourceHealth } from './sources.ts';
@@ -346,12 +346,14 @@ const relationPolicies: Record<string, { app: string; reporting: string; deletio
   contributions: { app: 'INSERT', reporting: '', deletion: '', erasure: 'deleted' },
   reward_transfers: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept' },
   participant_identities: { app: 'INSERT, SELECT', reporting: '', deletion: '', erasure: 'deleted' },
+  account_setup: { app: 'INSERT, SELECT, UPDATE(choices)', reporting: '', deletion: '', erasure: 'cascades on identity deletion' },
   source_links: { app: 'INSERT, SELECT, UPDATE(unlinked_at)', reporting: '', deletion: '', erasure: 'deleted' },
   source_deliveries: { app: 'INSERT, SELECT', reporting: '', deletion: '', erasure: 'no participant data; purged after 7 days' },
   source_purchases: { app: 'INSERT, SELECT, UPDATE(offer_id)', reporting: 'SELECT(timing only)', deletion: '', erasure: 'deleted' },
   offer_withdrawals: { app: 'INSERT, SELECT', reporting: 'SELECT', deletion: '', erasure: 'deleted with the unpaid offer' },
   source_health_counts: { app: 'INSERT, SELECT, UPDATE(count)', reporting: 'SELECT', deletion: '', erasure: 'no participant data' },
   consumer_sessions: { app: 'DELETE, INSERT, SELECT', reporting: '', deletion: '', erasure: 'deleted' },
+  email_sign_in_codes: { app: 'DELETE, INSERT, SELECT, UPDATE(code)', reporting: '', deletion: '', erasure: 'not linked to a participant; keyed digests expire after 10 minutes' },
   analytics_outbox: { app: 'DELETE, INSERT, SELECT, UPDATE(delivery)', reporting: '', deletion: '', erasure: 'deleted' },
   participant_erasures: { app: 'SELECT', reporting: 'SELECT', deletion: '', erasure: 'kept: blocks re-intake' },
   retention_sweeps: { app: '', reporting: 'SELECT', deletion: '', erasure: 'no participant data' },
@@ -360,6 +362,25 @@ const relationPolicies: Record<string, { app: string; reporting: string; deletio
   kysely_migration: { app: '', reporting: '', deletion: '', erasure: 'no participant data' },
   kysely_migration_lock: { app: '', reporting: '', deletion: '', erasure: 'no participant data' },
 };
+
+test('the service role issues and redeems email codes, and the deletion role purges only expired ones', async () => {
+  const address = 'a'.repeat(64);
+  const code = 'c'.repeat(64);
+  assert.equal(await issueEmailCode(app, address, code), true);
+  assert.equal(await issueEmailCode(app, address, 'd'.repeat(64)), false);
+  assert.equal(await redeemEmailCode(app, address, 'd'.repeat(64)), false);
+  await owner.insertInto('email_sign_in_codes').values({ email_digest: 'b'.repeat(64), code_digest: code, attempts_left: 5,
+    sent_at: sql<Date>`clock_timestamp() - interval '11 minutes'`, expires_at: sql<Date>`clock_timestamp() - interval '1 minute'` }).execute();
+  await assert.rejects(deletion.selectFrom('email_sign_in_codes').selectAll().execute(), denied);
+  await assert.rejects(deletion.deleteFrom('email_sign_in_codes').execute(), denied);
+  await assert.rejects(reporting.selectFrom('email_sign_in_codes').selectAll().execute(), denied);
+  assert.equal(await sweepExpiredSignInCodes(deletion), 1n);
+  await assert.rejects(sweepExpiredSignInCodes(app), denied);
+  assert.deepEqual(await owner.selectFrom('email_sign_in_codes').select(['email_digest', 'attempts_left']).execute(),
+    [{ email_digest: address, attempts_left: 4 }]);
+  assert.equal(await redeemEmailCode(app, address, code), true);
+  assert.equal(await redeemEmailCode(app, address, code), false);
+});
 
 test('every relation has a declared role and erasure policy, and roles hold only declared table privileges', async () => {
   const { rows: relations } = await sql<{ name: string }>`
