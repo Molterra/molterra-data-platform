@@ -47,8 +47,20 @@ enum DecisionTopic: String, Codable, CaseIterable {
 
 enum DecisionSource: String, Codable, CaseIterable {
     case chatGPT = "ChatGPT", gemini = "Gemini", claude = "Claude", siri = "Siri"
+    case message = "Messages", wallet = "Wallet", shoppingApp = "Shopping app"
+    case appleModel = "Apple on-device model"
     case search = "Search", social = "Social media", email = "Email", notification = "Notification"
     case receipt = "Receipt", store = "In store", personal = "My note", other = "Other"
+
+    static var editable: [Self] { allCases.filter { $0 != .appleModel } }
+
+    var attribution: String? {
+        switch self {
+        case .appleModel: return "Answer received in Molterra"
+        case .chatGPT, .gemini, .claude, .siri: return "Reported by you"
+        default: return nil
+        }
+    }
 }
 
 struct DecisionDraft: Equatable {
@@ -138,7 +150,7 @@ struct DecisionHistory {
     }
 
     func validate(_ draft: DecisionDraft, at now: Date) throws {
-        guard draft.topic != nil, draft.step != nil else { throw Failure.invalid }
+        guard draft.topic != nil, draft.step != nil, draft.source != .appleModel else { throw Failure.invalid }
         if let fingerprint = draft.fingerprint, entries.contains(where: { $0.fingerprint == fingerprint && $0.expiry > now }) {
             throw Failure.duplicate
         }
@@ -158,6 +170,16 @@ struct DecisionHistory {
         }
         let point = Entry(id: UUID(), saved: now, topic: topic, source: draft.source, step: step,
                           related: draft.related, fingerprint: draft.fingerprint, offer: offer)
+        try replace([point] + entries)
+    }
+
+    // This path requires the result of our own model call. No conversation,
+    // reward, or claim of influence accompanies the saved research step.
+    mutating func saveAnswer(_ answer: DeviceAnswer, at now: Date) throws {
+        try purge(at: now)
+        guard !entries.contains(where: { $0.id == answer.id }) else { throw Failure.duplicate }
+        let point = Entry(id: answer.id, saved: now, topic: answer.topic, source: .appleModel,
+                          step: .research, related: nil, fingerprint: nil, offer: nil)
         try replace([point] + entries)
     }
 

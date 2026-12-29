@@ -36,6 +36,8 @@ The [checkout alert service](ios/offer-alerts.md) owns `checkout_alerts`. Explic
 
 The iPhone owns the [private history](ios/offer-alerts.md#try-the-hotel-example) including optional offer references, local file fingerprints and participant-selected links. These device-only entries are separate from the study. The app removes expired entries on access. Clear from History or delete the active account. The service holds no copy of the private file.
 
+[Shortcut rules](ios/shortcut-rules.md) carry only a fixed label in local iOS notification metadata, cleared on disable or sign-out. The app ignores the label after 24 hours. System notification retention and user-created automations belong to iOS. The user chooses which automations to remove. The existing private source field can record the Apple on-device model after an in-app response and explicit save. External assistant names are self-reported. Prompt and response text live in the question sheet only. No new participant field, tracking event or research permission is introduced.
+
 ### What erasure keeps
 
 These rows survive `erase_participant`. They carry no category, merchant reference or analytics link. Finance and privacy counsel set their retention period under OPEN-07. Until then they are kept.

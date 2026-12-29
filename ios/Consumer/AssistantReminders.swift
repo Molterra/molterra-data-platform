@@ -29,8 +29,44 @@ struct ReviewPurchase: AppIntent {
     }
 }
 
+extension ShortcutRule: AppEnum {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Reminder rule"
+    static var caseDisplayRepresentations: [ShortcutRule: DisplayRepresentation] = [
+        .chatGPT: "Leaving ChatGPT", .gemini: "Leaving Gemini", .claude: "Leaving Claude",
+        .chatGPTStep: "ChatGPT step", .geminiStep: "Gemini step", .claudeStep: "Claude step",
+        .chatGPTAlert: "ChatGPT notification", .geminiAlert: "Gemini notification", .claudeAlert: "Claude notification",
+        .hotelAlert: "Hotel notification", .orderAlert: "Order notification", .rideAlert: "Ride notification",
+        .flightAlert: "Flight notification", .renewalAlert: "Renewal notification", .otherAlert: "Other purchase notification",
+        .screenshot: "Screenshot saved",
+        .bookingEmail: "Hotel email", .receiptEmail: "Receipt email", .message: "Confirmation text",
+        .wallet: "Wallet tap", .shoppingApp: "Leaving a shopping app"
+    ]
+}
+
+struct RemindFromRule: AppIntent {
+    static var title: LocalizedStringResource = "Remind Me After"
+    static var description = IntentDescription("Pick a rule in Shortcuts. Molterra receives only that label and asks you to review it.")
+    @Parameter(title: "Rule") var rule: ShortcutRule
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Remind me after \(\.$rule)")
+    }
+
+    func perform() async throws -> some IntentResult {
+        let reminders = await (rule.purchase ? AssistantReminders.purchases : AssistantReminders.shared)
+        _ = await reminders.send(rule: rule)
+        return .result()
+    }
+}
+
 struct ConsumerShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: RemindFromRule(),
+            phrases: ["Review a reminder with \(.applicationName)"],
+            shortTitle: "Remind Me After",
+            systemImageName: "bell"
+        )
         AppShortcut(
             intent: ReviewPurchase(),
             phrases: ["Review a purchase with \(.applicationName)"],
@@ -106,13 +142,15 @@ final class AssistantReminders: ObservableObject {
     private(set) var receiptID: Data?
     private var fileAlert: String?
     private(set) var needsInbox = false
+    private(set) var openedRule: ShortcutRule?
 
-    func openedLocal(file: String?, checkout: UUID?) {
+    func openedLocal(file: String?, checkout: UUID?, label: String?, delivered: Date) {
         guard enabled else { return }
         if let checkout {
             remoteOffer = checkout
             cancelAlert()
         } else {
+            openedRule = file == nil ? ShortcutRule.resolve(label, purchase: purchase, delivered: delivered, now: Date()) : nil
             needsInbox = file != nil && (fileAlert != file || receiptID == nil)
             if file == nil { receiptID = nil }
             openReview = true
@@ -121,6 +159,7 @@ final class AssistantReminders: ObservableObject {
     @Published var remoteOffer: UUID?
 
     func cancelAlert() {
+        openedRule = nil
         receiptID = nil
         fileAlert = nil
         needsInbox = false
@@ -136,8 +175,10 @@ final class AssistantReminders: ObservableObject {
         lastSubmission = nil
     }
 
-    func send(test: Bool = false, file: LocalReceipt? = nil, offer: ShoppingOffer? = nil) async -> ReminderPolicy.Result {
+    func send(test: Bool = false, file: LocalReceipt? = nil, offer: ShoppingOffer? = nil,
+              rule: ShortcutRule? = nil) async -> ReminderPolicy.Result {
         guard enabled else { return .off }
+        if let rule, rule.purchase != purchase || file != nil || offer != nil { return .failed }
         guard !sending else { return .recent }
         sending = true
         defer { sending = false }
@@ -153,7 +194,14 @@ final class AssistantReminders: ObservableObject {
         let content = UNMutableNotificationContent()
         content.title = ReminderPolicy.title
         content.body = ReminderPolicy.body
-        if purchase {
+        if let rule {
+            content.userInfo["rule"] = rule.rawValue
+            content.title = "Your check-in"
+            content.body = "Want to save a topic privately? You can link a purchase later."
+        }
+        if rule == .screenshot {
+            content.body = "Choose an item to review privately when you’re ready."
+        } else if purchase {
             content.title = offer != nil ? "New checkout offer" : file != nil ? "New receipt to review" : "Did you make a purchase?"
             let amount = SampleStudy.amount(offer?.rewardCents ?? SampleStudy.rewardCents)
             content.body = offer != nil
@@ -252,12 +300,14 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
         let fields = response.notification.request.content.userInfo
         let checkout = (fields["checkoutOffer"] as? String).flatMap(UUID.init(uuidString:))
         let file = fields["receipt"] as? String
+        let label = fields["rule"] as? String
+        let delivered = response.notification.date
         let push = response.notification.request.trigger is UNPushNotificationTrigger
         await MainActor.run {
             if push {
                 if Self.fingerprint != nil, let checkout { AssistantReminders.purchases.remoteOffer = checkout }
             } else {
-                AssistantReminders.target(for: id)?.openedLocal(file: file, checkout: checkout)
+                AssistantReminders.target(for: id)?.openedLocal(file: file, checkout: checkout, label: label, delivered: delivered)
             }
         }
     }

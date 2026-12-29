@@ -22,6 +22,11 @@ final class ParticipantAccount: ObservableObject {
         try history.add(draft, offer: offer, at: Date())
     }
 
+    func saveAnswer(_ answer: DeviceAnswer, session: UUID) throws {
+        guard session == historySession else { throw AccountError.expired }
+        try history.saveAnswer(answer, at: Date())
+    }
+
     func cleanHistory(removing id: UUID? = nil, clear: Bool = false) {
         do {
             if clear { try history.clear() }

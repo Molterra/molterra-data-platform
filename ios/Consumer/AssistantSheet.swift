@@ -13,11 +13,14 @@ struct AssistantSheet: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var size
     @EnvironmentObject private var reminders: AssistantReminders
-    @State private var provider = Onboarding.Assistant.siri
+    @State private var provider = Onboarding.Assistant.chatGPT
+    @State private var byNotification = RuleSteps.hasNotificationTrigger
     @State private var checkingIn = false
     @State private var pending = false
     @State private var status: String?
     @State private var expanded = false
+    @State private var decision: DecisionStart?
+    @State private var asking = false
     private let options: [Onboarding.Assistant] = [.siri, .chatGPT, .gemini, .claude]
 
     var body: some View {
@@ -33,7 +36,7 @@ struct AssistantSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Heading("AI check-ins")
-                    Text(Onboarding.LifeArea.assistants.prompt).font(.title3).tracking(-0.35).lineSpacing(3)
+                    Text("Save what you researched and link it to a purchase later. Your conversations stay private.").font(.title3).tracking(-0.35).lineSpacing(3)
                         .foregroundStyle(Color.explanation).fixedSize(horizontal: false, vertical: true)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: size.isAccessibilitySize ? 2 : 4), spacing: 12) {
                         ForEach(options, id: \.self) { option in
@@ -61,6 +64,10 @@ struct AssistantSheet: View {
                     controls
                     Divider()
                     activity
+                    Button { asking = true } label: {
+                        Label("Ask on this iPhone", systemImage: "iphone").font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                    }.accessibilityIdentifier("askHere")
                     Divider()
                     shortcuts
                 }.padding(.horizontal, 24).padding(.bottom, 24)
@@ -72,29 +79,62 @@ struct AssistantSheet: View {
         .presentationBackground(Color(uiColor: .systemBackground))
         .presentationDetents([.large])
         .task(id: phase) { if phase == .active { await reminders.refresh() } }
-        .onChange(of: reminders.openReview, initial: true) {
-            if reminders.openReview { reminders.openReview = false; checkingIn = true }
-        }
+        .onChange(of: reminders.openReview, initial: true) { openReminder() }
+        .onChange(of: checkingIn) { openReminder() }
+        .onChange(of: asking) { openReminder() }
+        .onChange(of: decision?.id) { openReminder() }
+        .sheet(item: $decision) { DecisionSheet(start: $0) }
+        .sheet(isPresented: $asking) { DeviceQuestionSheet() }
         .sheet(isPresented: $checkingIn) {
             ShoppingSheet(area: .assistants, answers: $answers, afterAI: true)
         }
     }
 
+    private func openReminder() {
+        guard reminders.openReview, !checkingIn, !asking, decision == nil else { return }
+        reminders.openReview = false
+        if let rule = reminders.openedRule { decision = .shortcut(rule) }
+        else { checkingIn = true }
+        reminders.cancelAlert()
+    }
+
+    private var rule: ShortcutRule? {
+        switch provider {
+        case .chatGPT: return byNotification ? .chatGPTAlert : .chatGPT
+        case .gemini: return byNotification ? .geminiAlert : .gemini
+        case .claude: return byNotification ? .claudeAlert : .claude
+        default: return nil
+        }
+    }
+
     @ViewBuilder private var guidance: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if provider == .siri {
-                Text("“Siri, check in with Molterra Data”").font(.headline)
-                Text("Say this after a question to get a reminder. Your Siri conversations stay private.")
-                    .foregroundStyle(Color.explanation)
-            } else {
+            if let rule {
                 Text("After using \(provider.rawValue)").font(.headline)
-                Text("In Shortcuts, tap Automation → App → \(provider.rawValue). Select Is Closed and Run Immediately, then add AI Check-In.")
+                Picker("When to remind me", selection: $byNotification) {
+                    Text("App closed").tag(false)
+                    Text("Notification").tag(true)
+                }.pickerStyle(.segmented)
+                if byNotification {
+                    RuleSteps(trigger: "Notification → \(provider.rawValue). Tap Add Filter and match the title or message of a reply alert", rule: rule)
+                    Text("Only works when \(provider.rawValue) sends a matching alert. You confirm whether it answered.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    RuleSteps(trigger: "App → \(provider.rawValue) → Is Closed", rule: rule)
+                    Text("Switching apps is enough. You confirm whether you got an answer.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Button("Review \(provider.rawValue) now") { decision = .shortcut(rule) }
+                    .font(.headline).frame(minHeight: 44).accessibilityIdentifier("reviewAssistant")
+            } else {
+                Text("“Siri, check in with Molterra Data”").font(.headline)
+                Text("Say this after a question. Siri can start a check-in but can’t forward earlier conversations.")
                     .foregroundStyle(Color.explanation)
-                Text("This runs when you leave the app, even if you didn’t ask anything.")
-                    .font(.footnote).foregroundStyle(.secondary)
             }
             DisclosureGroup("After an answer in Shortcuts", isExpanded: $expanded) {
-                Text("Add AI Check-In after the assistant action in your shortcut. For example, choose Use Model with ChatGPT, then AI Check-In. Pass no text to Molterra.")
+                let model = provider == .siri ? "ChatGPT" : provider.rawValue
+                let action = model == "ChatGPT" ? "Use Model → Extension Model (ChatGPT)" : "a \(model) action that returns text, if available"
+                Text("Create a shortcut with Ask for Input, then \(action). If the result has any value, add Remind Me After → \(model) step. End If, then Show Result with the original answer. Molterra receives only your rule label.")
                     .foregroundStyle(Color.explanation).padding(.top, 6)
             }.font(.subheadline.weight(.medium)).padding(.top, 4)
         }
@@ -121,7 +161,7 @@ struct AssistantSheet: View {
                 Button("Send a test reminder", systemImage: "bell") {
                     pending = true
                     Task {
-                        let result = await reminders.send(test: true)
+                        let result = await reminders.send(test: true, rule: rule)
                         status = result == .ready ? "Sent to iOS. Focus may delay the alert." : "Couldn’t send a reminder. Check notification settings."
                         pending = false
                     }
@@ -129,7 +169,7 @@ struct AssistantSheet: View {
                 if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
             }
             if provider != .siri || expanded { ShortcutsLink().shortcutsLinkStyle(.automaticOutline) }
-            Text("Optional on this iPhone. The action takes no question or answer as input.")
+            Text("Optional on this iPhone. The reminder uses your chosen rule label. No prompt or answer is passed to Molterra.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }
