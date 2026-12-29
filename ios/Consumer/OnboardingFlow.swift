@@ -795,12 +795,15 @@ struct PolicyText: View {
             Text("Only if you choose Save setup, Molterra keeps your legal name, birth date, state, ZIP, source shortcuts, privacy choices and save time for eligibility and setup until account deletion. These records aren’t sent to Foundry. Changes to saved choices are sent when you tap Done.")
             Text("Deleting your account removes your profile and sign-in link. We keep records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
         }
-        Text("Adding shortcuts to Services gives Molterra no access to your other accounts or location. Shopping chat and pictures are processed on this phone and clear when the chat closes.")
+        Text("Adding a shortcut gives Molterra no access to your other accounts or location. Chat and pictures clear when you close the chat. If you choose a receipt folder, this phone checks its files when you return to the app. Disconnect the folder, sign out or quit to clear the local review list.")
+        if !account.demo {
+            Text("Pairing a store saves an opaque link to your account. The store can send a checkout invitation without sharing the receipt. Disconnect to stop new invitations. Existing invitations keep their expiry. Deleting your account removes the link.")
+        }
         if !account.demo {
             Text("When you share a category in shopping chat, Molterra stores it with your account for up to 30 days for purchase research. Approval lets Molterra send the category and consent details to its Foundry workspace for that research. Removing a shortcut doesn’t delete a contribution. Deleting your account removes shared categories too.")
         }
         Text("For the separate sample checkout, an approved category appears on your sample receipt for up to 30 days. Choose Remove category in Privacy at any time. The decision and credit remain until you reset the demo or quit the app.")
-        Text("Connecting a source simulates a checkout. The demo cannot read your purchases, messages or recordings. Disconnecting closes a pending offer.")
+        Text("Connecting the sample store simulates a checkout. The demo cannot read your purchases, messages or recordings. Disconnecting closes a pending offer.")
         Text("If you use TestFlight, Apple handles beta diagnostics and feedback separately. Send questions through TestFlight without including personal information.")
     }
 }

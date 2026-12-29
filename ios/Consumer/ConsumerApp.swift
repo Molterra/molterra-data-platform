@@ -10,6 +10,7 @@ struct ConsumerApp: App {
 
 private struct Root: View {
     @StateObject private var account = ParticipantAccount()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var answers = Onboarding()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -32,6 +33,8 @@ private struct Root: View {
             }
         }
         .environmentObject(account)
+        .environmentObject(account.receipts)
+        .onChange(of: scenePhase) { if scenePhase == .active { account.receipts.refresh() } }
         .disabled(account.busy)
         .overlay { if account.busy { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
         .onOpenURL { _ = GIDSignIn.sharedInstance.handle($0) }
@@ -97,6 +100,7 @@ private enum Detail: String, Identifiable {
 
 private struct ParticipantHome: View {
     @EnvironmentObject private var account: ParticipantAccount
+    @EnvironmentObject private var receipts: ReceiptSync
     @Binding var answers: Onboarding
     @State private var draft = Onboarding()
     let deleteAccount: () -> Void
@@ -191,7 +195,16 @@ private struct ParticipantHome: View {
                 }
             }.tint(.primary)
         }
-        .onChange(of: phase) { _, value in if value == .active { refresh() } }
+        .task(id: tab) {
+            if tab == .inbox { receipts.refresh() }
+            guard !account.demo else { return }
+            repeat {
+                if phase == .active { await account.syncStore() }
+                guard tab == .inbox && account.checkout?.linked == true else { return }
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            } while !Task.isCancelled
+        }
+        .onChange(of: phase) { _, value in if value == .active { refresh(); Task { await account.syncStore() } } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             refresh()
         }
@@ -242,7 +255,7 @@ private struct ParticipantHome: View {
             VStack(spacing: 12) {
                 layout {
                     Tile("Find offers", art: .offer) { tab = .inbox }
-                    Tile(study.linked ? "Your source" : "Link a source", art: .source) { detail = .source }
+                    Tile("Connect", art: .source) { draft = answers; detail = .picture }
                 }
                 layout {
                     Tile("History", art: .history, small: true) { tab = .history }
@@ -252,6 +265,9 @@ private struct ParticipantHome: View {
             }
             Divider()
             Row("Your sources", answers.picture, "bubble.left.and.text.bubble.right") { draft = answers; detail = .picture }
+            if receipts.folder != nil || account.checkout?.linked == true {
+                Row("Receipts to review", String(receipts.files.count + (account.checkout?.offers.count ?? 0)), "tray") { tab = .inbox }
+            }
             if !answers.areas.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Onboarding.LifeArea.allCases.filter { answers.areas[$0] != nil }) { area in
@@ -272,6 +288,7 @@ private struct ParticipantHome: View {
                 Row("Contribution reward", "$0.25 simulated USD credit", "dollarsign.circle") { detail = .study }
                 Divider()
                 Row("Sample checkout", study.linked ? "Linked" : "Try a fictional purchase", "bag") { detail = .source }
+                    .accessibilityIdentifier("sampleCheckout")
                 Divider()
                 Row("Study permissions", "Review what you share", "lock") { tab = .privacy }
             }
@@ -305,6 +322,27 @@ private struct ParticipantHome: View {
     }
 
     @ViewBuilder private var inbox: some View {
+        if !account.demo || receipts.folder != nil {
+            if receipts.folder != nil { ReceiptConnection() }
+            StoreConnection()
+            ReceiptInbox(answers: $answers)
+            if receipts.files.isEmpty && (account.checkout?.offers ?? []).isEmpty {
+                Text("No receipts to review").font(.title2.bold())
+                Text("New checkouts and receipts will appear here.").foregroundStyle(Color.explanation)
+            }
+            Button("Check for new receipts", systemImage: "arrow.clockwise") {
+                receipts.refresh()
+                Task { await account.syncStore() }
+            }.disabled(account.checkingStore || receipts.reading)
+            Row("Your sources", "Choose a folder or review your connections", "folder") { draft = answers; detail = .picture }
+            Divider()
+        }
+        if account.demo || status != .empty {
+            sampleInbox
+        }
+    }
+
+    @ViewBuilder private var sampleInbox: some View {
         switch status {
         case .empty:
             Banner("Inbox", "No offers yet", .offer)
@@ -365,7 +403,7 @@ private struct ParticipantHome: View {
         Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
         Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
         Row("Privacy policy", "How we handle your data", "hand.raised") { detail = .policy }
-        Row("What you share", answers.picture, "circle.grid.2x2") { draft = answers; detail = .picture }
+        Row("Your sources", answers.picture, "circle.grid.2x2") { draft = answers; detail = .picture }
         Row("Privacy choices", "Reward program, precise location, analytics", "checklist") { draft = answers; detail = .choices }
         Row("Sign-up receipt", "Your answers and choices", "doc.plaintext") { detail = .receipt }
         demoNotice

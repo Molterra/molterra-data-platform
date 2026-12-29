@@ -78,11 +78,19 @@ export async function recordPurchase(db: Db, signal: PurchaseSignal): Promise<In
   const subjectRef = ref(signal.subjectRef);
   return db.transaction().execute(async tx => {
     if (!await firstDelivery(tx, source, signal.deliveryRef)) return finish(tx, source, { outcome: 'duplicate', reason: 'delivery' });
-    const link = await tx.selectFrom('source_links').select('participant_id')
+    const link = await tx.selectFrom('source_links').select(['id', 'participant_id'])
       .where('source', '=', source).where('subject_ref', '=', subjectRef).where('unlinked_at', 'is', null)
       .executeTakeFirst();
     // Unlinked shoppers leave no purchase row: only the delivery digest and a counter.
     if (!link) return finish(tx, source, { outcome: 'ignored', reason: 'unlinked' });
+
+    // Order checkout delivery with disconnect. Recheck the exact enrollment
+    // after waiting for the participant lock, including a disconnect/reconnect.
+    await lockParticipant(tx, link.participant_id, false);
+    const active = await tx.selectFrom('source_links').select('id').where('id', '=', link.id)
+      .where('unlinked_at', 'is', null)
+      .where(sql<boolean>`date_trunc('milliseconds', linked_at) <= ${signal.occurredAt}`).executeTakeFirst();
+    if (!active) return finish(tx, source, { outcome: 'ignored', reason: 'unlinked' });
 
     // The purchase row serializes repeated payment updates and a racing refund on its key.
     const claimed = await tx.insertInto('source_purchases')
@@ -143,31 +151,70 @@ export async function recordRefund(db: Db, signal: RefundSignal): Promise<Intake
   });
 }
 
-/** Minimal participant link: the enrollment flow supplies the account and the source's keyed subject reference. */
-export async function linkSource(db: Db, input: { participantId: string; source: Source; subjectRef: string }): Promise<string> {
+interface Enrollment {
+  participantId: string;
+  source: Source;
+  subjectRef: string;
+}
+
+interface Pass {
+  deliveryRef: string;
+  issuedAt: Date;
+  expiresAt: Date;
+}
+
+/** Only the trusted adapter can supply an enrollment. A consumed pass and its
+ * link commit together. Delivery digests outlive the five-minute replay window. */
+export async function linkSource(db: Db, input: Enrollment, pass?: Pass): Promise<string> {
   const subjectRef = ref(input.subjectRef);
-  if (!uuidFormat.test(input.participantId)) throw new StoreError('invalid_input', 'Expected a UUID');
+  const participantId = ref(input.participantId);
   return db.transaction().execute(async tx => {
-    await lockParticipant(tx, input.participantId, true);
-    const existing = await tx.selectFrom('source_links').select(['id', 'participant_id'])
-      .where('source', '=', input.source).where('subject_ref', '=', subjectRef).where('unlinked_at', 'is', null)
-      .forUpdate().executeTakeFirst();
-    if (existing) {
-      if (existing.participant_id !== input.participantId) throw new StoreError('conflict', 'Source subject already linked');
-      return existing.id;
+    await lockParticipant(tx, participantId, !pass);
+    if (pass) {
+      const latest = await tx.selectFrom('source_links').select(['subject_ref', 'unlinked_at'])
+        .where('source', '=', input.source).where('participant_id', '=', participantId)
+        .orderBy('linked_at', 'desc').limit(1).executeTakeFirst();
+      const { now } = await tx.selectNoFrom(sql<Date>`clock_timestamp()`.as('now')).executeTakeFirstOrThrow();
+      if (pass.expiresAt <= now || (latest?.unlinked_at && latest.unlinked_at >= pass.issuedAt)) {
+        throw new StoreError('expired', 'Request a fresh pass');
+      }
+      if (latest && !latest.unlinked_at && latest.subject_ref !== subjectRef) {
+        throw new StoreError('conflict', 'Disconnect the existing checkout first');
+      }
+      if (!await firstDelivery(tx, input.source, pass.deliveryRef)) {
+        throw new StoreError('conflict', 'Pass already used');
+      }
     }
     const id = randomUUID();
-    await tx.insertInto('source_links').values({ id, participant_id: input.participantId, source: input.source, subject_ref: subjectRef }).execute();
-    return id;
+    const inserted = await tx.insertInto('source_links').values({ id, participant_id: participantId, source: input.source, subject_ref: subjectRef })
+      .onConflict(c => c.doNothing()).returning('id').executeTakeFirst();
+    if (inserted) {
+      // The unique enrollment insert waits for any concurrent disconnect.
+      // Invalidate outstanding passes for the same shopper across accounts.
+      if (pass) {
+        const stale = await tx.selectFrom('source_links').select('id').where('source', '=', input.source)
+          .where('subject_ref', '=', subjectRef).where('unlinked_at', '>=', pass.issuedAt).executeTakeFirst();
+        if (stale) throw new StoreError('expired', 'Request a fresh pass');
+      }
+      return inserted.id;
+    }
+    const existing = await tx.selectFrom('source_links').select('id')
+      .where('source', '=', input.source).where('subject_ref', '=', subjectRef)
+      .where('participant_id', '=', participantId).where('unlinked_at', 'is', null).executeTakeFirst();
+    if (!existing) throw new StoreError('conflict', 'Source subject already linked');
+    return existing.id;
   });
 }
 
-/** Disconnect: later purchases from this subject are ignored as unlinked. */
+/** Disconnect stops new deliveries. Prior invitations keep their original expiry. */
 export async function unlinkSource(db: Db, participantId: string, source: Source): Promise<number> {
-  const result = await db.updateTable('source_links').set({ unlinked_at: sql<Date>`clock_timestamp()` })
-    .where('participant_id', '=', participantId).where('source', '=', source).where('unlinked_at', 'is', null)
-    .executeTakeFirst();
-  return Number(result.numUpdatedRows);
+  return db.transaction().execute(async tx => {
+    await lockParticipant(tx, participantId, false);
+    const result = await tx.updateTable('source_links').set({ unlinked_at: sql<Date>`clock_timestamp()` })
+      .where('participant_id', '=', participantId).where('source', '=', source).where('unlinked_at', 'is', null)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows);
+  });
 }
 
 export interface SourceHealth {

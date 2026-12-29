@@ -23,6 +23,9 @@ All requests are from a native client. A request carrying `Origin` or `Sec-Fetch
 | --- | --- | --- |
 | `POST /v1/session` | `Bearer <Core accessToken>` | `201 {"token":"mcs_…","expiresAt":"…"}` |
 | `DELETE /v1/session` | `Bearer <consumer token>` | `204`; the token stops working |
+| `GET /v1/sources/square` | `Bearer <consumer token>`, empty body | Current enrollment availability, active link and pending Square offers |
+| `POST /v1/sources/square` | `Bearer <consumer token>`, JSON `{"pass":"<one-time pass>"}` | Pairs an authenticated shopper using the store pass |
+| `DELETE /v1/sources/square` | `Bearer <consumer token>`, empty body | Stops new offers for this shopper only |
 | `POST /v1/shopping-offer` | `Bearer <consumer token>`, empty body | `200 Offer` issues or recovers a quote without receiving a category |
 | `GET /v1/offers` | `Bearer <consumer token>` | `200 {"offers":[Offer…]}` every pending offer (up to 100) first, then the 50 most recent decided, expired or withdrawn ones |
 | `GET /v1/offers/{offerId}` | `Bearer <consumer token>` | `200 Offer` |
@@ -41,6 +44,12 @@ A decision body is exactly `{"decision":"accept","category":"groceries|transport
 | `410 expired` | The offer expired before the decision. |
 | `410 withdrawn` | The purchase was refunded before the decision. |
 | `415 json_required` | Missing JSON content type on a decision. |
+
+## Checkout connections
+
+All three routes return `200 {"available":true,"linked":true,"offers":[Offer…]}` on success. The booleans report whether new pairings are enabled and whether the current account has an active link. Up to 100 pending Square offers are included, excluding self-reported shopping quotes. Closing the link does not withdraw an existing offer. Review and decide each offer through its exact ID. The phone refreshes on foreground entry and when opening Inbox, then every 30 seconds while Inbox is active with a linked store.
+
+Use the exact compact pass body, with no extra fields. Invalid or expired passes can return `400` or `410`. A consumed pass or competing enrollment returns `409`. If the [enrollment key](square-intake.md#pair-a-shopper) is absent, new pairing returns `503`. Never log the pass, bearer token or request body.
 
 ## Shopping chat
 

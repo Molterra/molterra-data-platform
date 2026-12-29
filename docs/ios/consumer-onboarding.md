@@ -36,13 +36,22 @@ Use the consumer backend from [PR #40](https://github.com/Molterra/molterra-data
 | 6 | Home state and ZIP, typed | State, 5-digit ZIP | United States only; the state decides which privacy law applies. Apple 5.1.1(iv): a typed address is always accepted in place of location. |
 | 7 | Location with a sample street map. **Continue** requests When In Use permission. | Allowed, not allowed or skipped | Apple 5.1.1(iv), 5.1.5 and 5.1.2(i) cover optional location use. **Not now** keeps the typed ZIP and the same rewards. |
 | 8 | Notifications: explanation, then the system prompt | Allowed, not allowed or skipped | Apple 4.5.4 and 5.1.2(i): push is never required and is not used for advertising. **Not now** says offers wait in the inbox. |
-| 9 | Your sources | Six optional shortcuts, shopping chat and a system picture picker | Each + adds one shortcut to Services. Add all affects only shortcuts. A separate review discloses the category, recipient, purpose, retention, expiry and simulated credit before each approval. |
+| 9 | Your sources | Receipt folder, participating store, six optional shortcuts and shopping chat | Each + adds one shortcut to Services. Add all affects only shortcuts. A separate review discloses the category, recipient, purpose, retention, expiry and simulated credit before each approval. |
 | 10 | Privacy choices: three switches, all off | Reward program, precise location, analytics | CCPA 1798.125(b)(3): a financial incentive needs opt-in consent given after a clear description of its terms, revocable at any time, so it is its own box and not part of the Terms. CCPA treats precise geolocation as sensitive personal information and Maryland 14-4707 limits sensitive data to what is strictly necessary, so it has its own box. Analytics is optional and never affects rewards. |
 | 11 | Review: consent receipt grouped by section with **Edit**, a summary screen, then the app | Time of finishing | The person sees every answer and choice before it takes effect and can go back to change it. |
 
 After sign-up, **Privacy** shows the receipt, lets the person change life areas and privacy choices, and has **Delete my account and answers**, which removes saved setup and contributions while retaining accounting evidence and returns to the start screen (Apple 5.1.1(v): account deletion inside the app).
 
 ## Sources and shopping chat
+
+**Services → Connect** returns to the same setup used during onboarding.
+
+- **Sync a receipt folder** opens Files once for all six areas. Choose a dedicated folder on this iPhone or a supported file provider. When the app returns to the foreground or the user opens Inbox, the app checks that folder again. Manual refresh is available. No background mailbox access or vendor login is involved.
+- A scan reads supported top-level PDF, TXT, HEIC, JPEG and PNG files up to 8 MiB each. It reads the first PDF page and shows at most 20 unreviewed receipts per scan. File names, duplicate detection and suggestions are local to this session. Choosing another folder, disconnecting, quitting or signing out ends that session. The review list can reappear if the user selects the same files again later.
+- **Pair a store** uses the [participating checkout](../square-intake.md#pair-a-shopper) and appears when the signed-in service enables enrollment. Scan a private QR on a supported device or paste a pass. The account restores the link separately from setup preferences. Disconnecting stops new checkouts. Earlier offers remain reviewable until expiry. The phone sends no approval on pairing.
+- **Shopping chat** works without a folder or a store. The separate **Sample checkout** runs locally.
+
+Test system picker permissions, changing folders and the [camera availability fallback](https://developer.apple.com/documentation/visionkit/datascannerviewcontroller/isavailable) on a physical iPhone. Use a private synthetic shopper, sandbox QR and signed fixture before enabling a partner.
 
 [Sources.swift](../../ios/Consumer/Sources.swift) shows three bundled examples for each of online orders, rides, paid AI plans, local purchases, subscriptions and in-store shopping. **Add all** and the individual plus buttons change which shortcuts appear in Services. Review saves the six existing area keys with the optional profile. A profile saved previously can be updated from Privacy. Removing a shortcut removes no approved contributions. Each example fills an editable starter. It never initiates third-party sign-in, pulls an account history or implies a merchant agreement.
 
@@ -103,7 +112,7 @@ These marks illustrate fictional examples. They imply no partnership or live int
 
 ## What changed in the build checks
 
-- The app now carries `NSLocationWhenInUseUsageDescription`, needed for the system location prompt. [check-consumer-archive.py](../../ios/check-consumer-archive.py) allows that one key, requires its text to mention the ZIP fallback and still rejects every other `*UsageDescription` key.
+- The [archive check](../../ios/check-consumer-archive.py) permits only the location purpose with a ZIP fallback and the camera purpose for scanning a private store pass. A pasted pass needs no camera access.
 - The app manifest declares linked name, email, user ID, coarse location (ZIP) and other account data for app functionality. It also declares linked purchase history for research with tracking off. See [Apple’s privacy manifest reference](https://developer.apple.com/documentation/bundleresources/describing-data-use-in-privacy-manifests). The archive check verifies this list and the single Google callback scheme. Review SDK disclosures and traffic before beta.
 - Notifications use the local authorization request only. There is no push entitlement and no remote registration.
 
@@ -111,7 +120,7 @@ These marks illustrate fictional examples. They imply no partnership or live int
 
 - **Age category for app stores.** Texas SB 2420 and Utah 13-76-202 put age-category duties on apps. Apple's Declared Age Range API is the intended way to receive the age category; the typed birth date here does not satisfy those laws on its own.
 - Provider configuration and verification on real devices, provider revocation, account linking, secure session restoration and hosted erasure tests.
-- Automatic import from individual provider accounts requires provider agreements, authorization and source-specific filters. The shipped inputs are manual and participant-selected.
+- Automatic import from individual provider accounts requires provider agreements, authorization and source-specific filters. Only a participating Square checkout has a direct pairing path. Other brand examples use selected files or manual input.
 - Gating simulated credit on the reward-program box. The sample offer in the app still credits $0.25 whether or not the box is ticked.
 
 ## Open for counsel

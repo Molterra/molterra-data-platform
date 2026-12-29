@@ -165,6 +165,44 @@ struct AccountAPI {
         let credits: [Credit]
     }
 
+    struct Checkout: Decodable {
+        let available, linked: Bool
+        let offers: [ShoppingOffer]
+    }
+
+    enum CheckoutAction {
+        case refresh, connect(String), disconnect
+    }
+
+    func checkout(_ action: CheckoutAction, token: String) async throws -> Checkout {
+        let method: String
+        var body: Data?
+        switch action {
+        case .refresh: method = "GET"
+        case .connect(let pass):
+            guard pass.utf8.count == 74, pass.range(of: #"^sq1_[a-zA-Z0-9_-]{70}$"#, options: .regularExpression) != nil else {
+                throw AccountError.invalid
+            }
+            method = "POST"
+            body = try JSONEncoder().encode(["pass": pass])
+        case .disconnect: method = "DELETE"
+        }
+        let data = try await call(method, "sources/square", token: token, data: body, status: 200)
+        let result = try decodeStudy(Checkout.self, from: data)
+        let now = Date()
+        for offer in result.offers where offer.expiresAt > now { try offer.check(at: now) }
+        return Checkout(available: result.available, linked: result.linked, offers: result.offers.filter { $0.expiresAt > now })
+    }
+
+    func decline(_ offer: ShoppingOffer, token: String) async throws {
+        try offer.check(at: Date())
+        let path = "offers/" + offer.offerId.uuidString.lowercased() + "/decision"
+        let body = Data(#"{"decision":"decline"}"#.utf8)
+        let response = try await call("POST", path, token: token, data: body, status: 200)
+        let result = try decodeStudy(ShoppingOffer.self, from: response)
+        guard result.status == "declined", result.offerId == offer.offerId else { throw AccountError.unavailable }
+    }
+
     func ledger(token: String) async throws -> Ledger {
         let bytes = try await call("GET", "credits", token: token, status: 200)
         let ledger = try decodeStudy(Ledger.self, from: bytes)

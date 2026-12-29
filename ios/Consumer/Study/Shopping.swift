@@ -61,7 +61,8 @@ struct ShoppingChat {
 }
 
 /// Validate the exact research contract before displaying it or sending a decision.
-struct ShoppingOffer: Decodable, Equatable {
+struct ShoppingOffer: Decodable, Equatable, Identifiable {
+    var id: UUID { offerId }
     struct Terms: Decodable, Equatable {
         let version, recipient, purpose: String
         let retentionDays: Int

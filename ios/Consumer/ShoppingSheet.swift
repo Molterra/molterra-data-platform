@@ -1,11 +1,15 @@
 import PhotosUI
 import SwiftUI
-import Vision
 
 struct ShoppingSheet: View {
     let area: Onboarding.LifeArea
     @Binding var answers: Onboarding
     var generalChat = false
+    var file: LocalReceipt?
+    var checkout: ShoppingOffer?
+    @EnvironmentObject private var receipts: ReceiptSync
+    private var isReview: Bool { file != nil || checkout != nil }
+    private var intro: Bool { !generalChat && !isReview && chat.turns.isEmpty && offer == nil }
     @EnvironmentObject private var account: ParticipantAccount
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
@@ -28,27 +32,59 @@ struct ShoppingSheet: View {
                         Image(systemName: "chevron.left").frame(width: 44, height: 44)
                     }.accessibilityLabel("Edit answer")
                 }
-                Text(offer == nil ? (generalChat ? "Shopping chat" : area.shortTitle) : "Purchase study")
-                    .font(.headline).accessibilityAddTraits(.isHeader)
+                if !intro {
+                    Text(offer != nil || isReview ? "Purchase study" : generalChat ? "Shopping chat" : area.shortTitle)
+                        .font(.headline).accessibilityAddTraits(.isHeader)
+                }
                 Spacer()
-                Button("Done") { dismiss() }.frame(minHeight: 44).fontWeight(.semibold)
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
+                        .frame(width: 32, height: 32).background(Color.tile, in: Circle())
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Done")
             }.padding(.horizontal, 22).padding(.top, 12)
-            Divider()
+            if !intro { Divider() }
             if let offer, let category {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         if shared { receipt(category, offer: offer) } else { review(category, offer: offer) }
                     }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
                 }
+            } else if isReview {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        Heading("What did you buy?")
+                        Text(file?.name ?? "Your paired store sent a checkout. Choose one category to review.")
+                            .foregroundStyle(Color.explanation)
+                        categories
+                        if let checkout {
+                            Button("Decline offer", role: .destructive) {
+                                working = true
+                                Task {
+                                    defer { working = false }
+                                    do { try await account.decline(checkout); dismiss() }
+                                    catch { problem = "Couldn’t confirm the decision. Refresh your inbox." }
+                                }
+                            }.frame(minHeight: 44)
+                        } else if let file {
+                            Button("Skip this receipt") { receipts.finish(file); dismiss() }.frame(minHeight: 44)
+                        }
+                        feedback
+                    }.padding(24)
+                }
             } else {
                 conversation
                 composer
             }
         }
+        .presentationBackground(Color(uiColor: .systemBackground))
+        .presentationDetents(intro && !size.isAccessibilitySize && receipts.folder == nil && !typing
+            ? [.height(640), .large] : [.large])
         .tint(.primary)
         .disabled(working)
         .interactiveDismissDisabled(working)
         .task {
+            if let file, file.choices.count == 1 { category = file.choices[0] }
             guard generalChat else { return }
             await Task.yield()
             typing = true
@@ -60,7 +96,7 @@ struct ShoppingSheet: View {
             defer { scanning = false; self.photo = nil }
             do {
                 guard let bytes = try await photo.loadTransferable(type: Data.self) else { throw AccountError.invalid }
-                let text = try await Self.readPicture(bytes)
+                let text = try await Task.detached(priority: .userInitiated) { try ReceiptFolder.readPicture(bytes) }.value
                 try Task.checkCancellation()
                 respond(text, scan: true)
             } catch {
@@ -69,33 +105,18 @@ struct ShoppingSheet: View {
         }
     }
 
-    /// The picker grants one image. Only the resulting enum can reach the offer API.
-    private nonisolated static func readPicture(_ data: Data) async throws -> String {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 2300
-        ]
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            throw AccountError.invalid
-        }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        return request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ") ?? ""
-    }
-
     private var conversation: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Label("Chat stays on this iPhone", systemImage: "lock.fill")
-                        .font(.footnote.weight(.medium)).foregroundStyle(Color.explanation)
-                    response(area.prompt)
-                    if chat.turns.isEmpty {
-                        starters
+                    if intro {
+                        Heading(area.shortTitle)
+                        Text(area.prompt).font(.title3).tracking(-0.35).lineSpacing(3)
+                            .foregroundStyle(Color.explanation).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        response(generalChat ? "Where do you shop, and what do you usually buy there?" : area.prompt)
                     }
+                    if chat.turns.isEmpty { starters }
                     ForEach(chat.turns) { turn in
                         Text(turn.message)
                             .foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 12)
@@ -108,7 +129,8 @@ struct ShoppingSheet: View {
                     feedback
                     if working { ProgressView("Getting your offer…") }
                 }
-                .padding(22).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24).padding(.top, intro ? 0 : 22).padding(.bottom, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: chat.turns.count) {
@@ -130,47 +152,61 @@ struct ShoppingSheet: View {
     @ViewBuilder private var starters: some View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) :
                                                 AnyLayout(HStackLayout(spacing: 8))
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Start with an example").font(.subheadline).foregroundStyle(Color.explanation)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Tap a logo to start a message").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             layout {
                 ForEach(area.examples) { example in
                     Button {
                         draft = example.starter
                         typing = true
                     } label: {
-                        VStack(spacing: 8) {
-                            BrandMark(brand: example.brand, size: 40)
-                            Text(example.name).font(.footnote.weight(.medium))
-                        }
-                        .padding(.vertical, 14).frame(maxWidth: .infinity)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 15))
-                    }.buttonStyle(.plain).accessibilityHint("Fill in a message you can edit")
+                        let stack = size.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 8))
+                        stack {
+                            BrandMark(brand: example.brand, size: 48)
+                            Text(example.name).font(.subheadline.weight(.medium)).tracking(-0.3)
+                        }.frame(maxWidth: .infinity, alignment: size.isAccessibilitySize ? .leading : .center)
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityHint("Draft a message about this purchase")
                 }
             }
-            Text("Tap a logo to draft a message. You won’t sign in or give Molterra access to that account.")
-                .font(.footnote).foregroundStyle(Color.explanation)
-        }
-        PhotosPicker(selection: $photo, matching: .images) {
-            HStack(spacing: 12) {
-                Image(systemName: "text.viewfinder").font(.title2)
-                Text("Scan a receipt or screenshot").font(.subheadline.weight(.semibold))
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.secondary)
-            }.frame(minHeight: 48).multilineTextAlignment(.leading).contentShape(Rectangle())
-        }.disabled(scanning).accessibilityIdentifier("scanReceipt")
+        }.padding(.vertical, 6)
         if !generalChat {
-            Divider()
-            sourceShortcut
+            VStack(alignment: .leading, spacing: 9) {
+                if area == .merchants { StoreConnection() }
+                ReceiptConnection(primary: true)
+                if receipts.folder == nil {
+                    Text("This iPhone checks your receipt folder when you return, until you quit or sign out.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    ReceiptInbox(answers: $answers)
+                }
+            }
         }
+        VStack(spacing: 0) {
+            PhotosPicker(selection: $photo, matching: .images) {
+                HStack(spacing: 12) {
+                    Image(systemName: "text.viewfinder").font(.title3).frame(width: 24)
+                    Text("Scan a receipt or screenshot").font(.body.weight(.medium))
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.secondary)
+                }.frame(minHeight: 52).multilineTextAlignment(.leading).contentShape(Rectangle())
+            }.disabled(scanning).accessibilityIdentifier("scanReceipt")
+            if !generalChat {
+                Divider()
+                sourceShortcut
+            }
+        }
+        Label("Chat stays on this iPhone", systemImage: "lock.fill")
+            .font(.footnote).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private var sourceShortcut: some View {
         if answers.areas[area] == nil {
             Button { answers.turnOn(area, at: Date()) } label: {
-                Label("Add to my sources", systemImage: "plus.circle").fontWeight(.semibold).frame(minHeight: 44)
+                Label("Add shortcut", systemImage: "plus").fontWeight(.medium).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             }
         } else {
-            Label("Added to my sources", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.medium))
+            Label("Shortcut added", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             if area == .assistants {
                 DisclosureGroup("Assistants I use on this phone") {
                     ForEach(Onboarding.Assistant.allCases, id: \.self) { assistant in
@@ -235,7 +271,7 @@ struct ShoppingSheet: View {
             }
             Action("Review category") { requestOffer() }.disabled(category == nil || scanning || working)
             Text(account.demo ? "This is an offline demo. Nothing will be sent." :
-                    "Review requests an offer. Your words and pictures stay on this phone.")
+                    checkout == nil ? "Your files and messages stay on this iPhone." : "You’ll review the terms before sharing.")
                 .font(.footnote).foregroundStyle(Color.explanation)
         }
     }
@@ -243,6 +279,11 @@ struct ShoppingSheet: View {
     private func requestOffer() {
         guard !working, category != nil else { return }
         typing = false
+        if let checkout {
+            guard checkout.expiresAt > Date() else { problem = "This offer has expired."; return }
+            offer = checkout
+            return
+        }
         working = true
         problem = nil
         Task { @MainActor in
@@ -264,17 +305,14 @@ struct ShoppingSheet: View {
 
     @ViewBuilder private func review(_ choice: PurchaseCategory, offer: ShoppingOffer) -> some View {
         Heading("Share \(choice.title)?")
-        Text(account.demo ? "Try a simulated approval. Nothing leaves your phone." :
-                "This saves one category to your account now, even if you skip saving setup. You also allow Molterra to analyze this category in Foundry.")
-        VStack(spacing: 0) {
-            Fact("Field", "Purchase category · " + choice.title)
-            Fact("Recipient", offer.terms.recipient)
-            Fact("Purpose", offer.terms.purpose)
-            Fact("Retention", "Up to \(offer.terms.retentionDays) days")
-            Fact("Offer expires", offer.expiresAt.formatted(date: .abbreviated, time: .shortened))
-            Fact("Reward", SampleStudy.amount(offer.rewardCents) + " simulated USD")
-        }
-        Text("Your message, picture, store name and amount stay private.").font(.footnote).foregroundStyle(Color.explanation)
+        Text("Molterra would keep your purchase category, **\(choice.title)**, for up to **\(offer.terms.retentionDays) days** to study shopping habits.")
+            .font(.title3).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        Text(account.demo ? "This is a demo. Nothing leaves your iPhone." :
+             "Sharing saves the category to your account now and lets Molterra analyze it in Foundry. Your words, files and store name stay private.")
+            .foregroundStyle(Color.explanation)
+        Divider()
+        Label(SampleStudy.amount(offer.rewardCents) + " simulated USD credit", systemImage: "creditcard")
+        Label("Expires " + offer.expiresAt.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
         feedback
         if working { ProgressView("Saving…") }
         Action(account.demo ? "Try sharing \(choice.title)" : "Share \(choice.title) now") {
@@ -286,6 +324,8 @@ struct ShoppingSheet: View {
                 do {
                     try await account.share(choice, offer: offer)
                     shared = true
+                    if let file { receipts.finish(file) }
+                    if checkout != nil { await account.syncStore() }
                     chat = ShoppingChat()
                     draft = ""
                 } catch AccountError.offerClosed {

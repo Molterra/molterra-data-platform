@@ -41,12 +41,12 @@ struct Onboarding: Equatable {
 
         var prompt: String {
             switch self {
-            case .purchases: return "Tell me about a place you shop and something you buy there often."
-            case .rides: return "How do you usually get around? Tell me about a trip you paid for."
-            case .assistants: return "Do you pay for an AI subscription? Tell me which one. Leave out your chats."
-            case .places: return "What do you buy at a place you often visit? No address needed."
-            case .bills: return "Which subscriptions or bills do you pay for each month?"
-            case .merchants: return "Think of your last trip to a store. What did you buy?"
+            case .purchases: return "See what you order most often, from groceries to a new pair of shoes."
+            case .rides: return "Bring your rides and flights together without sharing routes, fares or addresses."
+            case .assistants: return "Add receipts for your AI subscriptions and keep your conversations private."
+            case .places: return "Tell us what you pick up at your favorite spots without sharing your location."
+            case .bills: return "Add the bills you pay each month, from streaming plans to phone service."
+            case .merchants: return "Pair a participating store or add a receipt from your last shopping trip."
             }
         }
 
@@ -231,14 +231,14 @@ struct Onboarding: Equatable {
 
     var picture: String {
         switch areas.count {
-        case 0: return "No sources added"
-        case 1: return "1 source added"
-        default: return "\(areas.count) sources added"
+        case 0: return "No shortcuts added"
+        case 1: return "1 shortcut added"
+        default: return "\(areas.count) shortcuts added"
         }
     }
 
     func status(of area: LifeArea) -> String {
-        areas[area] == nil ? "Not added" : "Added · Manual entry"
+        areas[area] == nil ? "Not added" : "Shortcut added"
     }
 
     mutating func finish(at now: Date) {

@@ -37,7 +37,7 @@
 
 ### Review notes for this build
 
-> Open Services → Link a source → Connect sample source → Review offer. Choose a category to enable approval, or decline without choosing one. Privacy → Remove category clears an approved category. Privacy → Reset demo starts over. The merchant link, checkout and credits are simulations. No real purchase or payment is involved. This app is separate from Molterra Meeting Notes and has no access to recordings.
+> Open Services → Sample checkout → Connect sample source → Review offer. Choose a category to enable approval, or decline without choosing one. Privacy → Remove category clears an approved category. Privacy → Reset demo starts over. The merchant link, checkout and credits are simulations. No real purchase or payment is involved. This app is separate from Molterra Meeting Notes and has no access to recordings.
 
 ### What to Test
 

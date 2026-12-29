@@ -42,6 +42,13 @@ private final class MockAPI: URLProtocol {
             status = 200
             let state = quote ? "pending" : "accepted"
             body = #"{"offerId":"00000000-0000-4000-8000-000000000123","status":"\#(state)","rewardCents":25,"currency":"USD","simulated":true,"expiresAt":"2099-01-01T12:00:00.000Z","terms":{"version":"purchase-category-v1","recipient":"Molterra","purpose":"First-party purchase category research","retentionDays":30,"fields":["purchase_category"]}}"#
+        case ("POST", "/v1/sources/square"), ("DELETE", "/v1/sources/square"), ("GET", "/v1/sources/square"):
+            let pairing = request.httpMethod == "POST"
+            if pairing {
+                XCTAssertEqual(fields as? [String: String], ["pass": "sq1_" + String(repeating: "A", count: 70)])
+            } else { XCTAssertTrue(data.isEmpty) }
+            status = 200
+            body = #"{"available":true,"linked":\#(pairing),"offers":[]}"#
         case ("GET", "/v1/credits"):
             status = 200
             body = #"{"balanceCents":25,"currency":"USD","simulated":true,"credits":[{"offerId":"00000000-0000-4000-8000-000000000123","amountCents":25,"recordedAt":"2026-12-26T14:25:01.000Z"}]}"#
@@ -108,6 +115,45 @@ final class AccountAPITests: XCTestCase {
         XCTAssertFalse(offer.confirms(offer))
     }
 
+    func testStorePassAndRefreshOnlySendThePassOnPair() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockAPI.self]
+        let api = try AccountAPI(origin: "https://consumer.example", transport: URLSession(configuration: config))
+        let token = "mcs_test"
+        let state = try await api.checkout(.refresh, token: token)
+        XCTAssertFalse(state.linked)
+        do {
+            _ = try await api.checkout(.connect("not a store pass"), token: token)
+            XCTFail("Unexpected pass accepted")
+        } catch AccountError.invalid {}
+        let linked = try await api.checkout(.connect("sq1_" + String(repeating: "A", count: 70)), token: token)
+        XCTAssertTrue(linked.linked)
+        let disconnected = try await api.checkout(.disconnect, token: token)
+        XCTAssertFalse(disconnected.linked)
+    }
+
+    func testReceiptFolderRefreshAndReviewStayLocal() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = root.appendingPathComponent("Receipts")
+        let nested = folder.appendingPathComponent("Nested")
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let outside = root.appendingPathComponent("outside.txt")
+        try Data("Milk".utf8).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("link.txt"), withDestinationURL: outside)
+        try Data("Dining".utf8).write(to: nested.appendingPathComponent("dinner.txt"))
+        try Data("Coffee".utf8).write(to: folder.appendingPathComponent("other.json"))
+        let ride = Data("Uber trip receipt".utf8)
+        try ride.write(to: folder.appendingPathComponent("one.txt"))
+        try ride.write(to: folder.appendingPathComponent("copy.txt"))
+        let first = try await ReceiptFolder.scan(folder, previous: [], reviewed: [])
+        XCTAssertEqual(first.receipts.map(\.choices), [[.transport]])
+        try Data("Apples and bread".utf8).write(to: folder.appendingPathComponent("two.txt"))
+        let next = try await ReceiptFolder.scan(folder, previous: first.receipts, reviewed: Set(first.receipts.map(\.id)))
+        XCTAssertEqual(next.receipts.map(\.choices), [[.groceries]])
+        XCTAssertFalse(try String(data: JSONEncoder().encode(next.receipts[0].choices), encoding: .utf8)!.contains("Apples"))
+    }
+
     func testThreeSignInsAndAccountLifecycle() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockAPI.self]
@@ -141,7 +187,7 @@ final class AccountAPITests: XCTestCase {
         let restored = try setup.restored(for: method)
         XCTAssertEqual(restored.name, "Pat Lee")
         XCTAssertTrue(restored.assistants.isEmpty)
-        XCTAssertEqual(restored.picture, "1 source added")
+        XCTAssertEqual(restored.picture, "1 shortcut added")
         XCTAssertFalse(restored.receipt(demo: false).first!.value.contains("(demo)"))
         try await api.end(token, erase: true)
     }

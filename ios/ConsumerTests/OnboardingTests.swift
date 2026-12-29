@@ -9,7 +9,7 @@ final class OnboardingTests: XCTestCase {
     func testEverythingStartsOff() {
         let answers = Onboarding()
         XCTAssertTrue(answers.areas.isEmpty)
-        XCTAssertEqual(answers.picture, "No sources added")
+        XCTAssertEqual(answers.picture, "No shortcuts added")
         XCTAssertFalse(answers.rewardProgram)
         XCTAssertFalse(answers.preciseLocation)
         XCTAssertFalse(answers.analytics)
@@ -89,13 +89,13 @@ final class OnboardingTests: XCTestCase {
         answers.toggle(.claude)
         answers.toggle(.muse)
         answers.toggle(.muse)
-        XCTAssertEqual(answers.status(of: .assistants), "Added · Manual entry")
+        XCTAssertEqual(answers.status(of: .assistants), "Shortcut added")
         XCTAssertEqual(answers.assistants, [.claude])
-        XCTAssertEqual(answers.picture, "1 source added")
+        XCTAssertEqual(answers.picture, "1 shortcut added")
         XCTAssertEqual(answers.status(of: .purchases), "Not added")
         answers.turnOff(.assistants)
         XCTAssertTrue(answers.assistants.isEmpty)
-        XCTAssertEqual(answers.picture, "No sources added")
+        XCTAssertEqual(answers.picture, "No shortcuts added")
     }
 
     func testReceiptListsEveryAnswerAndChoice() {
@@ -115,7 +115,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(receipt["Home"], "Missouri 63130")
         XCTAssertEqual(receipt["Location services"], "Skipped · Typed ZIP used")
         XCTAssertEqual(receipt["Notifications"], "Not allowed · Offers wait in the inbox")
-        XCTAssertEqual(receipt["Purchases and receipts"], "Added · Manual entry")
+        XCTAssertEqual(receipt["Purchases and receipts"], "Shortcut added")
         XCTAssertEqual(receipt["In-store shopping"], "Not added")
         XCTAssertEqual(receipt["Reward program"], "Joined · $0.25 simulated USD per accepted offer")
         XCTAssertEqual(receipt["Precise location"], "Not agreed")
@@ -130,7 +130,7 @@ final class OnboardingTests: XCTestCase {
         answers.setAllSources(true, at: now.addingTimeInterval(60))
         XCTAssertEqual(answers.areas[.assistants]?.addedAt, now)
         XCTAssertEqual(answers.assistants, [.gemini])
-        XCTAssertEqual(answers.picture, "6 sources added")
+        XCTAssertEqual(answers.picture, "6 shortcuts added")
         XCTAssertFalse(answers.analytics || answers.preciseLocation || answers.rewardProgram)
         XCTAssertEqual(answers.location, .notAsked)
         answers.setAllSources(false, at: now)

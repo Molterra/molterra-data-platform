@@ -22,7 +22,8 @@ require("identity", info["CFBundleIdentifier"], "co.molterra.consumer")
 require("name", info["CFBundleDisplayName"], "Molterra Data")
 require("platform", info["CFBundleSupportedPlatforms"], ["iPhoneOS"])
 require("icon", info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"], "AppIcon")
-# Onboarding shows the When In Use location prompt. No other permission text is allowed.
+# Camera access is requested only when the participant chooses to scan a store pass.
+require("camera purpose", info["NSCameraUsageDescription"], "Scan your store’s pairing code to receive checkout offers.")
 require("location purpose", "ZIP code" in info["NSLocationWhenInUseUsageDescription"], True)
 client = info.get("ConsumerGoogleClientID", "")
 if client and not client.endswith(".apps.googleusercontent.com"):
@@ -35,7 +36,7 @@ if origin:
     if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
         raise SystemExit("Consumer API must be an HTTPS origin")
 for key in info:
-    if (key.endswith("UsageDescription") and key != "NSLocationWhenInUseUsageDescription") or key.startswith("Molterra") or key in {
+    if (key.endswith("UsageDescription") and key not in {"NSCameraUsageDescription", "NSLocationWhenInUseUsageDescription"}) or key.startswith("Molterra") or key in {
         "UIBackgroundModes", "CFBundleDocumentTypes", "NSAppTransportSecurity"
     }:
         raise SystemExit(f"Unexpected {key} in the consumer build")

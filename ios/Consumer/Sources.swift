@@ -60,6 +60,8 @@ struct LifeAreas: View {
         var id: String { area.rawValue }
     }
 
+    @EnvironmentObject private var account: ParticipantAccount
+    @EnvironmentObject private var receipts: ReceiptSync
     @State private var chat: Destination?
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.colorScheme) private var scheme
@@ -70,25 +72,35 @@ struct LifeAreas: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { chat = Destination(area: .purchases, generalChat: true) } label: {
-                VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image("MolterraMark").resizable().frame(width: 28, height: 28)
+                        .clipShape(RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
+                    Text("Where do you shop?").font(.body.weight(.medium)).tracking(-0.3)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 32, height: 32).background(Color.brandGreen, in: Circle())
+                }.padding(.leading, 16).padding(.trailing, 11).padding(.vertical, 11)
+                    .background(Color.tile, in: RoundedRectangle(cornerRadius: 28))
+            }.buttonStyle(.plain).accessibilityIdentifier("shoppingChat")
+                .accessibilityHint("Open shopping chat. You review each category before sharing.")
+            VStack(alignment: .leading, spacing: 0) {
+                if receipts.folder == nil && account.checkout?.available == true && account.checkout?.linked == false
+                    && receipts.note == nil && size <= .large {
                     HStack(spacing: 10) {
-                        Image("MolterraMark").resizable().frame(width: 27, height: 27).clipShape(RoundedRectangle(cornerRadius: 7)).accessibilityHidden(true)
-                        Text("Where do you shop?").font(.headline).tracking(-0.35)
-                    }
-                    HStack {
-                        Text("Tell me what you usually buy…").font(.subheadline).foregroundStyle(Color.black.opacity(0.63))
-                        Spacer(minLength: 4)
-                        Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
-                            .frame(width: 32, height: 32).background(Color.brandGreen, in: Circle())
-                    }
-                    .padding(.leading, 14).padding(.trailing, 7).padding(.vertical, 7)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 23))
+                        ReceiptConnection(compact: true)
+                        StoreConnection(compact: true)
+                    }.padding(.bottom, 8)
+                    StoreRetry()
+                } else {
+                    ReceiptConnection()
+                    StoreConnection()
                 }
-                .multilineTextAlignment(.leading).foregroundStyle(Color.ink)
-                .padding(16).background(Color(red: 0.89, green: 0.95, blue: 0.91), in: RoundedRectangle(cornerRadius: 22))
-            }
-            .buttonStyle(.plain).accessibilityIdentifier("shoppingChat")
-            .accessibilityHint("Open shopping chat. You review each category before sharing.")
+                if receipts.folder == nil {
+                    Text("Choose a receipts folder to check on this iPhone until you quit or sign out.")
+                        .font(.footnote).foregroundStyle(Color.explanation)
+                }
+                ReceiptInbox(answers: $answers)
+            }.padding(.top, 8)
             HStack {
                 Text(answers.picture).font(.subheadline.weight(.medium)).foregroundStyle(Color.explanation)
                     .accessibilityIdentifier("picture")
@@ -98,7 +110,7 @@ struct LifeAreas: View {
                 }
                 .buttonStyle(.plain).font(.subheadline.bold()).foregroundStyle(accent)
                 .frame(minWidth: 58, minHeight: 44)
-            }.padding(.top, 8)
+            }.padding(.top, 4)
             ForEach(Onboarding.LifeArea.allCases) { area in
                 Divider()
                 source(area)
@@ -107,6 +119,7 @@ struct LifeAreas: View {
             Text("Tap a row to chat or scan. Tap + to add a shortcut.")
                 .font(.footnote).foregroundStyle(Color.explanation).padding(.top, 14)
         }
+        .task { await account.syncStore() }
         .sheet(item: $chat) { destination in
             ShoppingSheet(area: destination.area, answers: $answers, generalChat: destination.generalChat)
                 .presentationDragIndicator(.visible)
@@ -124,7 +137,7 @@ struct LifeAreas: View {
                     Text(area.shortTitle).font(.body.weight(.semibold)).tracking(-0.3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 .multilineTextAlignment(.leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityLabel(area.shortTitle)
