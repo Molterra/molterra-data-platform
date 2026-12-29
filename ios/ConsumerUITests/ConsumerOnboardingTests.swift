@@ -20,9 +20,14 @@ final class ConsumerOnboardingTests: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: end)))
             return element.frame != before
         }
-        for _ in 0..<8 {
+        // A floating tab bar can overlap a row even when XCTest reports it as hittable.
+        let tabs = app.tabBars.firstMatch
+        let bottom = tabs.exists ? tabs.frame.minY : CGFloat.infinity
+        // At accessibility sizes the review can span more than eight short drags.
+        // Keep scrolling while the target is moving, then tap its visible center.
+        for _ in 0..<24 {
             let frame = element.frame, bounds = page.frame
-            if element.isHittable && bounds.contains(frame) { break }
+            if element.isHittable && bounds.contains(frame) && frame.maxY <= bottom { break }
             let above = frame.minY < bounds.minY
             if !drag(from: above ? 0.4 : 0.6, to: above ? 0.7 : 0.3) { break }
         }
@@ -35,13 +40,16 @@ final class ConsumerOnboardingTests: XCTestCase {
         // The action bars sit outside the scroll view. Do not drag the page to reach them.
         let pages = app.scrollViews
         let page = pages.element(boundBy: max(0, pages.count - 1))
-        if page.exists && page.buttons.matching(named).firstMatch.exists {
-            reveal(button, in: page)
+        let inPage = page.exists && page.buttons.matching(named).firstMatch.exists
+        if inPage { reveal(button, in: page) }
+        if inPage && button.isHittable && page.frame.contains(button.frame) {
+            // Avoid a second automatic scroll on the last control of a large-type page.
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            button.tap()
         }
-        button.tap()
-        // A closing sheet still covers the page for a moment.
-        if name == "Confirm" || name == "Cancel" {
-            XCTAssertTrue(app.buttons["Confirm"].firstMatch.waitForNonExistence(timeout: 5), name)
+        if name == "Done" || name == "Close" {
+            XCTAssertTrue(button.waitForNonExistence(timeout: 5), name)
         }
     }
 
@@ -190,7 +198,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("Not now")
         see("Know when an offer arrives")
         tap("Not now")
-        see("No areas on")
+        see("No shortcuts added")
         tap("Continue")
         see("Privacy choices")
         tap("Continue")
@@ -258,34 +266,28 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("Continue")
         answerPrompt("Allow", named: "Notifications system prompt")
 
-        see("No areas on")
-        capture("Choose what to share, all off")
-        tap("purchases")
-        see("Collected")
-        capture("Area sheet, terms")
-        tap("Share this area")
-        tap("Create a receipt forwarding address")
-        capture("Area sheet, staged choice")
-        tap("Confirm")
-        XCTAssertEqual(value(of: "purchases"), "On · Create a receipt forwarding address")
+        see("No shortcuts added")
+        capture("Your sources, all off")
+        tap("toggle-purchases")
+        XCTAssertEqual(value(of: "purchases"), "Shortcut added")
+        tap("toggle-assistants")
         tap("assistants")
-        tap("Share this area")
+        tap("Assistants I use on this phone")
         pick("Claude")
         pick("Gemini")
-        tap("Use Molterra AI chat")
-        for name in ["ChatGPT", "Claude", "Gemini", "Muse", "Other"] {
+        for name in ["Siri", "ChatGPT", "Claude", "Gemini", "Muse", "Other"] {
             let expected = ["Claude", "Gemini"].contains(name) ? "1" : "0"
             XCTAssertEqual(app.switches[name].firstMatch.value as? String, expected, name)
         }
         capture("AI assistants")
-        tap("Confirm")
+        tap("Done")
         tap("rides")
-        see("Collected")
+        see("Rides & travel")
         capture("Rides and travel")
-        tap("Cancel")
-        XCTAssertEqual(value(of: "rides"), "Off")
-        see("2 areas on")
-        capture("Choose what to share, two on")
+        tap("Done")
+        XCTAssertEqual(value(of: "rides"), "Not added")
+        see("2 shortcuts added")
+        capture("Your sources, two on")
         tap("Continue")
 
         see("Privacy choices")
@@ -303,8 +305,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         see("Missouri 63130")
         capture("Review")
         app.swipeUp()
-        see("On · Create a receipt forwarding address")
-        see("On · Use Molterra AI chat")
+        see("Shortcut added")
         see("Claude, Gemini")
         capture("Review, what you share")
         app.swipeUp()
@@ -313,13 +314,13 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("Finish setup")
 
         see("You’re set up, Pat")
-        see("2 areas on")
+        see("2 shortcuts added")
         capture("Set up")
         tap("Open Molterra")
         XCTAssertTrue(app.buttons["Find offers"].waitForExistence(timeout: 5))
         capture("Services")
         app.tabBars.buttons["Privacy"].tap()
-        see("Saved category")
+        see("Sample category")
         capture("Privacy")
     }
 
@@ -351,37 +352,45 @@ final class ConsumerOnboardingTests: XCTestCase {
         XCTAssertTrue(app.buttons["Find offers"].waitForExistence(timeout: 5))
     }
 
-    func testAreaSheetChangesNothingUntilConfirmed() {
+    func testSourceShortcutsAndShoppingChat() {
         app.launch()
         signUp(with: "Google")
         home()
         tap("Not now")
         tap("Not now")
-        see("No areas on")
-        tap("assistants")
-        tap("Share this area")
-        pick("ChatGPT")
-        tap("Add the Safari extension")
-        tap("Cancel")
-        XCTAssertEqual(value(of: "assistants"), "Off")
-        see("No areas on")
-        tap("assistants")
-        XCTAssertFalse(app.switches["ChatGPT"].exists)
-        tap("Share this area")
-        pick("Muse")
-        tap("Confirm")
-        XCTAssertEqual(value(of: "assistants"), "On · Not connected yet")
-        see("1 area on")
-        tap("assistants")
-        XCTAssertEqual(app.switches["Muse"].firstMatch.value as? String, "1")
-        tap("Not now")
-        tap("Cancel")
-        XCTAssertEqual(value(of: "assistants"), "On · Not connected yet")
-        tap("assistants")
-        tap("Not now")
-        tap("Confirm")
-        XCTAssertEqual(value(of: "assistants"), "Off")
-        see("No areas on")
+        see("No shortcuts added")
+        capture("Your sources")
+        tap("Add all")
+        see("6 shortcuts added")
+        for area in ["purchases", "rides", "assistants", "places", "bills", "merchants"] {
+            XCTAssertEqual(value(of: area), "Shortcut added")
+        }
+        tap("Remove all")
+        see("No shortcuts added")
+        tap("shoppingChat")
+        XCTAssertTrue(app.buttons["scanReceipt"].firstMatch.waitForExistence(timeout: 5))
+        capture("Shopping chat")
+        tap("Instacart")
+        tap("Send message")
+        XCTAssertTrue(app.buttons["Groceries"].firstMatch.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        capture("Suggestion")
+        tap("Dining")
+        tap("Review category")
+        see("Share Dining?")
+        capture("Category review")
+        tap("Edit answer")
+        tap("Groceries")
+        tap("Review category")
+        tap("Try sharing Groceries")
+        see("Demo complete")
+        tap("Close")
+        see("No shortcuts added")
+        tap("rides")
+        tap("Add shortcut")
+        see("1 shortcut added")
+        XCTAssertEqual(value(of: "rides"), "Shortcut added")
+        tap("toggle-rides")
+        see("No shortcuts added")
     }
 
     func testLargeTypeKeepsEveryStepReachable() {
@@ -405,16 +414,14 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("Not now")
         see("Know when an offer arrives")
         tap("Not now")
-        see("Choose what to share")
+        see("Your sources")
         capture("Large type, chooser")
         tap("assistants")
-        tap("Share this area")
-        XCTAssertTrue(app.buttons["Share this area"].firstMatch.isSelected)
-        XCTAssertTrue(app.switches["Gemini"].firstMatch.waitForExistence(timeout: 5))
+        see("AI check-ins")
+        tap("Add shortcut")
         capture("Large type, area sheet")
-        pick("Gemini")
-        tap("Confirm")
-        XCTAssertEqual(value(of: "assistants"), "On · Not connected yet")
+        tap("Done")
+        XCTAssertEqual(value(of: "assistants"), "Shortcut added")
         tap("Continue")
         see("Privacy choices")
         tap("Continue")
@@ -451,7 +458,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         see("Skipped · Typed ZIP used")
         see("Skipped · Offers wait in the inbox")
         app.swipeUp()
-        see("No areas on")
+        see("No shortcuts added")
         app.swipeUp()
         see("Not joined")
         tap("Finish setup")

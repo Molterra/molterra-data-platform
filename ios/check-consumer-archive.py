@@ -1,5 +1,6 @@
 """Check the consumer sign-in configuration, disclosures and separation from Meeting Notes."""
 
+import json
 import plistlib
 import sys
 from urllib.parse import urlsplit
@@ -22,7 +23,8 @@ require("identity", info["CFBundleIdentifier"], "co.molterra.consumer")
 require("name", info["CFBundleDisplayName"], "Molterra Data")
 require("platform", info["CFBundleSupportedPlatforms"], ["iPhoneOS"])
 require("icon", info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"], "AppIcon")
-# Onboarding shows the When In Use location prompt. No other permission text is allowed.
+# Camera access is requested only when the participant chooses to scan a store pass.
+require("camera purpose", info["NSCameraUsageDescription"], "Scan your store’s pairing code to receive checkout offers.")
 require("location purpose", "ZIP code" in info["NSLocationWhenInUseUsageDescription"], True)
 client = info.get("ConsumerGoogleClientID", "")
 if client and not client.endswith(".apps.googleusercontent.com"):
@@ -35,11 +37,15 @@ if origin:
     if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
         raise SystemExit("Consumer API must be an HTTPS origin")
 for key in info:
-    if (key.endswith("UsageDescription") and key != "NSLocationWhenInUseUsageDescription") or key.startswith("Molterra") or key in {
+    if (key.endswith("UsageDescription") and key not in {"NSCameraUsageDescription", "NSLocationWhenInUseUsageDescription"}) or key.startswith("Molterra") or key in {
         "UIBackgroundModes", "CFBundleDocumentTypes", "NSAppTransportSecurity"
     }:
         raise SystemExit(f"Unexpected {key} in the consumer build")
 
+# The iPhone action must remain callable without receiving any assistant content.
+actions = json.loads((app / "Metadata.appintents/extract.actionsdata").read_bytes())
+require("check-in parameters", actions["actions"]["RemindAfterAI"]["parameters"], [])
+require("check-in shortcut", any(a["actionIdentifier"] == "RemindAfterAI" for a in actions["autoShortcuts"]), True)
 require("privacy manifest", read(app / "PrivacyInfo.xcprivacy"), {
     "NSPrivacyTracking": False,
     "NSPrivacyTrackingDomains": [],
@@ -48,10 +54,16 @@ require("privacy manifest", read(app / "PrivacyInfo.xcprivacy"), {
             "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataType" + kind,
             "NSPrivacyCollectedDataTypeLinked": True,
             "NSPrivacyCollectedDataTypeTracking": False,
-            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+            "NSPrivacyCollectedDataTypePurposes": [
+                "NSPrivacyCollectedDataTypePurposeOther" if kind == "PurchaseHistory"
+                else "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ],
         }
-        for kind in ("Name", "EmailAddress", "UserID", "CoarseLocation", "OtherDataTypes")
+        for kind in ("Name", "EmailAddress", "UserID", "CoarseLocation", "OtherDataTypes", "PurchaseHistory")
     ],
-    "NSPrivacyAccessedAPITypes": [],
+    "NSPrivacyAccessedAPITypes": [{
+        "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+        "NSPrivacyAccessedAPITypeReasons": ["CA92.1"],
+    }],
 })
 print("Verified Molterra Data identity, callback and account privacy settings.")

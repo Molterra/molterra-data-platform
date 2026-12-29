@@ -33,6 +33,60 @@ final class ConsumerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["Approve category"].isEnabled)
     }
 
+    func testAIQuestionNeedsConfirmationWithoutNotificationPermission() {
+        tap("assistantHub")
+        XCTAssertTrue(app.staticTexts["AI check-ins"].waitForExistence(timeout: 5))
+        capture("AI sources")
+        tap("guide-ChatGPT")
+        XCTAssertTrue(app.staticTexts["After using ChatGPT"].waitForExistence(timeout: 5))
+        tap("guide-Gemini")
+        XCTAssertTrue(app.staticTexts["After using Gemini"].waitForExistence(timeout: 5))
+        capture("AI automation")
+        tap("checkInNow")
+        XCTAssertTrue(app.staticTexts["Did AI help you shop?"].waitForExistence(timeout: 5))
+        let review = app.buttons["Review category"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+        capture("AI review")
+        tap("Count my question only")
+        XCTAssertTrue(app.staticTexts["1 question confirmed"].waitForExistence(timeout: 5))
+        capture("Private count")
+        tap("Clear count")
+        XCTAssertTrue(app.staticTexts["1 question confirmed"].waitForNonExistence(timeout: 5))
+        tap("Done")
+        app.tabBars.buttons["Inbox"].tap()
+        tap("questionInbox")
+        tap("Transport")
+        tap("Review category")
+        XCTAssertTrue(app.staticTexts["Share Transport?"].waitForExistence(timeout: 5))
+        capture("AI category terms")
+        tap("Not now")
+        app.tabBars.buttons["Services"].tap()
+        tap("assistantHub")
+        XCTAssertTrue(app.staticTexts["AI check-ins"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["1 question confirmed"].exists)
+    }
+
+    func testReceiptSources() {
+        tap("Connect")
+        XCTAssertTrue(app.buttons["Sync a receipt folder"].waitForExistence(timeout: 5))
+        capture("Receipt sources")
+        tap("rides")
+        XCTAssertTrue(app.staticTexts["Rides & travel"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Choose receipt folder"].exists)
+        XCTAssertTrue(app.buttons["scanReceipt"].exists)
+        capture("Ride connection")
+        tap("Uber")
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
+        tap("Send message")
+        XCTAssertTrue(app.buttons["Transport"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        tap("Review category")
+        XCTAssertTrue(app.staticTexts["Share Transport?"].waitForExistence(timeout: 5))
+        capture("Transport review")
+        tap("Not now")
+        XCTAssertTrue(app.buttons["rides"].waitForExistence(timeout: 5))
+    }
+
     func testApprovalAndRemoval() {
         XCTAssertTrue(app.buttons["Find offers"].waitForExistence(timeout: 5))
         capture("01 Services")
@@ -55,17 +109,17 @@ final class ConsumerFlowTests: XCTestCase {
     }
 
     func testDisconnectAndReset() {
-        tap("Link a source")
+        tap("sampleCheckout")
         tap("Connect sample source")
         app.tabBars.buttons["Services"].tap()
-        tap("Your source")
+        tap("sampleCheckout")
         tap("Disconnect source")
         app.tabBars.buttons["Inbox"].tap()
         XCTAssertTrue(app.staticTexts["Offer withdrawn"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Privacy"].tap()
         tap("Reset demo")
         tap("Reset")
-        XCTAssertTrue(app.buttons["Link a source"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["sampleCheckout"].waitForExistence(timeout: 5))
     }
 
     func testDeclineNeedsNoCategory() {

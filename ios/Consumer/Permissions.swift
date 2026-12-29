@@ -1,8 +1,7 @@
 import CoreLocation
 import UserNotifications
 
-/// Shows the system prompts. The demo records the answer only and never reads a location
-/// or schedules a notification.
+/// Onboarding requests permission only. The optional AI reminder has its own switch.
 final class PermissionPrompts: NSObject, CLLocationManagerDelegate {
     private lazy var manager: CLLocationManager = {
         let manager = CLLocationManager()

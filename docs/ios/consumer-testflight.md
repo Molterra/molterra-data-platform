@@ -37,7 +37,7 @@
 
 ### Review notes for this build
 
-> Open Services → Link a source → Connect sample source → Review offer. Choose a category to enable approval, or decline without choosing one. Privacy → Remove category clears an approved category. Privacy → Reset demo starts over. The merchant link, checkout and credits are simulations. No real purchase or payment is involved. This app is separate from Molterra Meeting Notes and has no access to recordings.
+> Open Services → Sample checkout → Connect sample source → Review offer. Choose a category to enable approval, or decline without choosing one. Privacy → Remove category clears an approved category. Privacy → Reset demo starts over. The merchant link, checkout and credits are simulations. No real purchase or payment is involved. This app is separate from Molterra Meeting Notes and has no access to recordings.
 
 ### What to Test
 
@@ -47,5 +47,6 @@
 
 - **External testers** — Upload a new build through **App Store Connect**. Internal-only builds cannot go to external testers or customers. Supply a beta description, feedback email, review contact and any required access. Submit the first external build for [TestFlight App Review](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/).
 - **Real data** — Meet the [authenticated pilot milestones](../architecture.md#pilot-decisions-and-evidence). Verify consent, withdrawal, expiry and deletion through downstream systems. Publish an accessible privacy policy, reconcile actual traffic with App Privacy disclosures and provide in-app account deletion if accounts can be created. [§5.1](https://developer.apple.com/app-store/review/guidelines/#privacy) limits third-party sharing. Consent alone does not permit licensing app data for independent lab or investment research.
+- **AI check-ins** — Verify the [device checklist](consumer-onboarding.md#ai-check-ins) on a signed iPhone. Confirm zero shortcut input fields, no network activity on invocation and an equivalent Inbox path without notification permission.
 - **Rewards** — Keep credits simulated throughout TestFlight. [§2.2](https://developer.apple.com/app-store/review/guidelines/#beta-testing) prohibits compensating people in exchange for TestFlight distribution. Review the production incentive model and test payout reconciliation separately. Keep notification and tracking permissions optional.
 - **Public release** — Replace the sample with a complete product. Verify review access, support and privacy links, screenshots, age rating, territories and pricing. Select the processed release build, then [submit for App Review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/).

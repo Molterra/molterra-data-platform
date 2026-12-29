@@ -1,6 +1,6 @@
 # Molterra Data sign-up
 
-Sign-up starts on one screen with three ways in, then asks one question per screen with a progress bar and **Back** on every step. Sign-in and optional profile saving require the consumer API. The study, source links and credits are simulations. Code: [OnboardingFlow.swift](../../ios/Consumer/OnboardingFlow.swift), artwork in [Art.swift](../../ios/Consumer/Art.swift), rules and receipt in [Onboarding.swift](../../ios/Consumer/Study/Onboarding.swift).
+Sign-up starts on one screen with three ways in, then asks one question per screen with a progress bar and **Back** on every step. Sign-in and optional profile saving require the consumer API. Shopping chat supports a consented category in the connected pilot. The sample checkout and credits are simulations. Code: [OnboardingFlow.swift](../../ios/Consumer/OnboardingFlow.swift), artwork in [Art.swift](../../ios/Consumer/Art.swift), rules and receipt in [Onboarding.swift](../../ios/Consumer/Study/Onboarding.swift).
 
 This page records the rule each screen was built against. It is an engineering note, not legal advice; the items under [Open for counsel](#open-for-counsel) need a lawyer before real data or money is involved.
 
@@ -22,7 +22,7 @@ Use the consumer backend from [PR #40](https://github.com/Molterra/molterra-data
 - Enable Sign in with Apple on the consumer identifier, refresh signing profiles and set the server audience to `co.molterra.consumer`. Apple supplies an identity token through AuthenticationServices; no contact scopes are requested.
 - Configure a Google iOS OAuth client for that same bundle. Set `CONSUMER_GOOGLE_CLIENT_ID` and `CONSUMER_GOOGLE_SCHEME` (the dot-separated components of the client ID in reverse order). The official Google Sign-In SDK presents the flow and receives the callback. Only the ID token goes to the consumer API. No provider secrets or Foundry tokens belong on the phone.
 - A sign-in creates a pseudonymous account, including when setup is abandoned. Consumer tokens stay in memory. Relaunch requires sign-in using the same method; providers are not linked. Sign out revokes the active session. Deletion uses the authenticated account endpoint and returns to the start only after success. The server retains accounting records separately.
-- On **Review**, read the API's `account-v1` notice and choose **Save setup to my account** or **Continue without saving**. Only explicit save transmits legal name, birth date, state, ZIP, selected area keys and reward, location and analytics choices. Storage is for eligibility and restoring setup until deletion, with no research grant or reward. Subsequent Privacy edits to saved choices commit on Done. Device prompts, simulated routes, assistant names and study content stay local. Neither sign-in nor saving publishes a Foundry event.
+- On **Review**, read the API's `account-v1` notice and choose **Save setup to my account** or **Continue without saving**. Only explicit save transmits legal name, birth date, state, ZIP, selected area keys and reward, location and analytics choices. Storage is for eligibility and restoring setup until deletion, with no research grant or reward. Subsequent Privacy edits to saved choices commit on Done. Device prompts, assistant names, messages and pictures stay local. Neither sign-in nor saving publishes a Foundry event.
 
 ## Screens
 
@@ -36,26 +36,50 @@ Use the consumer backend from [PR #40](https://github.com/Molterra/molterra-data
 | 6 | Home state and ZIP, typed | State, 5-digit ZIP | United States only; the state decides which privacy law applies. Apple 5.1.1(iv): a typed address is always accepted in place of location. |
 | 7 | Location with a sample street map. **Continue** requests When In Use permission. | Allowed, not allowed or skipped | Apple 5.1.1(iv), 5.1.5 and 5.1.2(i) cover optional location use. **Not now** keeps the typed ZIP and the same rewards. |
 | 8 | Notifications: explanation, then the system prompt | Allowed, not allowed or skipped | Apple 4.5.4 and 5.1.2(i): push is never required and is not used for advertising. **Not now** says offers wait in the inbox. |
-| 9 | Choose what to share: six life areas | For each area: on or off, time of consent, chosen connect route; for AI assistants, which ones the person uses | Apple 5.1.1(ii) and 5.1.2(i): separate consent per use. Each tile starts off and opens its own sheet showing what is collected, how, recipient, purpose, retention and the simulated reward. Choices in the sheet are staged: **Confirm** applies them, **Cancel** or swiping the sheet away changes nothing. **Share this area** and **Not now** have equal weight (Maryland 14-4707 and CCPA rules on consent bar designs that steer the answer). |
+| 9 | Your sources | Receipt folder, participating store, six optional shortcuts and shopping chat | Each + adds one shortcut to Services. Add all affects only shortcuts. A separate review discloses the category, recipient, purpose, retention, expiry and simulated credit before each approval. |
 | 10 | Privacy choices: three switches, all off | Reward program, precise location, analytics | CCPA 1798.125(b)(3): a financial incentive needs opt-in consent given after a clear description of its terms, revocable at any time, so it is its own box and not part of the Terms. CCPA treats precise geolocation as sensitive personal information and Maryland 14-4707 limits sensitive data to what is strictly necessary, so it has its own box. Analytics is optional and never affects rewards. |
 | 11 | Review: consent receipt grouped by section with **Edit**, a summary screen, then the app | Time of finishing | The person sees every answer and choice before it takes effect and can go back to change it. |
 
-After sign-up, **Privacy** shows the receipt, lets the person change life areas and privacy choices, and has **Delete my account and answers**, which clears everything and returns to the start screen (Apple 5.1.1(v): account deletion inside the app).
+After sign-up, **Privacy** shows the receipt, lets the person change life areas and privacy choices, and has **Delete my account and answers**, which removes saved setup and contributions while retaining accounting evidence and returns to the start screen (Apple 5.1.1(v): account deletion inside the app).
 
-## Life areas
+## AI check-ins
 
-| Area | Route | Described as collected |
+Open **Services → AI check-ins**. The same screen is under **Your sources → AI assistants** and in Privacy. With a saved profile, **Add shortcut** directly from Services or Privacy saves only the additional area key with the existing setup. In the Connect editor, Done still commits the draft. Without a saved profile the shortcut stays local. Choose **Turn on reminders** to allow a generic local alert on this phone. The onboarding notification permission alone never enables the action. **Send a test reminder** exercises delivery. Open **Inbox → AI check-in** with or without alerts.
+
+| When | Setup | Meaning |
 | --- | --- | --- |
-| Purchases and receipts | Receipt forwarding address | Purchase category |
-| Rides and travel | Forwarded receipts from Uber and similar services | Trip category |
-| AI assistants (ChatGPT, Claude, Gemini, Muse, other) | Safari extension on AI sites, or Molterra's own AI chat | Topic category of a chat the person chooses |
-| Location and places | Location while the app is open | Place category |
-| Subscriptions and bills | Card or bank link | Subscription category |
-| Partner merchants | The existing sample source | Purchase category |
+| After a question asked through a shortcut | In Shortcuts, put **AI Check-In** immediately after the assistant action. For example, on a supported iPhone use [Use Model with ChatGPT](https://support.apple.com/guide/iphone/iph78c41eaf8/ios), then **AI Check-In**. Select the model response explicitly for any subsequent Show Content action. | The shortcut reached this step. The action takes no text or attachments and does not know whether the model answered correctly. |
+| After talking to Siri | Say “Siri, check in with Molterra Data.” | Explicitly runs the [App Shortcut](https://developer.apple.com/documentation/appintents/acceleratingappinteractionswithappintents). Other Siri requests are invisible to the app. |
+| After leaving ChatGPT, Gemini, Claude or another installed app | In Shortcuts create an [App automation](https://support.apple.com/en-euro/guide/shortcuts/apde31e9638b/9.0/ios/26), choose the app, **Is Closed** and **Run Immediately**. Add **AI Check-In**. | A switch away from the app is sufficient. A reminder does not establish that a question was asked. The automation belongs to the device owner. |
 
-Turning an area on records the choice only. No route is built, nothing is collected, and the stored-field rule in [AGENTS.md](../../AGENTS.md) is unchanged: `purchase_category` is still the only field an accepted offer may store. The category wording on the cards is a placeholder for the product and legal owners to settle before any area goes live. Health data is excluded: there is no HealthKit or WHOOP area.
+The [iOS sandbox](https://support.apple.com/guide/security/security-of-runtime-process-sec15bfe098e/web) keeps other apps' activity private. Choosing a logo shows setup instructions. It grants no account access. The [action](../../ios/Consumer/AssistantReminders.swift) requests a [local notification](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app) immediately when both settings allow it. Focus and notification settings affect delivery. It coalesces alerts using one identifier and suppresses repeats within 30 minutes while a recent notification remains visible or the process remembers its last submission. The explicit test bypasses this interval.
 
-The chooser states how many areas are on ("2 areas on"). It carries no total, target, streak or warning.
+A tap opens the category question after setup. Dismissal sends nothing. **Count my question only** increments a visible session total and grants no credit. Choosing to share a purchase category also counts one question after a successful decision. Clear the count from AI check-ins. It disappears on quit, sign-out, reset or deletion. No assistant name, prompt, response, app-use event, timestamp or count enters the participant database, analytics or Foundry. Only the existing approved purchase category and its consent metadata may reach the worker. A prompt itself has no payout. The separate [pilot rules](../ios-sources.md) keep all credits simulated.
+
+The reminder preference is a single app-private device setting. Turning it off removes the local alert. Sign-out, account deletion or demo reset also turns it off. Remove any personal automation separately in Shortcuts. Physical release checks must cover Siri invocation by name, model-action chaining, app switching without asking a question, repeat suppression, locked and unlocked delivery, denied permission, Focus, cold launch, and deletion while a reminder is visible.
+
+## Sources and shopping chat
+
+**Services → Connect** returns to the same setup used during onboarding. When a signed-in shopper pairs a store while Inbox is open, the active Inbox starts checking for new offers every 30 seconds. Switching tabs, leaving the app or disconnecting stops that timer.
+
+- **Sync a receipt folder** opens Files once for all six areas. Choose a dedicated folder on this iPhone or a supported file provider. When the app returns to the foreground or the user opens Inbox, the app checks that folder again. Manual refresh is available. No background mailbox access or vendor login is involved.
+- A scan reads supported top-level PDF, TXT, HEIC, JPEG and PNG files up to 8 MiB each. It reads the first PDF page and shows at most 20 unreviewed receipts per scan. File names, duplicate detection and suggestions are local to this session. Choosing another folder, disconnecting, quitting or signing out ends that session. The review list can reappear if the user selects the same files again later.
+- **Pair a store** uses the [participating checkout](../square-intake.md#pair-a-shopper) and appears when the signed-in service enables enrollment. Scan a private QR on a supported device or paste a pass. The account restores the link separately from setup preferences. Disconnecting stops new checkouts. Earlier offers remain reviewable until expiry. The phone sends no approval on pairing.
+- **Shopping chat** works without a folder or a store. The separate **Sample checkout** runs locally.
+
+Test system picker permissions, changing folders and the [camera availability fallback](https://developer.apple.com/documentation/visionkit/datascannerviewcontroller/isavailable) on a physical iPhone. Use a private synthetic shopper, sandbox QR and signed fixture before enabling a partner.
+
+[Sources.swift](../../ios/Consumer/Sources.swift) shows three bundled examples for each of online orders, rides, AI assistants, local purchases, subscriptions and in-store shopping. **Add all** and the individual plus buttons change which shortcuts appear in Services. Review saves the six existing area keys with the optional profile. A profile saved previously can be updated from Privacy. Removing a shortcut removes no approved contributions. Shopping examples fill editable starters. AI logos select setup instructions. It never initiates third-party sign-in, pulls an account history or implies a merchant agreement.
+
+[ShoppingSheet.swift](../../ios/Consumer/ShoppingSheet.swift) accepts a message or one user-selected picture. Vision reads a downsampled copy locally. [Shopping.swift](../../ios/Consumer/Study/Shopping.swift) suggests categories using whole words and phrases and asks for clarification when there is no single match. The participant can correct a suggestion or choose one of the four categories. No chat, receipt, merchant name, assistant name or OCR result is part of setup, analytics or a server request. Closing the sheet discards its conversation. A scan never echoes OCR text.
+
+**Review category** requests a quote with no body. Only **Share … now** sends the chosen category. This approval is independent of saving setup. **Not now** dismisses the quote without deciding it. The receipt confirms the simulated credit. Connected History loads the participant’s credit ledger separately from the sample checkout. It displays no category values. The offline fixture simulates the steps in memory. An incompatible or unavailable service cannot silently become an offline approval.
+
+### Connected test dependencies
+
+Use synthetic accounts and data. In addition to #40, the service needs the [transactional Foundry outbox from #39](https://github.com/Molterra/molterra-data-platform/pull/39) and its migration. The shopping route is unavailable on a backend missing that support. Deploy and monitor the worker separately before enabling the study. The phone never addresses Foundry and does not claim downstream delivery when the API acknowledges an acceptance.
+
+Verify that signing in and saving shortcuts create no Foundry event. Approve one category twice for the same quote and assert a single transfer and outbox upsert. Check the stream record has only opaque keys, consent metadata and the category. Delete the test account and verify the matching value-free tombstone. See [the endpoint contract](../consumer-api.md#shopping-chat).
 
 ## Artwork and brand marks
 
@@ -104,15 +128,15 @@ These marks illustrate fictional examples. They imply no partnership or live int
 
 ## What changed in the build checks
 
-- The app now carries `NSLocationWhenInUseUsageDescription`, needed for the system location prompt. [check-consumer-archive.py](../../ios/check-consumer-archive.py) allows that one key, requires its text to mention the ZIP fallback and still rejects every other `*UsageDescription` key.
-- The app manifest declares linked name, email, user ID, coarse location (ZIP) and other account data for app functionality, not tracking. The archive check verifies this list and the single Google callback scheme. Review SDK disclosures and traffic before beta.
+- The [archive check](../../ios/check-consumer-archive.py) permits only the location purpose with a ZIP fallback and the camera purpose for scanning a private store pass. A pasted pass needs no camera access.
+- The app manifest declares linked name, email, user ID, coarse location (ZIP) and other account data for app functionality. It also declares linked purchase history for research with tracking off. See [Apple’s privacy manifest reference](https://developer.apple.com/documentation/bundleresources/describing-data-use-in-privacy-manifests). The archive check verifies this list and the single Google callback scheme. Review SDK disclosures and traffic before beta.
 - Notifications use the local authorization request only. There is no push entitlement and no remote registration.
 
 ## Follow-ups, not built
 
 - **Age category for app stores.** Texas SB 2420 and Utah 13-76-202 put age-category duties on apps. Apple's Declared Age Range API is the intended way to receive the age category; the typed birth date here does not satisfy those laws on its own.
 - Provider configuration and verification on real devices, provider revocation, account linking, secure session restoration and hosted erasure tests.
-- Real connect routes for each life area.
+- Automatic import from individual provider accounts requires provider agreements, authorization and source-specific filters. Only a participating Square checkout has a direct pairing path. Other brand examples use selected files or manual input.
 - Gating simulated credit on the reward-program box. The sample offer in the app still credits $0.25 whether or not the box is ticked.
 
 ## Open for counsel

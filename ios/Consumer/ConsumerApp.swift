@@ -3,6 +3,7 @@ import GoogleSignIn
 
 @main
 struct ConsumerApp: App {
+    @UIApplicationDelegateAdaptor(ConsumerAlerts.self) private var alerts
     var body: some Scene {
         WindowGroup { Root() }
     }
@@ -10,6 +11,7 @@ struct ConsumerApp: App {
 
 private struct Root: View {
     @StateObject private var account = ParticipantAccount()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var answers = Onboarding()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -32,6 +34,9 @@ private struct Root: View {
             }
         }
         .environmentObject(account)
+        .environmentObject(account.receipts)
+        .environmentObject(AssistantReminders.shared)
+        .onChange(of: scenePhase) { if scenePhase == .active { account.receipts.refresh() } }
         .disabled(account.busy)
         .overlay { if account.busy { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
         .onOpenURL { _ = GIDSignIn.sharedInstance.handle($0) }
@@ -97,6 +102,7 @@ private enum Detail: String, Identifiable {
 
 private struct ParticipantHome: View {
     @EnvironmentObject private var account: ParticipantAccount
+    @EnvironmentObject private var receipts: ReceiptSync
     @Binding var answers: Onboarding
     @State private var draft = Onboarding()
     let deleteAccount: () -> Void
@@ -104,6 +110,9 @@ private struct ParticipantHome: View {
     @State private var confirmDeletion = false
     @State private var tab = SectionTab.services
     @State private var detail: Detail?
+    @State private var sourceChat: Onboarding.LifeArea?
+    @EnvironmentObject private var reminders: AssistantReminders
+    @State private var checkIn = false
     @State private var confirmRemoval = false
     @State private var confirmReset = false
     @Environment(\.scenePhase) private var phase
@@ -118,12 +127,32 @@ private struct ParticipantHome: View {
                 .tabItem { Label("Services", systemImage: "square.grid.2x2") }.tag(SectionTab.services)
             page("Offers") { inbox }
                 .tabItem { Label("Inbox", systemImage: "tray") }.tag(SectionTab.inbox)
-            page("History") { history }
+            page("History") {
+                if !account.demo && tab == .history { AccountHistory() }
+                if account.demo || status != .empty {
+                    if !account.demo { Text("Sample checkout").font(.title2.bold()) }
+                    history
+                }
+            }
                 .tabItem { Label("History", systemImage: "clock") }.tag(SectionTab.history)
             page("Privacy") { privacy }
                 .tabItem { Label("Privacy", systemImage: "lock") }.tag(SectionTab.privacy)
         }
         .tint(.primary)
+        .onChange(of: reminders.openReview, initial: true) { presentReminder() }
+        .onChange(of: account.busy) { presentReminder() }
+        .onChange(of: detail) { presentReminder() }
+        .onChange(of: sourceChat) { presentReminder() }
+        .sheet(isPresented: $checkIn) {
+            ShoppingSheet(area: .assistants, answers: $answers, afterAI: true)
+        }
+        .sheet(item: $sourceChat) { area in
+            if area == .assistants {
+                AssistantSheet(answers: $answers, saveToProfile: account.profile != nil).presentationDragIndicator(.visible)
+            } else {
+                ShoppingSheet(area: area, answers: $answers).presentationDragIndicator(.visible)
+            }
+        }
         .sheet(item: $detail) { item in
             NavigationStack {
                 ScrollView {
@@ -132,7 +161,7 @@ private struct ParticipantHome: View {
                         case .source: source
                         case .policy: PolicyText()
                         case .picture:
-                            Heading("What you share")
+                            Heading("Your sources")
                             LifeAreas(answers: $draft)
                         case .choices:
                             Heading("Privacy choices")
@@ -181,7 +210,21 @@ private struct ParticipantHome: View {
                 }
             }.tint(.primary)
         }
-        .onChange(of: phase) { _, value in if value == .active { refresh() } }
+        .task(id: tab) {
+            if tab == .inbox { receipts.refresh() }
+            if !account.demo && phase == .active { await account.syncStore() }
+        }
+        // Pairing and foreground refresh can both finish after the tab appears.
+        // Keep the initial load separate so its own result can't cancel it.
+        .task(id: shouldPollStore) {
+            guard shouldPollStore else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                guard shouldPollStore && !Task.isCancelled else { return }
+                await account.syncStore()
+            }
+        }
+        .onChange(of: phase) { _, value in if value == .active { refresh(); Task { await account.syncStore() } } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             refresh()
         }
@@ -215,8 +258,7 @@ private struct ParticipantHome: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
                     Text("Molterra").font(.title3.bold()).tracking(-0.8)
                     Spacer()
-                    Text("Demo").font(.footnote.weight(.semibold)).padding(.horizontal, 12)
-                        .padding(.vertical, 6).background(Color.tile, in: Capsule())
+                    DemoTag()
                 }
                 Heading(title)
                 content()
@@ -226,6 +268,32 @@ private struct ParticipantHome: View {
         }
     }
 
+    private var shouldPollStore: Bool {
+        tab == .inbox && phase == .active && account.checkout?.linked == true
+    }
+
+    // Preserve open edits and wait for sign-in and the active sheet to finish.
+    private func presentReminder() {
+        guard reminders.openReview, detail == nil, sourceChat == nil, !account.busy else { return }
+        reminders.openReview = false
+        checkIn = true
+    }
+
+    private var assistantRow: some View {
+        Button { sourceChat = .assistants } label: {
+            HStack(spacing: 14) {
+                SourceMarks(area: .assistants)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("AI check-ins").font(.headline)
+                    Text(reminders.session.questions > 0 ? reminders.session.summary : "Siri & Shortcuts")
+                        .font(.subheadline).foregroundStyle(Color.explanation)
+                }.multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary)
+            }.frame(minHeight: 50).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier("assistantHub")
+    }
+
     private var services: some View {
         Group {
             let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12))
@@ -233,7 +301,7 @@ private struct ParticipantHome: View {
             VStack(spacing: 12) {
                 layout {
                     Tile("Find offers", art: .offer) { tab = .inbox }
-                    Tile(study.linked ? "Your source" : "Link a source", art: .source) { detail = .source }
+                    Tile("Connect", art: .source) { draft = answers; detail = .picture }
                 }
                 layout {
                     Tile("History", art: .history, small: true) { tab = .history }
@@ -242,11 +310,33 @@ private struct ParticipantHome: View {
                 }
             }
             Divider()
+            assistantRow
+            Divider()
+            Row("Your sources", answers.picture, "bubble.left.and.text.bubble.right") { draft = answers; detail = .picture }
+            if receipts.folder != nil || account.checkout?.linked == true {
+                Row("Receipts to review", String(receipts.files.count + (account.checkout?.offers.count ?? 0)), "tray") { tab = .inbox }
+            }
+            if answers.areas.keys.contains(where: { $0 != .assistants }) {
+                VStack(spacing: 0) {
+                    ForEach(Onboarding.LifeArea.allCases.filter { $0 != .assistants && answers.areas[$0] != nil }) { area in
+                        Divider()
+                        Button { sourceChat = area } label: {
+                            HStack(spacing: 12) {
+                                SourceMarks(area: area)
+                                Text(area.shortTitle).font(.headline).multilineTextAlignment(.leading)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.secondary)
+                            }.frame(minHeight: 58).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityHint("Start a shopping chat")
+                    }
+                }
+            }
             Text("Purchase study").font(.title2.bold()).tracking(-0.6)
             VStack(spacing: 0) {
                 Row("Contribution reward", "$0.25 simulated USD credit", "dollarsign.circle") { detail = .study }
                 Divider()
-                Row("Connected sources", study.linked ? "Sample checkout linked" : "No sources linked", "bag") { detail = .source }
+                Row("Sample checkout", study.linked ? "Linked" : "Try a fictional purchase", "bag") { detail = .source }
+                    .accessibilityIdentifier("sampleCheckout")
                 Divider()
                 Row("Study permissions", "Review what you share", "lock") { tab = .privacy }
             }
@@ -280,6 +370,30 @@ private struct ParticipantHome: View {
     }
 
     @ViewBuilder private var inbox: some View {
+        Row("AI check-in", "Review a purchase after a question", "bubble.left.and.text.bubble.right") {
+            checkIn = true
+        }.accessibilityIdentifier("questionInbox")
+        if !account.demo || receipts.folder != nil {
+            if receipts.folder != nil { ReceiptConnection() }
+            StoreConnection()
+            ReceiptInbox(answers: $answers)
+            if receipts.files.isEmpty && (account.checkout?.offers ?? []).isEmpty {
+                Text("No receipts to review").font(.title2.bold())
+                Text("New checkouts and receipts will appear here.").foregroundStyle(Color.explanation)
+            }
+            Button("Check for new receipts", systemImage: "arrow.clockwise") {
+                receipts.refresh()
+                Task { await account.syncStore() }
+            }.disabled(account.checkingStore || receipts.reading)
+            Row("Your sources", "Choose a folder or review your connections", "folder") { draft = answers; detail = .picture }
+            Divider()
+        }
+        if account.demo || status != .empty {
+            sampleInbox
+        }
+    }
+
+    @ViewBuilder private var sampleInbox: some View {
         switch status {
         case .empty:
             Banner("Inbox", "No offers yet", .offer)
@@ -330,7 +444,7 @@ private struct ParticipantHome: View {
     }
 
     @ViewBuilder private var privacy: some View {
-        Banner("Saved category", study.category(at: now)?.rawValue ?? "None", .privacy)
+        Banner("Sample category", study.category(at: now)?.rawValue ?? "None", .privacy)
         if study.category(at: now) != nil {
             Action("Remove category", secondary: true) { confirmRemoval = true }
                 .confirmationDialog("Remove your sample category?", isPresented: $confirmRemoval, titleVisibility: .visible) {
@@ -338,15 +452,16 @@ private struct ParticipantHome: View {
                 } message: { Text("Your decision and simulated credit stay in History.") }
         }
         Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
+        assistantRow
         Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
         Row("Privacy policy", "How we handle your data", "hand.raised") { detail = .policy }
-        Row("What you share", answers.picture, "circle.grid.2x2") { draft = answers; detail = .picture }
+        Row("Your sources", answers.picture, "circle.grid.2x2") { draft = answers; detail = .picture }
         Row("Privacy choices", "Reward program, precise location, analytics", "checklist") { draft = answers; detail = .choices }
         Row("Sign-up receipt", "Your answers and choices", "doc.plaintext") { detail = .receipt }
         demoNotice
         Action("Reset demo", secondary: true) { confirmReset = true }
             .confirmationDialog("Clear the sample offer, decision and credit?", isPresented: $confirmReset, titleVisibility: .visible) {
-                Button("Reset", role: .destructive) { study = SampleStudy(); tab = .services }
+                Button("Reset", role: .destructive) { reminders.reset(); study = SampleStudy(); tab = .services }
             }
         if !account.demo {
             Action("Sign out", secondary: true) {
@@ -354,10 +469,48 @@ private struct ParticipantHome: View {
             }
         }
         Action("Delete my account and answers", secondary: true) { confirmDeletion = true }
-            .confirmationDialog("Delete your sign-up answers, choices, offer and credit?", isPresented: $confirmDeletion, titleVisibility: .visible) {
+            .confirmationDialog("Delete your account and answers?", isPresented: $confirmDeletion, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     account.perform { try await account.end(erase: true); deleteAccount() }
                 }
-            } message: { Text("This cannot be undone. You return to the start.") }
+            } message: { Text("This removes your setup and shared categories. Molterra keeps required accounting records. This cannot be undone.") }
+    }
+}
+
+/// Fetch when the tab opens. A missing connection must never look like a zero balance.
+private struct AccountHistory: View {
+    @EnvironmentObject private var account: ParticipantAccount
+    @State private var ledger: AccountAPI.Ledger?
+    @State private var problem: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let ledger {
+                Banner("Account credits", SampleStudy.amount(ledger.balanceCents), .history,
+                       footnote: "Simulated USD · No cash value")
+                if ledger.credits.isEmpty {
+                    Text("Credits from categories you share will appear here.")
+                } else {
+                    ForEach(ledger.credits, id: \.offerId) { credit in
+                        Fact(credit.recordedAt.formatted(date: .abbreviated, time: .shortened),
+                             "+" + SampleStudy.amount(credit.amountCents))
+                    }
+                    Text("Credits stay in History after shared categories expire.").font(.footnote)
+                }
+            } else if let problem {
+                Text(problem)
+                Action("Try again", secondary: true) { attempt += 1 }
+            } else {
+                ProgressView("Loading account credits…")
+            }
+        }
+        .task(id: attempt) {
+            problem = nil
+            do { ledger = try await account.ledger() }
+            catch is CancellationError {}
+            catch AccountError.expired { problem = AccountError.expired.localizedDescription }
+            catch { problem = "Couldn’t load account credits." }
+        }
     }
 }

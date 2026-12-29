@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
 import type { Server } from 'node:http';
@@ -8,6 +8,12 @@ import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { createOffer, decideOffer, listOffers, migrate, openDatabase, resolveParticipant } from '../../packages/db/index.ts';
 import type { Database } from '../../packages/db/index.ts';
+import { issueSquarePass, openSquarePass } from '../../packages/sources/pairing.ts';
+import { fixtureConfig, signFixture, squareFixture } from '../../packages/sources/fixtures/index.ts';
+import { readSquareEvent } from '../../packages/sources/square.ts';
+import { recordPurchase } from '../../packages/db/sources.ts';
+import { shoppingOffer } from './shopping.ts';
+import { databaseRoles, eraseParticipant } from '../../packages/db/index.ts';
 import { coreApiOrigin, coreVerifier } from './core-identity.ts';
 import type { CoreVerification } from './core-identity.ts';
 import { createConsumerServer, parseDecision } from './server.ts';
@@ -22,6 +28,7 @@ let server: Server;
 let port = 0;
 // Stands in for Core: maps an access token to the Core user it belongs to.
 const coreUsers = new Map<string, string>();
+const squareKey = randomBytes(32);
 let coreDown = false;
 const coreCalls: string[] = [];
 
@@ -32,7 +39,7 @@ before(async () => {
   db = openDatabase(connection.toString());
   await migrate(db);
   server = createConsumerServer({
-    db, verifyCore: async (token): Promise<CoreVerification> => {
+    db, squareKey, verifyCore: async (token): Promise<CoreVerification> => {
       coreCalls.push(token);
       if (coreDown) return { ok: false, reason: 'unavailable' };
       const subject = coreUsers.get(token);
@@ -257,4 +264,114 @@ test('the Core verifier asks Core /me and trusts only its user ID', async () => 
   for (const value of ['http://api.molterra.co', 'https://api.molterra.co/v1', 'https://user:pw@api.molterra.co', 'https://api.molterra.co/?x=1', 'ftp://x']) {
     assert.throws(() => coreApiOrigin(value), value);
   }
+});
+
+test('shopping review is bodyless, session scoped and requires the Foundry writer', async () => {
+  const path = '/v1/shopping-offer';
+  coreUsers.set('shopping-api', randomUUID());
+  const token = await signIn('shopping-api');
+  assert.equal((await call('POST', path)).status, 401);
+  assert.equal((await call('GET', path, json(token))).status, 405);
+  assert.equal((await call('POST', path, json(token), '{"message":"private"}')).status, 400);
+  assert.equal((await call('POST', path, json(token), '{"category":"dining"}')).status, 400);
+  const quote = await call('POST', path, json(token));
+  if (!('foundrySync' in databaseRoles)) {
+    assert.deepEqual(quote.json, { error: 'study_unavailable' });
+    assert.equal(quote.status, 503);
+    assert.deepEqual((await call('GET', '/v1/offers', json(token))).json.offers, []);
+    return;
+  }
+  assert.equal(quote.status, 200);
+  assert.equal(quote.json.status, 'pending');
+  assert.deepEqual(quote.json.terms.fields, ['purchase_category']);
+  const id = quote.json.offerId;
+  const approve = () => call('POST', '/v1/offers/' + id + '/decision', json(token), '{"decision":"accept","category":"groceries"}');
+  const operations = async () => (await sql<{ operation: string }>`
+    SELECT operation FROM foundry_outbox WHERE record_id = ${id} ORDER BY seq`.execute(db)).rows.map(row => row.operation);
+  assert.deepEqual(await operations(), []);
+  for (const result of await Promise.all([approve(), approve()])) assert.equal(result.status, 200);
+  assert.deepEqual(await operations(), ['upsert']);
+  await eraseParticipant(db, await resolveParticipant(db, { issuer, subject: coreUsers.get('shopping-api')! }));
+  assert.deepEqual(await operations(), ['upsert', 'delete']);
+});
+
+test('a shopping quote survives retries across devices, keeps accounts separate and bounds simulated rewards', async () => {
+  const subject = randomUUID();
+  coreUsers.set('shopping-a', subject);
+  coreUsers.set('shopping-b', randomUUID());
+  const alice = await signIn('shopping-a'), bob = await signIn('shopping-b');
+  const participantId = await resolveParticipant(db, { issuer, subject });
+  // Pin one future study day so a UTC midnight during the suite cannot split the window.
+  const studyDay = new Date('2099-01-01T12:00:00Z');
+  const quote = () => shoppingOffer(db, participantId, studyDay);
+  const first = await quote();
+  const concurrent = await Promise.all(Array.from({ length: 6 }, quote));
+  assert.ok(concurrent.every(o => o.id === first.id && o.status === 'pending'));
+  assert.equal(first.expiresAt.toISOString(), '2099-01-02T00:00:00.000Z');
+  assert.equal((await call('GET', '/v1/credits', json(alice))).json.balanceCents, 0);
+  const body = '{"decision":"accept","category":"transport"}';
+  const path = '/v1/offers/' + first.id + '/decision';
+  assert.equal((await call('POST', path, json(bob), body)).status, 404);
+  assert.equal((await call('POST', path, json(alice), body)).json.status, 'accepted');
+  assert.equal((await call('POST', path, json(alice), body)).json.status, 'accepted');
+  assert.equal((await call('GET', '/v1/credits', json(alice))).json.balanceCents, 25);
+  for (let i = 1; i < 6; i++) {
+    const next = await quote();
+    assert.notEqual(next.id, first.id);
+    await decideOffer(db, { participantId, offerId: next.id, decision: 'decline' });
+  }
+  await assert.rejects(quote(), { code: 'expired' });
+  const nextDay = await shoppingOffer(db, participantId, first.expiresAt);
+  assert.equal(nextDay.status, 'pending');
+  assert.equal(nextDay.expiresAt.toISOString(), '2099-01-03T00:00:00.000Z');
+  assert.equal((await call('GET', '/v1/credits', json(alice))).json.balanceCents, 25);
+});
+
+test('a verified pass pairs one signed-in shopper, syncs only their checkout and cannot be replayed', async () => {
+  const subject = randomUUID(), customerId = randomUUID();
+  coreUsers.set('pass-a', subject);
+  coreUsers.set('pass-b', randomUUID());
+  const a = json(await signIn('pass-a')), b = json(await signIn('pass-b'));
+  const path = '/v1/sources/square';
+  const pass = issueSquarePass(fixtureConfig, customerId, squareKey);
+  const connect = (headers: typeof a, value = pass) => call('POST', path, headers, JSON.stringify({ pass: value }));
+  assert.equal(openSquarePass(pass, randomBytes(32)), null);
+  assert.equal(openSquarePass(pass, squareKey, Date.now() + 300_000), null);
+  assert.equal((await connect(json('unknown'))).status, 401);
+  assert.equal((await connect(a, customerId)).status, 400);
+  assert.equal((await connect(a, pass.slice(0, 10) + (pass[10] === 'x' ? 'y' : 'x') + pass.slice(11))).status, 400);
+  assert.equal((await call('POST', path, a, JSON.stringify({ pass, customerId }))).status, 400);
+  assert.equal((await connect(a, issueSquarePass(fixtureConfig, customerId, squareKey, Date.now() - 400_000))).status, 400);
+  assert.deepEqual((await call('GET', path, a)).json, { available: true, linked: false, offers: [] });
+  const secondPass = issueSquarePass(fixtureConfig, customerId, squareKey);
+  const attempts = await Promise.all([connect(a), connect(a)]);
+  assert.deepEqual(attempts.map(r => r.status).sort(), [200,409]);
+  assert.equal((await connect(b)).status, 409);
+  assert.equal((await connect(b, issueSquarePass(fixtureConfig, customerId, squareKey))).status, 409);
+  assert.equal((await connect(a, issueSquarePass(fixtureConfig, randomUUID(), squareKey))).status, 409);
+  const checkout = async (createdAt = new Date()) => {
+    const raw = squareFixture('square-payment-completed', { eventId: randomUUID(), customerId, paymentId: randomUUID(), createdAt });
+    const signal = readSquareEvent(fixtureConfig, raw, signFixture(raw), new Date());
+    assert.ok(signal.kind === 'purchase');
+    return recordPurchase(db, { ...signal, source: 'square', rewardCents: 25, offerTtlMs: 3600000 });
+  };
+  assert.equal((await checkout(new Date(Date.now() - 10000))).reason, 'unlinked');
+  const receipt = await checkout();
+  assert.ok(receipt.reason === 'offer_created' && receipt.outcome === 'accepted');
+  await offerFor(subject);
+  const synced = await call('GET', path, json(await signIn('pass-a')));
+  assert.equal(synced.json.linked, true);
+  assert.deepEqual(synced.json.offers.map((o: any) => o.offerId), [receipt.offerId]);
+  assert.ok(!synced.raw.includes(pass) && !synced.raw.includes(customerId) && !synced.raw.includes(subject));
+  assert.deepEqual((await call('GET', path, b)).json, { available: true, linked: false, offers: [] });
+  assert.equal((await call('GET','/v1/credits',a)).json.balanceCents, 0);
+  assert.equal((await call('DELETE', path, b)).json.linked, false);
+  assert.equal((await call('GET', path, a)).json.linked, true);
+  assert.equal((await call('DELETE', path, a)).json.linked, false);
+  assert.equal((await checkout()).reason, 'unlinked');
+  assert.notEqual((await connect(a)).status, 200);
+  assert.equal((await connect(b, secondPass)).status, 410);
+  assert.equal((await connect(b)).status, 409);
+  assert.equal((await call('POST', '/v1/offers/'+receipt.offerId+'/decision',a,'{"decision":"decline"}')).status,200);
+  assert.deepEqual((await call('GET',path,a)).json.offers, []);
 });

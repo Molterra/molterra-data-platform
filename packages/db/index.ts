@@ -180,13 +180,17 @@ export async function getOffer(db: Db, participantId: string, offerId: string): 
 }
 
 /** The participant's inbox: every pending offer (up to `pendingLimit`), then the most recent decided, expired or withdrawn ones. */
-export async function listOffers(db: Db, participantId: string, historyLimit = 50, pendingLimit = 100): Promise<Offer[]> {
+export async function listOffers(db: Db, participantId: string, historyLimit = 50, pendingLimit = 100, source?: 'square'): Promise<Offer[]> {
   const owned = db.selectFrom('offers')
     .leftJoin('offer_decisions', 'offer_decisions.offer_id', 'offers.id')
     .leftJoin('offer_withdrawals', 'offer_withdrawals.offer_id', 'offers.id')
     .selectAll('offers').select(['offer_decisions.decision', 'offer_withdrawals.withdrawn_at as withdrawn'])
     .select(eb => eb('offers.expires_at', '<=', sql<Date>`statement_timestamp()`).as('expired'))
-    .where('offers.participant_id', '=', uuid(participantId));
+    .where('offers.participant_id', '=', uuid(participantId))
+    .$if(source === 'square', query => query.where(eb => eb.exists(
+      eb.selectFrom('source_purchases').select('offer_id').whereRef('source_purchases.offer_id', '=', 'offers.id')
+        .where('source', '=', 'square')
+    )));
   const open = sql<boolean>`offer_decisions.decision IS NULL AND offer_withdrawals.offer_id IS NULL AND offers.expires_at > statement_timestamp()`;
   const [pending, history] = await Promise.all([
     owned.where(open).orderBy('offers.created_at', 'desc').orderBy('offers.id').limit(pendingLimit).execute(),

@@ -8,7 +8,54 @@ final class ParticipantAccount: ObservableObject {
     @Published var error: String?
     @Published private(set) var notice = ""
     @Published private(set) var profile: AccountSetup?
+    let receipts = ReceiptSync()
+    @Published private(set) var checkout: AccountAPI.Checkout?
+    @Published private(set) var checkingStore = false
+    @Published private(set) var pairing = false
+    private var storeRequest = UUID()
+    @Published private(set) var storeProblem: String?
     private var token: String?
+
+    func syncStore(_ action: AccountAPI.CheckoutAction = .refresh) async {
+        guard !pairing, let api, let session = token else { return }
+        if case .refresh = action {
+            guard !checkingStore else { return }
+        } else {
+            // A foreground refresh after a camera permission prompt may still
+            // be in flight. The user's pairing action takes precedence.
+            pairing = true
+        }
+        let request = UUID()
+        storeRequest = request
+        checkingStore = true
+        defer {
+            if session == token && request == storeRequest {
+                checkingStore = false
+                pairing = false
+            }
+        }
+        storeProblem = nil
+        do {
+            let result = try await api.checkout(action, token: session)
+            guard session == token, request == storeRequest else { return }
+            checkout = result
+        } catch {
+            guard session == token, request == storeRequest, !Task.isCancelled else { return }
+            switch error {
+            case AccountError.expired: storeProblem = AccountError.expired.localizedDescription
+            case AccountError.invalid, AccountError.conflict, AccountError.offerClosed:
+                storeProblem = "This pass is invalid, used or expired. Ask the store for a new one."
+            default: storeProblem = "Couldn’t check the store connection. Refresh to check its status."
+            }
+        }
+    }
+
+    func decline(_ offer: ShoppingOffer) async throws {
+        guard let api, let token else { throw AccountError.expired }
+        try await api.decline(offer, token: token)
+        await syncStore()
+    }
+
     private let api: AccountAPI?
     let demo: Bool
 
@@ -71,7 +118,29 @@ final class ParticipantAccount: ObservableObject {
         guard let api, let token else { throw AccountError.expired }
         var update = setup
         update.savedAt = profile?.savedAt
-        profile = try await api.save(update, token: token)
+        let result = try await api.save(update, token: token)
+        guard self.token == token else { throw CancellationError() }
+        profile = result
+    }
+
+    func ledger() async throws -> AccountAPI.Ledger {
+        guard let api, let token else { throw AccountError.expired }
+        let result = try await api.ledger(token: token)
+        guard token == self.token else { throw CancellationError() }
+        return result
+    }
+
+    func shoppingOffer() async throws -> ShoppingOffer {
+        if demo { return .sample() }
+        guard let api, let token else { throw AccountError.expired }
+        return try await api.shoppingOffer(token: token)
+    }
+
+    func share(_ category: PurchaseCategory, offer: ShoppingOffer) async throws {
+        try offer.check(at: Date())
+        if demo { return }
+        guard let api, let token else { throw AccountError.expired }
+        try await api.share(category, offer: offer, token: token)
     }
 
     func end(erase: Bool) async throws {
@@ -81,6 +150,12 @@ final class ParticipantAccount: ObservableObject {
         } else if erase && !demo {
             throw AccountError.expired
         }
+        AssistantReminders.shared.reset()
+        receipts.disconnect()
+        checkout = nil
+        pairing = false
+        checkingStore = false
+        storeProblem = nil
         token = nil
         notice = ""
         profile = nil

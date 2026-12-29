@@ -22,6 +22,12 @@ struct AccountSetup: Codable, Equatable {
         analytics = answers.analytics
     }
 
+    func addingAssistantShortcut() -> Self {
+        var updated = self
+        updated.areas = Set(areas).union([Onboarding.LifeArea.assistants.rawValue]).sorted()
+        return updated
+    }
+
     func restored(for signIn: Onboarding.SignIn) throws -> Onboarding {
         var answers = Onboarding()
         switch signIn {
@@ -46,10 +52,11 @@ struct AccountSetup: Codable, Equatable {
 }
 
 enum AccountError: LocalizedError {
-    case configuration, invalid, rejected, unavailable, expired, conflict
+    case configuration, invalid, rejected, unavailable, expired, conflict, offerClosed
 
     var errorDescription: String? {
         switch self {
+        case .offerClosed: return "This offer is no longer available. Request a new one to continue."
         case .configuration: return "Sign-in isn’t set up for this build."
         case .invalid: return "Check your details and try again."
         case .rejected: return "That sign-in didn’t work. Try again or request a new code."
@@ -101,6 +108,7 @@ struct AccountAPI {
         case 401: throw token == nil ? AccountError.rejected : AccountError.expired
         case 404: throw AccountError.configuration
         case 409: throw AccountError.conflict
+        case 410: throw AccountError.offerClosed
         default: throw AccountError.unavailable
         }
     }
@@ -137,6 +145,96 @@ struct AccountAPI {
         let saved = try JSONDecoder().decode(Saved.self, from: bytes).account
         guard saved.savedAt != nil else { throw AccountError.unavailable }
         return saved
+    }
+
+    private func decodeStudy<T: Decodable>(_ type: T.Type, from bytes: Data) throws -> T {
+        let decoder = JSONDecoder()
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let value = try decoder.singleValueContainer().decode(String.self)
+            guard let date = format.date(from: value) else { throw AccountError.invalid }
+            return date
+        }
+        return try decoder.decode(type, from: bytes)
+    }
+
+    struct Ledger: Decodable {
+        struct Credit: Decodable {
+            let offerId: UUID
+            let amountCents: Int
+            let recordedAt: Date
+        }
+        let balanceCents: Int
+        let simulated: Bool
+        let currency: String
+        let credits: [Credit]
+    }
+
+    struct Checkout: Decodable {
+        let available, linked: Bool
+        let offers: [ShoppingOffer]
+    }
+
+    enum CheckoutAction {
+        case refresh, connect(String), disconnect
+    }
+
+    func checkout(_ action: CheckoutAction, token: String) async throws -> Checkout {
+        let method: String
+        var body: Data?
+        switch action {
+        case .refresh: method = "GET"
+        case .connect(let pass):
+            guard pass.utf8.count == 74, pass.range(of: #"^sq1_[a-zA-Z0-9_-]{70}$"#, options: .regularExpression) != nil else {
+                throw AccountError.invalid
+            }
+            method = "POST"
+            body = try JSONEncoder().encode(["pass": pass])
+        case .disconnect: method = "DELETE"
+        }
+        let data = try await call(method, "sources/square", token: token, data: body, status: 200)
+        let result = try decodeStudy(Checkout.self, from: data)
+        let now = Date()
+        for offer in result.offers where offer.expiresAt > now { try offer.check(at: now) }
+        return Checkout(available: result.available, linked: result.linked, offers: result.offers.filter { $0.expiresAt > now })
+    }
+
+    func decline(_ offer: ShoppingOffer, token: String) async throws {
+        try offer.check(at: Date())
+        let path = "offers/" + offer.offerId.uuidString.lowercased() + "/decision"
+        let body = Data(#"{"decision":"decline"}"#.utf8)
+        let response = try await call("POST", path, token: token, data: body, status: 200)
+        let result = try decodeStudy(ShoppingOffer.self, from: response)
+        guard result.status == "declined", result.offerId == offer.offerId else { throw AccountError.unavailable }
+    }
+
+    func ledger(token: String) async throws -> Ledger {
+        let bytes = try await call("GET", "credits", token: token, status: 200)
+        let ledger = try decodeStudy(Ledger.self, from: bytes)
+        guard ledger.simulated, ledger.currency == "USD", ledger.balanceCents >= 0,
+              ledger.credits.allSatisfy({ $0.amountCents > 0 }) else { throw AccountError.invalid }
+        return ledger
+    }
+
+    func shoppingOffer(token: String) async throws -> ShoppingOffer {
+        let data = try await call("POST", "shopping-offer", token: token, status: 200)
+        let offer = try decodeStudy(ShoppingOffer.self, from: data)
+        try offer.check(at: Date())
+        return offer
+    }
+
+    func share(_ category: PurchaseCategory, offer: ShoppingOffer, token: String) async throws {
+        try offer.check(at: Date())
+        // The API checks the literal two-key order to reject duplicate fields.
+        let body = Data(#"{"decision":"accept","category":"\#(category.rawValue)"}"#.utf8)
+        do {
+            let path = "offers/" + offer.offerId.uuidString.lowercased() + "/decision"
+            let data = try await call("POST", path, token: token, data: body, status: 200)
+            guard try decodeStudy(ShoppingOffer.self, from: data).confirms(offer) else { throw AccountError.unavailable }
+        } catch AccountError.conflict {
+            throw AccountError.offerClosed
+        }
     }
 
     func end(_ token: String, erase: Bool) async throws {
