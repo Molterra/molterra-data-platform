@@ -110,6 +110,8 @@ export async function recordPurchase(db: Db, signal: PurchaseSignal): Promise<In
     });
     await tx.updateTable('source_purchases').set({ offer_id: offer.id, offered_at: sql<Date>`clock_timestamp()` })
       .where('source', '=', source).where('purchase_ref', '=', purchaseRef).execute();
+    await sql`UPDATE checkout_alerts SET pending = ${offer.id}, attempts = 0, next_at = clock_timestamp()
+      WHERE link_id = ${link.id} AND expires_at > clock_timestamp()`.execute(tx);
     return finish(tx, source, { outcome: 'accepted', reason: 'offer_created', offerId: offer.id });
   });
 }
@@ -210,6 +212,8 @@ export async function linkSource(db: Db, input: Enrollment, pass?: Pass): Promis
 export async function unlinkSource(db: Db, participantId: string, source: Source): Promise<number> {
   return db.transaction().execute(async tx => {
     await lockParticipant(tx, participantId, false);
+    await sql`DELETE FROM checkout_alerts WHERE link_id IN
+      (SELECT id FROM source_links WHERE participant_id = ${participantId} AND source = ${source})`.execute(tx);
     const result = await tx.updateTable('source_links').set({ unlinked_at: sql<Date>`clock_timestamp()` })
       .where('participant_id', '=', participantId).where('source', '=', source).where('unlinked_at', 'is', null)
       .executeTakeFirst();

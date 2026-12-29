@@ -49,6 +49,20 @@ private final class MockAPI: URLProtocol {
             } else { XCTAssertTrue(data.isEmpty) }
             status = 200
             body = #"{"available":true,"linked":\#(pairing),"offers":[]}"#
+        case ("GET", "/v1/local-history"):
+            XCTAssertTrue(data.isEmpty)
+            status = 200
+            body = #"{"scope":"\#(Data(repeating: 1, count: 32).base64EncodedString())"}"#
+        case ("PUT", "/v1/sources/square/alerts"):
+            XCTAssertEqual(fields?["consent"] as? String, "checkout-alerts-v1")
+            XCTAssertEqual(fields?["device"] as? String, String(repeating: "0f", count: 32))
+            XCTAssertEqual(fields?.count, 3)
+            status = 204
+            body = ""
+        case ("DELETE", "/v1/sources/square/alerts"):
+            XCTAssertTrue(data.isEmpty)
+            status = 204
+            body = ""
         case ("GET", "/v1/credits"):
             status = 200
             body = #"{"balanceCents":25,"currency":"USD","simulated":true,"credits":[{"offerId":"00000000-0000-4000-8000-000000000123","amountCents":25,"recordedAt":"2026-12-26T14:25:01.000Z"}]}"#
@@ -101,6 +115,10 @@ final class AccountAPITests: XCTestCase {
         config.protocolClasses = [MockAPI.self]
         let api = try AccountAPI(origin: "https://consumer.invalid", transport: URLSession(configuration: config))
         let token = try await api.signIn(.apple, proof: "apple-proof")
+        let scope = try await api.localHistoryScope(token: token)
+        XCTAssertEqual(scope.count, 32)
+        try await api.setCheckoutAlerts(Data(repeating: 15, count: 32), token: token)
+        try await api.setCheckoutAlerts(nil, token: token)
         let offer = try await api.shoppingOffer(token: token)
         try await api.share(.groceries, offer: offer, token: token)
         let ledger = try await api.ledger(token: token)

@@ -5,13 +5,10 @@ struct ShoppingSheet: View {
     let area: Onboarding.LifeArea
     @Binding var answers: Onboarding
     var generalChat = false
-    var file: LocalReceipt?
-    var checkout: ShoppingOffer?
     @EnvironmentObject private var receipts: ReceiptSync
     var afterAI = false
     @EnvironmentObject private var reminders: AssistantReminders
-    private var isReview: Bool { file != nil || checkout != nil || afterAI }
-    private var intro: Bool { !generalChat && !isReview && chat.turns.isEmpty && offer == nil }
+    private var intro: Bool { !generalChat && !afterAI && chat.turns.isEmpty && offer == nil }
     @EnvironmentObject private var account: ParticipantAccount
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
@@ -24,6 +21,7 @@ struct ShoppingSheet: View {
     @State private var working = false
     @State private var problem: String?
     @State private var shared = false
+    @State private var research = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -36,7 +34,7 @@ struct ShoppingSheet: View {
                     }.accessibilityLabel("Edit answer")
                 }
                 if !intro {
-                    Text(offer != nil || isReview ? "Purchase study" : generalChat ? "Shopping chat" : area.shortTitle)
+                    Text(offer != nil || afterAI ? "Purchase study" : generalChat ? "Shopping chat" : area.shortTitle)
                         .font(.headline).accessibilityAddTraits(.isHeader)
                 }
                 Spacer()
@@ -53,41 +51,23 @@ struct ShoppingSheet: View {
                         if shared { receipt(category, offer: offer) } else { review(category, offer: offer) }
                     }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
                 }
-            } else if isReview {
+            } else if afterAI {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        if afterAI {
-                            Heading("Did AI help you shop?")
-                            Text("Choose a category only if you bought something. Sharing an eligible category earns $0.25 in simulated credit.")
-                                .font(.title3).foregroundStyle(Color.explanation)
-                        } else {
-                            Heading("What did you buy?")
-                            Text(file?.name ?? "Your paired store sent a checkout. Choose one category to review.")
-                                .foregroundStyle(Color.explanation)
-                        }
+                        Heading("Did AI help you shop?")
+                        Button("Still researching? Save a topic", systemImage: "bookmark") { research = true }
+                            .font(.headline).frame(minHeight: 44)
+                        Text("Choose a category only if you bought something. Sharing an eligible category earns $0.25 in simulated credit.")
+                            .font(.title3).foregroundStyle(Color.explanation)
                         categories
-                        if afterAI {
-                            Divider()
-                            Text("Your question count stays on this iPhone until you quit or sign out. Molterra never gets your prompt or the assistant’s response.")
-                                .font(.subheadline).foregroundStyle(Color.explanation)
-                            Button("Count my question only") {
-                                reminders.session.confirm()
-                                dismiss()
-                            }.font(.headline).frame(minHeight: 44)
-                            Text("No category shared or credit earned.").font(.footnote).foregroundStyle(.secondary)
-                        }
-                        if let checkout {
-                            Button("Decline offer", role: .destructive) {
-                                working = true
-                                Task {
-                                    defer { working = false }
-                                    do { try await account.decline(checkout); dismiss() }
-                                    catch { problem = "Couldn’t confirm the decision. Refresh your inbox." }
-                                }
-                            }.frame(minHeight: 44)
-                        } else if let file {
-                            Button("Skip this receipt") { receipts.finish(file); dismiss() }.frame(minHeight: 44)
-                        }
+                        Divider()
+                        Text("Your question count stays on this iPhone until you quit or sign out. Molterra never gets your prompt or the assistant’s response.")
+                            .font(.subheadline).foregroundStyle(Color.explanation)
+                        Button("Count my question only") {
+                            reminders.session.confirm()
+                            dismiss()
+                        }.font(.headline).frame(minHeight: 44)
+                        Text("No category shared or credit earned.").font(.footnote).foregroundStyle(.secondary)
                         feedback
                     }.padding(24)
                 }
@@ -103,8 +83,8 @@ struct ShoppingSheet: View {
         .tint(.primary)
         .disabled(working)
         .interactiveDismissDisabled(working)
+        .sheet(isPresented: $research) { DecisionSheet(start: .research) }
         .task {
-            if let file, file.choices.count == 1 { category = file.choices[0] }
             guard generalChat else { return }
             await Task.yield()
             typing = true
@@ -283,7 +263,7 @@ struct ShoppingSheet: View {
             }
             Action("Review category") { requestOffer() }.disabled(category == nil || scanning || working)
             Text(account.demo ? "This is an offline demo. Nothing will be sent." :
-                    checkout == nil ? "Your files and messages stay on this iPhone." : "You’ll review the terms before sharing.")
+                    "Your files and messages stay on this iPhone.")
                 .font(.footnote).foregroundStyle(Color.explanation)
         }
     }
@@ -291,11 +271,6 @@ struct ShoppingSheet: View {
     private func requestOffer() {
         guard !working, category != nil else { return }
         typing = false
-        if let checkout {
-            guard checkout.expiresAt > Date() else { problem = "This offer has expired."; return }
-            offer = checkout
-            return
-        }
         working = true
         problem = nil
         Task { @MainActor in
@@ -340,8 +315,6 @@ struct ShoppingSheet: View {
                     try await account.share(choice, offer: offer)
                     shared = true
                     if afterAI { reminders.session.confirm() }
-                    if let file { receipts.finish(file) }
-                    if checkout != nil { await account.syncStore() }
                     chat = ShoppingChat()
                     draft = ""
                 } catch AccountError.offerClosed {

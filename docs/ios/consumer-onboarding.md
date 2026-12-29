@@ -8,7 +8,7 @@ This page records the rule each screen was built against. It is an engineering n
 
 The black Molterra logo settles into focus on ivory and dissolves before the sign-in page fades in. The logo sequence lasts about 2.5 seconds. A tap skips it. Reduce Motion, VoiceOver and the `--still` test argument skip it automatically. Returning to sign-in within a session does not replay it.
 
-The start page shows **Start Earning today** below six illustrative $1 offers that rotate every 3.5 seconds. Tap to advance. Automatic changes pause while a sheet is open, sign-in is busy or the app is inactive. Reduce Motion, VoiceOver and the `--still` test argument also pause rotation. These are artwork examples only. There is no screenshot, receipt, subscription or payment import. The sample study still credits $0.25 in simulated USD.
+The start page shows **Start Earning today** below six illustrative $1 offers that rotate every 3.5 seconds. Tap to advance. Automatic changes pause while a sheet is open, sign-in is busy or the app is inactive. Reduce Motion, VoiceOver and the `--still` test argument also pause rotation. These are artwork examples only. After setup, a participant can choose a screenshot or receipt for local review. The sample study still credits $0.25 in simulated USD.
 
 Open **Privacy Policy** to compare the three methods under **How sign-in works** without starting sign-in. **Done** or swiping down returns to the same page. Both builds explain account separation, retention after leaving setup and where to delete a connected account. The offline demo identifies itself in the sheet. It creates no account and sends no email.
 
@@ -63,7 +63,7 @@ The reminder preference is a single app-private device setting. Turning it off r
 **Services → Connect** returns to the same setup used during onboarding. When a signed-in shopper pairs a store while Inbox is open, the active Inbox starts checking for new offers every 30 seconds. Switching tabs, leaving the app or disconnecting stops that timer.
 
 - **Sync a receipt folder** opens Files once for all six areas. Choose a dedicated folder on this iPhone or a supported file provider. When the app returns to the foreground or the user opens Inbox, the app checks that folder again. Manual refresh is available. No background mailbox access or vendor login is involved.
-- A scan reads supported top-level PDF, TXT, HEIC, JPEG and PNG files up to 8 MiB each. It reads the first PDF page and shows at most 20 unreviewed receipts per scan. File names, duplicate detection and suggestions are local to this session. Choosing another folder, disconnecting, quitting or signing out ends that session. The review list can reappear if the user selects the same files again later.
+- A scan reads supported top-level PDF, TXT, HEIC, JPEG and PNG files up to 8 MiB each. It reads the first PDF page and shows at most 20 unreviewed receipts per scan. File names and scan suggestions are local to this session. Saving a private entry can retain a local file fingerprint for up to 30 days. Choosing another folder, disconnecting, quitting or signing out ends that session. The review list can reappear if the user selects the same files again later.
 - **Pair a store** uses the [participating checkout](../square-intake.md#pair-a-shopper) and appears when the signed-in service enables enrollment. Scan a private QR on a supported device or paste a pass. The account restores the link separately from setup preferences. Disconnecting stops new checkouts. Earlier offers remain reviewable until expiry. The phone sends no approval on pairing.
 - **Shopping chat** works without a folder or a store. The separate **Sample checkout** runs locally.
 
@@ -130,7 +130,7 @@ These marks illustrate fictional examples. They imply no partnership or live int
 
 - The [archive check](../../ios/check-consumer-archive.py) permits only the location purpose with a ZIP fallback and the camera purpose for scanning a private store pass. A pasted pass needs no camera access.
 - The app manifest declares linked name, email, user ID, coarse location (ZIP) and other account data for app functionality. It also declares linked purchase history for research with tracking off. See [Apple’s privacy manifest reference](https://developer.apple.com/documentation/bundleresources/describing-data-use-in-privacy-manifests). The archive check verifies this list and the single Google callback scheme. Review SDK disclosures and traffic before beta.
-- Notifications use the local authorization request only. There is no push entitlement and no remote registration.
+- The onboarding permission enables local purchase alerts. [Paired store push](offer-alerts.md) has a separate confirmation, entitlement and registration.
 
 ## Follow-ups, not built
 

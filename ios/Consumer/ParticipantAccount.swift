@@ -1,5 +1,6 @@
 import AuthenticationServices
 import GoogleSignIn
+import UserNotifications
 import SwiftUI
 
 @MainActor
@@ -9,6 +10,25 @@ final class ParticipantAccount: ObservableObject {
     @Published private(set) var notice = ""
     @Published private(set) var profile: AccountSetup?
     let receipts = ReceiptSync()
+    private var archiveScope: Data?
+    private var historyDirectory: URL? { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first }
+    @Published private(set) var history = DecisionHistory() {
+        didSet { receipts.savedFiles = Set(history.entries.compactMap(\.fingerprint)) }
+    }
+    private(set) var historySession = UUID()
+
+    func savePoint(_ draft: DecisionDraft, offer: UUID?, session: UUID) throws {
+        guard session == historySession else { throw AccountError.expired }
+        try history.add(draft, offer: offer, at: Date())
+    }
+
+    func cleanHistory(removing id: UUID? = nil, clear: Bool = false) {
+        do {
+            if clear { try history.clear() }
+            else if let id { try history.remove(id) }
+            else { try history.purge(at: Date()) }
+        } catch { self.error = "Couldn’t update the history on this iPhone. Please try again." }
+    }
     @Published private(set) var checkout: AccountAPI.Checkout?
     @Published private(set) var checkingStore = false
     @Published private(set) var pairing = false
@@ -38,7 +58,11 @@ final class ParticipantAccount: ObservableObject {
         do {
             let result = try await api.checkout(action, token: session)
             guard session == token, request == storeRequest else { return }
+            let previous = Set(checkout?.offers.map(\.id) ?? [])
             checkout = result
+            if result.linked, result.alerts != true, let offer = result.offers.first(where: { !previous.contains($0.id) }) {
+                _ = await AssistantReminders.purchases.send(offer: offer)
+            }
         } catch {
             guard session == token, request == storeRequest, !Task.isCancelled else { return }
             switch error {
@@ -48,6 +72,26 @@ final class ParticipantAccount: ObservableObject {
             default: storeProblem = "Couldn’t check the store connection. Refresh to check its status."
             }
         }
+    }
+
+    func openCheckout(_ id: UUID) async throws -> ShoppingOffer {
+        guard let api, let session = token else { throw AccountError.expired }
+        let offer = try await api.openCheckout(id, token: session)
+        guard session == token else { throw CancellationError() }
+        return offer
+    }
+
+    func changeCheckoutAlerts(enabled: Bool) async throws {
+        guard let api, let session = token else { throw AccountError.expired }
+        let device = enabled ? try await ConsumerAlerts.register() : nil
+        guard session == token else { throw CancellationError() }
+        try await api.setCheckoutAlerts(device, token: session)
+        if let device { ConsumerAlerts.remember(device) }
+        else { await ConsumerAlerts.stopPush() }
+        guard session == token else { return }
+        storeRequest = UUID()
+        checkingStore = false
+        await syncStore()
     }
 
     func decline(_ offer: ShoppingOffer) async throws {
@@ -104,6 +148,13 @@ final class ParticipantAccount: ObservableObject {
         do {
             let response = try await api.account(session)
             let restored = try response.account?.restored(for: method)
+            historySession = UUID()
+            history = DecisionHistory()
+            archiveScope = try? await api.localHistoryScope(token: session)
+            if let scope = archiveScope, let directory = historyDirectory,
+               let restoredHistory = try? DecisionHistory(directory: directory, scope: scope, now: Date()) {
+                history = restoredHistory
+            }
             notice = response.accountTerms.notice
             profile = response.account
             token = session
@@ -141,16 +192,43 @@ final class ParticipantAccount: ObservableObject {
         if demo { return }
         guard let api, let token else { throw AccountError.expired }
         try await api.share(category, offer: offer, token: token)
+        guard self.token == token else { throw CancellationError() }
     }
 
     func end(erase: Bool) async throws {
         if let token, let api {
+            if !erase, let device = ConsumerAlerts.fingerprint {
+                do { try await api.setCheckoutAlerts(nil, token: token, deviceFingerprint: device) }
+                catch AccountError.expired {}
+            }
+            if erase && archiveScope == nil { archiveScope = try? await api.localHistoryScope(token: token) }
             do { try await api.end(token, erase: erase) }
             catch AccountError.expired where !erase {}
         } else if erase && !demo {
             throw AccountError.expired
         }
+        if erase && !demo {
+            do {
+                guard let scope = archiveScope, let directory = historyDirectory else { throw AccountError.unavailable }
+                try DecisionHistory.eraseArchive(directory: directory, scope: scope)
+            } catch {
+                self.error = "Account deleted. We couldn’t verify removal of the encrypted file. Remove the app to clear local files."
+            }
+        }
         AssistantReminders.shared.reset()
+        await ConsumerAlerts.stopPush()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        AssistantReminders.purchases.reset()
+        releaseSession()
+    }
+
+    // An expired session must not consume a tapped checkout. The next sign-in
+    // resolves the opaque ID again through the authenticated offer endpoint.
+    func releaseSession() {
+        archiveScope = nil
+        historySession = UUID()
+        history = DecisionHistory()
+        AssistantReminders.shared.session = AssistantCheckIns()
         receipts.disconnect()
         checkout = nil
         pairing = false

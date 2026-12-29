@@ -481,6 +481,27 @@ const governance: Migration = {
   },
 };
 
+// A single replaceable alert per paired shopper. The inbox, not this cursor,
+// contains the complete set of open offers. Account erasure deletes source_links.
+const checkoutAlerts: Migration = {
+  async up(db) {
+    const app = sql.id(databaseRoles.app);
+    await sql`
+      CREATE TABLE checkout_alerts (
+        link_id uuid PRIMARY KEY REFERENCES source_links(id) ON DELETE CASCADE,
+        device text UNIQUE NOT NULL CHECK (device ~ '^[a-f0-9]{32,200}$' AND length(device) % 2 = 0),
+        expires_at timestamptz NOT NULL DEFAULT clock_timestamp() + interval '30 days',
+        pending uuid REFERENCES offers(id) ON DELETE SET NULL,
+        attempts integer NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
+        next_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        quiet_until timestamptz NOT NULL DEFAULT '-infinity'
+      );
+      CREATE INDEX checkout_alerts_due ON checkout_alerts (next_at) WHERE pending IS NOT NULL;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON checkout_alerts TO ${app};
+    `.execute(db);
+  },
+};
+
 export async function migrate(db: Kysely<Database>): Promise<void> {
   // Kysely introspects all PostgreSQL schemas. Scope its history and lock to
   // the same schema that will own the application tables.
@@ -494,6 +515,7 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
       '002_participant_identity': participantIdentity,
       '003_square_source_intake': sourceIntake,
       '004_data_governance': governance,
+      '005_checkout_alerts': checkoutAlerts,
     }) },
   });
   const { error } = await migrator.migrateToLatest();

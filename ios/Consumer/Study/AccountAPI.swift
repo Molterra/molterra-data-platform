@@ -94,10 +94,11 @@ struct AccountAPI {
         self.transport = transport
     }
 
-    private func call(_ method: String, _ path: String, token: String? = nil, data: Data? = nil, status: Int) async throws -> Data {
+    private func call(_ method: String, _ path: String, token: String? = nil, data: Data? = nil, status: Int, deviceFingerprint: String? = nil) async throws -> Data {
         var request = URLRequest(url: origin.appendingPathComponent("v1/" + path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.httpMethod = method
         request.httpBody = data
+        if let deviceFingerprint { request.setValue(deviceFingerprint, forHTTPHeaderField: "X-Checkout-Device") }
         request.httpShouldHandleCookies = false
         if data != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
@@ -174,6 +175,7 @@ struct AccountAPI {
     struct Checkout: Decodable {
         let available, linked: Bool
         let offers: [ShoppingOffer]
+        let alerts: Bool?
     }
 
     enum CheckoutAction {
@@ -197,7 +199,32 @@ struct AccountAPI {
         let result = try decodeStudy(Checkout.self, from: data)
         let now = Date()
         for offer in result.offers where offer.expiresAt > now { try offer.check(at: now) }
-        return Checkout(available: result.available, linked: result.linked, offers: result.offers.filter { $0.expiresAt > now })
+        return Checkout(available: result.available, linked: result.linked, offers: result.offers.filter { $0.expiresAt > now }, alerts: result.alerts)
+    }
+
+    func setCheckoutAlerts(_ device: Data?, token: String, deviceFingerprint: String? = nil) async throws {
+        let endpoint = "sources/square/alerts"
+        guard let device else {
+            _ = try await call("DELETE", endpoint, token: token, status: 204, deviceFingerprint: deviceFingerprint)
+            return
+        }
+        guard (16...92).contains(device.count) else { throw AccountError.invalid }
+        #if DEBUG
+        let environment = "sandbox"
+        #else
+        let environment = "production"
+        #endif
+        let hex = device.map { String(format: "%02x", $0) }.joined()
+        let body = Data(#"{"consent":"checkout-alerts-v1","environment":"\#(environment)","device":"\#(hex)"}"#.utf8)
+        _ = try await call("PUT", endpoint, token: token, data: body, status: 204)
+    }
+
+    func openCheckout(_ id: UUID, token: String) async throws -> ShoppingOffer {
+        let bytes = try await call("GET", "offers/" + id.uuidString.lowercased(), token: token, status: 200)
+        let result = try decodeStudy(ShoppingOffer.self, from: bytes)
+        guard result.id == id else { throw AccountError.invalid }
+        try result.check(at: Date())
+        return result
     }
 
     func decline(_ offer: ShoppingOffer, token: String) async throws {
@@ -207,6 +234,14 @@ struct AccountAPI {
         let response = try await call("POST", path, token: token, data: body, status: 200)
         let result = try decodeStudy(ShoppingOffer.self, from: response)
         guard result.status == "declined", result.offerId == offer.offerId else { throw AccountError.unavailable }
+    }
+
+    func localHistoryScope(token: String) async throws -> Data {
+        struct Scope: Decodable { let scope: Data }
+        let bytes = try await call("GET", "local-history", token: token, status: 200)
+        let value = try JSONDecoder().decode(Scope.self, from: bytes).scope
+        guard value.count == 32 else { throw AccountError.invalid }
+        return value
     }
 
     func ledger(token: String) async throws -> Ledger {

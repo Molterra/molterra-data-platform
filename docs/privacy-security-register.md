@@ -30,6 +30,12 @@ Update the relevant row when a source, field, recipient, purpose, reward, vendor
 | Reads of contributed categories are logged. | Reporting reads categories only through a function that appends login, role, purpose, participant filter and row count, never the value, to an append-only table and the server log. The service role cannot read categories. [Access log test](../packages/db/governance.test.ts) |
 | Analytics is optional and off by default. | Revocation removes unsent events. The publisher uses an offer-scoped ID and an allowlist that excludes the category, participant ID and reward amount. Previously sent events have a separate lifecycle in OPEN-04. [Dispatcher tests](../packages/analytics/dispatch.test.ts) · [Payload test](../packages/analytics/transport.test.ts) |
 
+### Optional alerts and local history
+
+The [checkout alert service](ios/offer-alerts.md) owns `checkout_alerts`. Explicit `checkout-alerts-v1` consent registers one Apple device token, link, expiry, latest pending offer and delivery state. Only the service role can access the table. The dispatcher removes expired registrations after 30 days and invalidated devices on Apple 410. Opt-out and unlink delete the row. The phone keeps a token fingerprint to scope sign-out revocation, clearing it on opt-out and sign-out. Account erasure cascades from the source link. The alert includes a generic reward and an opaque offer ID. No checkout destination enters analytics or Foundry.
+
+The iPhone owns the [private history](ios/offer-alerts.md#try-the-hotel-example) including optional offer references, local file fingerprints and participant-selected links. These device-only entries are separate from the study. The app removes expired entries on access. Clear from History or delete the active account. The service holds no copy of the private file.
+
 ### What erasure keeps
 
 These rows survive `erase_participant`. They carry no category, merchant reference or analytics link. Finance and privacy counsel set their retention period under OPEN-07. Until then they are kept.

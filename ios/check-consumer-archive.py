@@ -46,6 +46,8 @@ for key in info:
 actions = json.loads((app / "Metadata.appintents/extract.actionsdata").read_bytes())
 require("check-in parameters", actions["actions"]["RemindAfterAI"]["parameters"], [])
 require("check-in shortcut", any(a["actionIdentifier"] == "RemindAfterAI" for a in actions["autoShortcuts"]), True)
+require("purchase parameters", actions["actions"]["ReviewPurchase"]["parameters"], [])
+require("purchase shortcut", any(a["actionIdentifier"] == "ReviewPurchase" for a in actions["autoShortcuts"]), True)
 require("privacy manifest", read(app / "PrivacyInfo.xcprivacy"), {
     "NSPrivacyTracking": False,
     "NSPrivacyTrackingDomains": [],
@@ -59,7 +61,7 @@ require("privacy manifest", read(app / "PrivacyInfo.xcprivacy"), {
                 else "NSPrivacyCollectedDataTypePurposeAppFunctionality"
             ],
         }
-        for kind in ("Name", "EmailAddress", "UserID", "CoarseLocation", "OtherDataTypes", "PurchaseHistory")
+        for kind in ("Name", "EmailAddress", "UserID", "DeviceID", "CoarseLocation", "OtherDataTypes", "PurchaseHistory")
     ],
     "NSPrivacyAccessedAPITypes": [{
         "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",

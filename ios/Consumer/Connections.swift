@@ -10,6 +10,9 @@ final class ReceiptSync: ObservableObject {
     @Published private(set) var reading = false
     @Published var note: String?
     private var reviewed = Set<Data>()
+    var savedFiles = Set<Data>() {
+        didSet { files.removeAll { savedFiles.contains($0.id) } }
+    }
     private var job: Task<Void, Never>?
 
     func connect(_ url: URL) {
@@ -40,9 +43,14 @@ final class ReceiptSync: ObservableObject {
         job = Task {
             defer { if !Task.isCancelled { reading = false } }
             do {
-                let scan = try await ReceiptFolder.scan(folder, previous: files, reviewed: reviewed)
+                let scan = try await ReceiptFolder.scan(folder, previous: files, reviewed: reviewed.union(savedFiles))
                 try Task.checkCancellation()
-                files = scan.receipts.filter { !reviewed.contains($0.id) }
+                let previous = Set(files.map(\.id))
+                files = scan.receipts.filter { !reviewed.contains($0.id) && !savedFiles.contains($0.id) }
+                if let new = files.first(where: { !previous.contains($0.id) }) {
+                    _ = await AssistantReminders.purchases.send(file: new)
+                    guard !Task.isCancelled else { return }
+                }
                 if scan.skipped > 0 {
                     note = "Some files were skipped. Use up to 20 receipts under 8 MB each."
                 }
@@ -133,10 +141,10 @@ struct ReceiptInbox: View {
             }
         }
         .sheet(item: $selected) { file in
-            ShoppingSheet(area: .purchases, answers: $answers, file: file)
+            DecisionSheet(start: .receipt(file))
         }
         .sheet(item: $checkout) { offer in
-            ShoppingSheet(area: .merchants, answers: $answers, checkout: offer)
+            DecisionSheet(start: .store(offer))
         }
     }
 }
@@ -164,6 +172,7 @@ struct StoreConnection: View {
                                     isPresented: $disconnect, titleVisibility: .visible) {
                     Button("Disconnect store", role: .destructive) { Task { await account.syncStore(.disconnect) } }
                 }
+                if !compact { StorePushControl() }
             } else if account.checkout?.available == true {
                 Button { pairing = true } label: {
                     if compact {

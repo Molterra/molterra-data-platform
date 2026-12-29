@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
 import type { Server } from 'node:http';
@@ -11,8 +11,9 @@ import type { Database } from '../../packages/db/index.ts';
 import { issueSquarePass, openSquarePass } from '../../packages/sources/pairing.ts';
 import { fixtureConfig, signFixture, squareFixture } from '../../packages/sources/fixtures/index.ts';
 import { readSquareEvent } from '../../packages/sources/square.ts';
-import { recordPurchase } from '../../packages/db/sources.ts';
+import { recordPurchase, recordRefund } from '../../packages/db/sources.ts';
 import { shoppingOffer } from './shopping.ts';
+import { dispatchCheckout, message } from '../../packages/db/checkout-alerts.ts';
 import { databaseRoles, eraseParticipant } from '../../packages/db/index.ts';
 import { coreApiOrigin, coreVerifier } from './core-identity.ts';
 import type { CoreVerification } from './core-identity.ts';
@@ -39,7 +40,7 @@ before(async () => {
   db = openDatabase(connection.toString());
   await migrate(db);
   server = createConsumerServer({
-    db, squareKey, verifyCore: async (token): Promise<CoreVerification> => {
+    db, squareKey, pushEnvironment: 'sandbox', verifyCore: async (token): Promise<CoreVerification> => {
       coreCalls.push(token);
       if (coreDown) return { ok: false, reason: 'unavailable' };
       const subject = coreUsers.get(token);
@@ -88,6 +89,25 @@ async function offerFor(coreUser: string) {
 }
 
 const json = (token: string) => ({ Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' });
+
+test('only the same signed-in participant can restore a device timeline and there is no upload path', async () => {
+  const path = '/v1/local-history';
+  assert.equal((await call('GET', path)).status, 401);
+  const owner = randomUUID();
+  coreUsers.set('history-a', owner);
+  coreUsers.set('history-b', randomUUID());
+  const token = await signIn('history-a');
+  const first = await call('GET', path, json(token));
+  assert.equal(first.status, 200);
+  assert.deepEqual(Object.keys(first.json), ['scope']);
+  assert.equal(Buffer.from(first.json.scope, 'base64').length, 32);
+  assert.ok(!first.raw.includes(owner));
+  assert.equal((await call('GET', path, json(await signIn('history-a')))).raw, first.raw);
+  assert.notEqual((await call('GET', path, json(await signIn('history-b')))).raw, first.raw);
+  assert.equal((await call('POST', path, json(token), '{}')).status, 405);
+  assert.equal((await call('DELETE', '/v1/session', json(token))).status, 204);
+  assert.equal((await call('GET', path, json(token))).status, 401);
+});
 
 test('a Core sign-in opens a consumer session bound to one participant, and the Core token is not stored', async () => {
   const coreUser = randomUUID();
@@ -333,6 +353,13 @@ test('a verified pass pairs one signed-in shopper, syncs only their checkout and
   coreUsers.set('pass-b', randomUUID());
   const a = json(await signIn('pass-a')), b = json(await signIn('pass-b'));
   const path = '/v1/sources/square';
+  const alerts = path + '/alerts';
+  const device = randomBytes(32).toString('hex');
+  const registration = JSON.stringify({consent: 'checkout-alerts-v1', environment: 'sandbox', device});
+  assert.equal((await call('PUT', alerts, json('unknown'), registration)).status, 401);
+  assert.equal((await call('PUT', alerts, b, registration)).status, 404);
+  assert.equal((await call('PUT', alerts, a, JSON.stringify({device}))).status, 400);
+  assert.equal((await call('PUT', alerts, a, registration.replace('sandbox', 'production'))).status, 503);
   const pass = issueSquarePass(fixtureConfig, customerId, squareKey);
   const connect = (headers: typeof a, value = pass) => call('POST', path, headers, JSON.stringify({ pass: value }));
   assert.equal(openSquarePass(pass, randomBytes(32)), null);
@@ -356,8 +383,22 @@ test('a verified pass pairs one signed-in shopper, syncs only their checkout and
     return recordPurchase(db, { ...signal, source: 'square', rewardCents: 25, offerTtlMs: 3600000 });
   };
   assert.equal((await checkout(new Date(Date.now() - 10000))).reason, 'unlinked');
+  assert.equal((await call('PUT', alerts, {...a, 'Content-Type': 'application/json; charset=utf-8'}, registration)).status, 204);
+  assert.equal((await call('PUT', alerts, a, registration)).status, 204);
+  assert.equal(await dispatchCheckout(db, async () => 'accepted'), 'idle');
   const receipt = await checkout();
   assert.ok(receipt.reason === 'offer_created' && receipt.outcome === 'accepted');
+  assert.equal(await dispatchCheckout(db, async () => { throw new Error('timeout'); }), 'retry');
+  assert.equal(await dispatchCheckout(db, async () => 'accepted'), 'idle');
+  await sql`UPDATE checkout_alerts SET next_at = now() WHERE device = ${device}`.execute(db);
+  const sent: unknown[] = [];
+  const deliveries = await Promise.all([1,2].map(() => dispatchCheckout(db, async alert => {
+    sent.push(message(alert));
+    return 'accepted';
+  })));
+  assert.deepEqual(deliveries.sort(), ['accepted','idle']);
+  assert.deepEqual(sent, [{ aps: {alert: {title: 'New checkout offer', body: 'Share one purchase category for $0.25 in simulated credit.'},
+    sound: 'default'}, checkoutOffer: receipt.offerId }]);
   await offerFor(subject);
   const synced = await call('GET', path, json(await signIn('pass-a')));
   assert.equal(synced.json.linked, true);
@@ -368,10 +409,63 @@ test('a verified pass pairs one signed-in shopper, syncs only their checkout and
   assert.equal((await call('DELETE', path, b)).json.linked, false);
   assert.equal((await call('GET', path, a)).json.linked, true);
   assert.equal((await call('DELETE', path, a)).json.linked, false);
+  assert.deepEqual((await sql`SELECT link_id FROM checkout_alerts WHERE device = ${device}`.execute(db)).rows, []);
   assert.equal((await checkout()).reason, 'unlinked');
   assert.notEqual((await connect(a)).status, 200);
   assert.equal((await connect(b, secondPass)).status, 410);
   assert.equal((await connect(b)).status, 409);
   assert.equal((await call('POST', '/v1/offers/'+receipt.offerId+'/decision',a,'{"decision":"decline"}')).status,200);
   assert.deepEqual((await call('GET',path,a)).json.offers, []);
+});
+
+test('checkout alerts stop after withdrawal, a decision, invalidation, opt-out or erasure', async () => {
+  const owner = randomUUID();
+  coreUsers.set('alert-owner', owner);
+  const auth = json(await signIn('alert-owner'));
+  const path = '/v1/sources/square';
+  const alerts = path + '/alerts';
+  const customer = randomUUID();
+  const pass = issueSquarePass(fixtureConfig, customer, squareKey);
+  assert.equal((await call('POST', path, auth, JSON.stringify({pass}))).status, 200);
+  const participant = await resolveParticipant(db, { issuer, subject: owner });
+  const device = randomBytes(32).toString('hex');
+  const register = async () => {
+    assert.equal((await call('PUT', alerts, auth, JSON.stringify({ consent: 'checkout-alerts-v1', environment: 'sandbox', device }))).status, 204);
+    assert.equal((await call('GET', path, auth)).json.alerts, true);
+  };
+  const checkout = async () => {
+    const raw = squareFixture('square-payment-completed', { eventId: randomUUID(), customerId: customer, paymentId: randomUUID(), createdAt: new Date() });
+    const signal = readSquareEvent(fixtureConfig, raw, signFixture(raw), new Date());
+    assert.ok(signal.kind === 'purchase');
+    const receipt = await recordPurchase(db, { ...signal, source: 'square', rewardCents: 25, offerTtlMs: 3600000 });
+    assert.ok(receipt.outcome === 'accepted' && receipt.reason === 'offer_created');
+    return { signal, id: receipt.offerId };
+  };
+  const idle = async () => assert.equal(await dispatchCheckout(db, async () => 'accepted'), 'idle');
+  await register();
+  assert.equal((await call('DELETE', alerts, {...auth, 'X-Checkout-Device': 'bad'})).status, 400);
+  assert.equal((await call('DELETE', alerts, {...auth, 'X-Checkout-Device': '0'.repeat(64)})).status, 204);
+  assert.equal((await call('GET', path, auth)).json.alerts, true);
+  const fingerprint = createHash('sha256').update(device).digest('hex');
+  assert.equal((await call('DELETE', alerts, {...auth, 'X-Checkout-Device': fingerprint})).status, 204);
+  assert.equal((await call('GET', path, auth)).json.alerts, false);
+  await register();
+  const first = await checkout();
+  await decideOffer(db, { participantId: participant, offerId: first.id, decision: 'decline' });
+  await idle();
+  const second = await checkout();
+  await recordRefund(db, {source: 'square', deliveryRef: randomUUID(), purchaseRef: second.signal.purchaseRef});
+  await idle();
+  await checkout();
+  assert.equal(await dispatchCheckout(db, async () => 'invalid'), 'invalid');
+  assert.equal((await call('GET', path, auth)).json.alerts, false);
+  await register();
+  await checkout();
+  assert.equal((await call('DELETE', alerts, auth)).status, 204);
+  await idle();
+  await register();
+  await checkout();
+  await eraseParticipant(db, participant);
+  await idle();
+  assert.deepEqual((await sql`SELECT link_id FROM checkout_alerts WHERE device = ${device}`.execute(db)).rows, []);
 });

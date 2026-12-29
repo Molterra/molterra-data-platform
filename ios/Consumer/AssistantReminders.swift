@@ -1,4 +1,5 @@
 import AppIntents
+import CryptoKit
 import SwiftUI
 import UserNotifications
 
@@ -15,8 +16,27 @@ struct RemindAfterAI: AppIntent {
     }
 }
 
+/// A personal Mail, Messages or Wallet rule can run this in the background.
+/// Trigger details stay in Shortcuts. The rule alone earns no credit.
+struct ReviewPurchase: AppIntent {
+    static var title: LocalizedStringResource = "Purchase Check-In"
+    static var description = IntentDescription("Ask about a possible purchase without passing in a message or payment.")
+    static var isDiscoverable: Bool = true
+
+    func perform() async throws -> some IntentResult {
+        _ = await AssistantReminders.purchases.send()
+        return .result()
+    }
+}
+
 struct ConsumerShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: ReviewPurchase(),
+            phrases: ["Review a purchase with \(.applicationName)"],
+            shortTitle: "Purchase Check-In",
+            systemImageName: "bag"
+        )
         AppShortcut(
             intent: RemindAfterAI(),
             phrases: ["Check in with \(.applicationName)", "Remind me using \(.applicationName)"],
@@ -28,12 +48,28 @@ struct ConsumerShortcuts: AppShortcutsProvider {
 
 @MainActor
 final class AssistantReminders: ObservableObject {
-    static let shared = AssistantReminders()
+    static let shared = AssistantReminders(purchase: false)
+    static let purchases = AssistantReminders(purchase: true)
+    private let identifier: String
+    private let preference: String
+    private let purchase: Bool
+
+    private init(purchase: Bool) {
+        self.purchase = purchase
+        identifier = purchase ? "consumer.purchase" : ReminderPolicy.identifier
+        preference = purchase ? "purchaseAlertsOnThisPhone" : ReminderPolicy.preference
+        enabled = UserDefaults.standard.bool(forKey: preference)
+    }
+
+    static func target(for id: String) -> AssistantReminders? {
+        [shared, purchases].first { $0.identifier == id }
+    }
+
     private let center = UNUserNotificationCenter.current()
     private var generation = UUID()
     private var sending = false
     private var lastSubmission: Date?
-    @Published private(set) var enabled = UserDefaults.standard.bool(forKey: ReminderPolicy.preference)
+    @Published private(set) var enabled: Bool
     @Published private(set) var blocked = false
     @Published var openReview = false
     @Published var session = AssistantCheckIns()
@@ -51,7 +87,7 @@ final class AssistantReminders: ObservableObject {
             blocked = !allowed
             if allowed {
                 enabled = true
-                UserDefaults.standard.set(true, forKey: ReminderPolicy.preference)
+                UserDefaults.standard.set(true, forKey: preference)
             }
         } catch {
             if request == generation { blocked = true }
@@ -60,25 +96,47 @@ final class AssistantReminders: ObservableObject {
 
     func disable() {
         generation = UUID()
+        lastSubmission = nil
         enabled = false
         openReview = false
-        UserDefaults.standard.removeObject(forKey: ReminderPolicy.preference)
+        UserDefaults.standard.removeObject(forKey: preference)
         cancelAlert()
     }
 
+    private(set) var receiptID: Data?
+    private var fileAlert: String?
+    private(set) var needsInbox = false
+
+    func openedLocal(file: String?, checkout: UUID?) {
+        guard enabled else { return }
+        if let checkout {
+            remoteOffer = checkout
+            cancelAlert()
+        } else {
+            needsInbox = file != nil && (fileAlert != file || receiptID == nil)
+            if file == nil { receiptID = nil }
+            openReview = true
+        }
+    }
+    @Published var remoteOffer: UUID?
+
     func cancelAlert() {
-        let ids = [ReminderPolicy.identifier]
+        receiptID = nil
+        fileAlert = nil
+        needsInbox = false
+        let ids = [identifier]
         center.removePendingNotificationRequests(withIdentifiers: ids)
         center.removeDeliveredNotifications(withIdentifiers: ids)
     }
 
     func reset() {
         disable()
+        remoteOffer = nil
         session = AssistantCheckIns()
         lastSubmission = nil
     }
 
-    func send(test: Bool = false) async -> ReminderPolicy.Result {
+    func send(test: Bool = false, file: LocalReceipt? = nil, offer: ShoppingOffer? = nil) async -> ReminderPolicy.Result {
         guard enabled else { return .off }
         guard !sending else { return .recent }
         sending = true
@@ -86,7 +144,7 @@ final class AssistantReminders: ObservableObject {
         let request = generation
         let settings = await center.notificationSettings()
         let active = await center.deliveredNotifications()
-        let latest = active.filter { $0.request.identifier == ReminderPolicy.identifier }.map(\.date).max()
+        let latest = active.filter { $0.request.identifier == identifier }.map(\.date).max()
         let now = Date()
         let result = ReminderPolicy.evaluate(enabled: enabled && generation == request,
             authorized: [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus),
@@ -95,10 +153,22 @@ final class AssistantReminders: ObservableObject {
         let content = UNMutableNotificationContent()
         content.title = ReminderPolicy.title
         content.body = ReminderPolicy.body
+        if purchase {
+            content.title = offer != nil ? "New checkout offer" : file != nil ? "New receipt to review" : "Did you make a purchase?"
+            let amount = SampleStudy.amount(offer?.rewardCents ?? SampleStudy.rewardCents)
+            content.body = offer != nil
+                ? "Share one purchase category for \(amount) in simulated credit."
+                : "Review a purchase for a possible \(amount) in simulated credit."
+        }
+        let reference = file == nil ? nil : UUID().uuidString
+        if let reference { content.userInfo["receipt"] = reference }
+        if let offer { content.userInfo["checkoutOffer"] = offer.id.uuidString }
         content.sound = .default
         do {
-            try await center.add(UNNotificationRequest(identifier: ReminderPolicy.identifier, content: content, trigger: nil))
+            try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
             guard generation == request else { cancelAlert(); return .off }
+            receiptID = file?.id
+            fileAlert = reference
             lastSubmission = now
             return .ready
         } catch { return .failed }
@@ -106,6 +176,60 @@ final class AssistantReminders: ObservableObject {
 }
 
 final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    private static let destinationKey = "storePushFingerprint"
+    @MainActor static var fingerprint: String? { UserDefaults.standard.string(forKey: destinationKey) }
+
+    @MainActor static func remember(_ device: Data) {
+        let hex = device.map { String(format: "%02x", $0) }.joined()
+        let hash = SHA256.hash(data: Data(hex.utf8)).map { String(format: "%02x", $0) }.joined()
+        UserDefaults.standard.set(hash, forKey: destinationKey)
+    }
+
+    @MainActor static func stopPush() async {
+        UserDefaults.standard.removeObject(forKey: destinationKey)
+        UIApplication.shared.unregisterForRemoteNotifications()
+        let alerts = AssistantReminders.purchases
+        alerts.remoteOffer = nil
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.deliveredNotifications().filter {
+            $0.request.content.userInfo["checkoutOffer"] != nil
+        }.map(\.request.identifier)
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
+    @MainActor private static var waiting: CheckedContinuation<Data, Error>?
+    @MainActor private static var registration: UUID?
+
+    @MainActor static func register() async throws -> Data {
+        guard try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]),
+              waiting == nil else { throw AccountError.unavailable }
+        let request = UUID()
+        registration = request
+        return try await withCheckedThrowingContinuation { continuation in
+            waiting = continuation
+            UIApplication.shared.registerForRemoteNotifications()
+            Task {
+                try? await Task.sleep(for: .seconds(12))
+                if registration == request { finish(nil) }
+            }
+        }
+    }
+
+    @MainActor private static func finish(_ device: Data?) {
+        registration = nil
+        if let device { waiting?.resume(returning: device) }
+        else { waiting?.resume(throwing: AccountError.unavailable) }
+        waiting = nil
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Self.finish(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Self.finish(nil)
+    }
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         return true
@@ -113,18 +237,28 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        guard notification.request.identifier == ReminderPolicy.identifier,
-              await AssistantReminders.shared.enabled else { return [] }
+        if notification.request.trigger is UNPushNotificationTrigger,
+           notification.request.content.userInfo["checkoutOffer"] as? String != nil {
+            return await Self.fingerprint == nil ? [] : [.banner, .list, .sound]
+        }
+        guard await AssistantReminders.target(for: notification.request.identifier)?.enabled == true else { return [] }
         return [.banner, .list, .sound]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              response.notification.request.identifier == ReminderPolicy.identifier else { return }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let id = response.notification.request.identifier
+        let fields = response.notification.request.content.userInfo
+        let checkout = (fields["checkoutOffer"] as? String).flatMap(UUID.init(uuidString:))
+        let file = fields["receipt"] as? String
+        let push = response.notification.request.trigger is UNPushNotificationTrigger
         await MainActor.run {
-            let reminders = AssistantReminders.shared
-            if reminders.enabled { reminders.openReview = true }
+            if push {
+                if Self.fingerprint != nil, let checkout { AssistantReminders.purchases.remoteOffer = checkout }
+            } else {
+                AssistantReminders.target(for: id)?.openedLocal(file: file, checkout: checkout)
+            }
         }
     }
 }
