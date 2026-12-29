@@ -4,9 +4,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DecisionStart: Identifiable {
+    case shortcut(ShortcutRule)
     case add, reminder, research, receipt(LocalReceipt), store(ShoppingOffer), followUp(DecisionHistory.Entry)
     var id: String {
         switch self {
+        case .shortcut(let rule): return "rule-" + rule.rawValue
         case .add: return "add"
         case .reminder: return "reminder"
         case .research: return "research"
@@ -78,6 +80,8 @@ struct DecisionSheet: View {
             guard !initialized else { return }
             initialized = true
             switch start {
+            case .shortcut(let rule):
+                if rule != .screenshot { prepare(rule.draft) }
             case .add: break
             case .receipt(let file): prepare(file.draft)
             case .store: prepare(.init(source: .store, step: .purchase))
@@ -132,8 +136,12 @@ struct DecisionSheet: View {
 
     @ViewBuilder private var capture: some View {
         Heading("What caught your eye?")
-        Text("Pick a screenshot, confirmation or receipt. We’ll suggest a topic on this iPhone.")
-            .foregroundStyle(Color.explanation).font(.title3)
+        if case .shortcut(.screenshot) = start {
+            Text(ShortcutRule.screenshot.explanation).foregroundStyle(Color.explanation).font(.title3)
+        } else {
+            Text("Pick a screenshot, confirmation or receipt. We’ll suggest a topic on this iPhone.")
+                .foregroundStyle(Color.explanation).font(.title3)
+        }
         inputs
         Divider()
         Text("Or tell us in a few words").font(.headline)
@@ -161,6 +169,10 @@ struct DecisionSheet: View {
     @ViewBuilder private var details: some View {
         let buying = draft.step == .purchase
         Heading(buying ? "What did you buy?" : draft.step == .research ? "What did you explore?" : "What happened?")
+        if case .shortcut(let rule) = start, draft.source == rule.draft.source,
+           draft.step == rule.draft.step, draft.fingerprint == nil {
+            Text(rule.explanation).foregroundStyle(Color.explanation)
+        }
         if store == nil {
             Picker("What happened?", selection: $draft.step) {
                 ForEach(DecisionDraft.Step.allCases, id: \.self) { step in Text(step.rawValue).tag(Optional(step)) }
@@ -196,12 +208,16 @@ struct DecisionSheet: View {
                 .accessibilityIdentifier("selectTopic")
             Divider()
             Menu {
-                ForEach(DecisionSource.allCases, id: \.self) { source in
+                ForEach(DecisionSource.editable, id: \.self) { source in
                     Button(source.rawValue) { draft.source = source }
                 }
             } label: { field("Source", draft.source.rawValue, "arrow.up.forward.app") }
                 .accessibilityIdentifier("selectSource")
             Divider()
+        }
+        if draft.source.attribution != nil {
+            Text("You confirm the source when you save. Molterra can’t verify an answer from another app.")
+                .font(.footnote).foregroundStyle(.secondary)
         }
         if buying { matches }
         if draft.fingerprint == nil && store == nil {
@@ -280,6 +296,9 @@ struct DecisionSheet: View {
                             DecisionMark(source: point.source, topic: point.topic)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(point.topic.rawValue + " · " + point.source.rawValue).font(.body.weight(.medium))
+                                if let attribution = point.source.attribution {
+                                    Text(attribution).font(.footnote).foregroundStyle(.secondary)
+                                }
                                 Text(point.saved.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer()

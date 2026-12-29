@@ -48,6 +48,19 @@ require("check-in parameters", actions["actions"]["RemindAfterAI"]["parameters"]
 require("check-in shortcut", any(a["actionIdentifier"] == "RemindAfterAI" for a in actions["autoShortcuts"]), True)
 require("purchase parameters", actions["actions"]["ReviewPurchase"]["parameters"], [])
 require("purchase shortcut", any(a["actionIdentifier"] == "ReviewPurchase" for a in actions["autoShortcuts"]), True)
+require("rule shortcut", any(a["actionIdentifier"] == "RemindFromRule" for a in actions["autoShortcuts"]), True)
+params = actions["actions"]["RemindFromRule"]["parameters"]
+require("exactly one rule parameter", len(params), 1)
+require("closed rule", params[0]["valueType"], {"linkEnumeration": {"wrapper": {"identifier": "ShortcutRule"}}})
+require("no incoming content", params[0]["isInput"], False)
+require("no input conversion", params[0]["resolvableInputTypes"], [])
+rules = next(e for e in actions["enums"] if e["identifier"] == "ShortcutRule")
+require("rule options", {item["identifier"] for item in rules["cases"]}, {
+    "chatGPT", "gemini", "claude", "chatGPTStep", "geminiStep", "claudeStep",
+    "bookingEmail", "receiptEmail", "message", "wallet", "shoppingApp",
+    "chatGPTAlert", "geminiAlert", "claudeAlert", "hotelAlert", "rideAlert",
+    "flightAlert", "renewalAlert", "orderAlert", "otherAlert", "screenshot",
+})
 require("privacy manifest", read(app / "PrivacyInfo.xcprivacy"), {
     "NSPrivacyTracking": False,
     "NSPrivacyTrackingDomains": [],

@@ -5,6 +5,103 @@ import XCTest
 final class DecisionHistoryTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    func testFixedRulesAreHintsOnlyAndDoNotCrossReminderChannels() throws {
+        let ai: [ShortcutRule: DecisionSource] = [
+            .chatGPT: .chatGPT, .gemini: .gemini, .claude: .claude,
+            .chatGPTStep: .chatGPT, .geminiStep: .gemini, .claudeStep: .claude,
+            .chatGPTAlert: .chatGPT, .geminiAlert: .gemini, .claudeAlert: .claude
+        ]
+        let purchase: [ShortcutRule: DecisionSource] = [
+            .wallet: .wallet, .message: .message, .bookingEmail: .email, .receiptEmail: .email, .shoppingApp: .shoppingApp,
+            .hotelAlert: .notification, .orderAlert: .notification, .rideAlert: .notification, .flightAlert: .notification,
+            .renewalAlert: .notification, .otherAlert: .notification, .screenshot: .personal
+        ]
+        let topics: [ShortcutRule: DecisionTopic] = [
+            .bookingEmail: .hotels, .hotelAlert: .hotels, .orderAlert: .shopping, .rideAlert: .rides,
+            .flightAlert: .travel, .renewalAlert: .subscriptions
+        ]
+        XCTAssertEqual(ShortcutRule.allCases.count, ai.count + purchase.count)
+        for rule in ShortcutRule.allCases {
+            let isPurchase = purchase[rule] != nil
+            XCTAssertEqual(rule.purchase, isPurchase)
+            XCTAssertEqual(rule.draft, DecisionDraft(topic: topics[rule],
+                                                     source: try XCTUnwrap(ai[rule] ?? purchase[rule]),
+                                                     step: rule == .screenshot ? nil : isPurchase ? .purchase : .research))
+            XCTAssertEqual(ShortcutRule.resolve(rule.rawValue, purchase: isPurchase, delivered: now, now: now), rule)
+            XCTAssertNil(ShortcutRule.resolve(rule.rawValue, purchase: !isPurchase, delivered: now, now: now))
+            for age in [-1.0, 86_400.0] {
+                XCTAssertNil(ShortcutRule.resolve(rule.rawValue, purchase: isPurchase, delivered: now, now: now.addingTimeInterval(age)))
+            }
+            if !isPurchase { XCTAssertEqual(rule.draft.source.attribution, "Reported by you") }
+        }
+        for label in [nil, "appleModel", "checkoutOffer", "Hi, here is your order"] as [String?] {
+            XCTAssertNil(ShortcutRule.resolve(label, purchase: false, delivered: now, now: now))
+        }
+    }
+
+    func testOrdinaryInputsCannotClaimADirectModelResponse() throws {
+        XCTAssertFalse(DecisionSource.editable.contains(.appleModel))
+        let reported = DecisionDraft.suggest("Apple on-device model recommends a hotel")
+        XCTAssertNotEqual(reported.source, .appleModel)
+        var diary = DecisionHistory()
+        for step in DecisionDraft.Step.allCases {
+            let forged = DecisionDraft(topic: .hotels, source: .appleModel, step: step)
+            XCTAssertThrowsError(try diary.add(forged, at: now))
+        }
+        XCTAssertTrue(diary.entries.isEmpty)
+        var hint = ShortcutRule.chatGPTStep.draft
+        hint.topic = .hotels
+        hint.source = .gemini
+        try diary.add(hint, at: now)
+        let entry = try XCTUnwrap(diary.entries.first)
+        XCTAssertNil(entry.offer)
+        XCTAssertEqual(entry.source, .gemini)
+        XCTAssertEqual(entry.source.attribution, "Reported by you")
+        var purchase = ShortcutRule.bookingEmail.draft
+        XCTAssertNil(purchase.related)
+        XCTAssertEqual(diary.matches(purchase.topic, at: now), [entry])
+        purchase.related = entry.id
+        try diary.add(purchase, at: now)
+        XCTAssertEqual(diary.entries.first?.related, entry.id)
+    }
+
+    func testEmptyAndOversizeQuestionsCannotRecordAnAnswer() async {
+        for input in ["  \n ", String(repeating: "a", count: 301)] {
+            do {
+                _ = try await DeviceAnswer.ask(input, topic: .hotels)
+                XCTFail("Question should have failed locally")
+            } catch DeviceAnswer.Failure.empty {} catch { XCTFail("Unexpected error") }
+        }
+    }
+
+    func testOldAndNewClientsCanOpenMixedHistory() throws {
+        struct LegacyStep: Codable {
+            enum Source: String, Codable {
+                case other = "Other", chatGPT = "ChatGPT"
+            }
+            let id: UUID
+            let saved: Date
+            let topic: DecisionTopic
+            let source: Source
+            let step: DecisionDraft.Step
+        }
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        var diary = DecisionHistory()
+        try diary.add(.init(topic: .hotels, source: .chatGPT, step: .research), at: now)
+        for source in [DecisionSource.message, .wallet, .shoppingApp] {
+            try diary.add(.init(topic: .hotels, source: source, step: .purchase), at: now)
+        }
+        let data = try encoder.encode(diary.entries)
+        XCTAssertEqual(try decoder.decode([DecisionHistory.Entry].self, from: data), diary.entries)
+        let previous = try decoder.decode([LegacyStep].self, from: data)
+        XCTAssertEqual(previous.map(\.source), [.other, .other, .other, .chatGPT])
+        let reopened = try decoder.decode([DecisionHistory.Entry].self, from: encoder.encode(previous))
+        XCTAssertEqual(reopened.map(\.source), [.other, .other, .other, .chatGPT])
+        XCTAssertEqual(reopened.map(\.id), diary.entries.map(\.id))
+        XCTAssertEqual(DecisionSource.appleModel.originalSource, .other)
+    }
+
     func testInputsStayPrivateAndLinksAreNeverAutomatic() throws {
         let search = DecisionDraft.suggest("ChatGPT • What hotel should I stay at?")
         XCTAssertEqual(search, DecisionDraft(topic: .hotels, source: .chatGPT, step: .research))

@@ -94,9 +94,58 @@ final class ConsumerFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Hotels"].waitForNonExistence(timeout: 5))
     }
 
+    func testRuleToHotelLinkWithoutReadingMessages() {
+        tap("assistantHub")
+        tap("guide-ChatGPT")
+        let notification = app.segmentedControls.buttons["Notification"]
+        if !notification.isSelected { notification.tap() }
+        capture("ChatGPT notification rule")
+        tap("reviewAssistant")
+        XCTAssertTrue(app.staticTexts["What did you explore?"].waitForExistence(timeout: 5))
+        tap("quick-Hotels")
+        capture("Confirm the assistant")
+        tap("Save privately")
+        XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Reported by you'")).firstMatch.exists)
+        tap("Done")
+        tap("Done")
+        tap("offerAlerts")
+        tap("appNotificationRules")
+        capture("App notifications")
+        tap("guide-hotelAlert")
+        XCTAssertTrue(app.staticTexts["Hotel booking"].waitForExistence(timeout: 5))
+        capture("Hotel alert rule")
+        tap("reviewRule")
+        XCTAssertTrue(app.buttons["linkResearch"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["linkResearch"].isSelected)
+        tap("linkResearch")
+        capture("Confirm the link")
+        tap("Review $0.25 offer")
+        XCTAssertTrue(app.staticTexts["Share this category?"].waitForExistence(timeout: 5))
+        tap("Not now")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Done")
+        app.tabBars.buttons["History"].tap()
+        XCTAssertTrue(app.staticTexts["Hotels"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["$0.25 credited"].exists)
+    }
+
+    func testScreenshotRuleNeedsASelection() {
+        tap("offerAlerts")
+        tap("guide-screenshot")
+        tap("reviewRule")
+        XCTAssertTrue(app.buttons["Choose a screenshot or photo"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["shareDecision"].exists)
+        capture("Screenshot selection")
+    }
+
     func testPurchaseReminderReviewWithoutNotificationsOrUpload() {
         tap("offerAlerts")
-        XCTAssertTrue(app.staticTexts["After an email or a tap"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["guide-message"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["guide-wallet"].exists)
+        XCTAssertTrue(app.buttons["guide-shoppingApp"].exists)
+        XCTAssertTrue(app.buttons["guide-receiptEmail"].exists)
         capture("Alert setup")
         tap("Done")
         app.tabBars.buttons["Inbox"].tap()

@@ -1,5 +1,7 @@
 # Offer alerts and private history
 
+See [Set up a reminder on iPhone](shortcut-rules.md) for the full list of **Remind Me After** labels, per-app notification and screenshot triggers on iOS 27, and the difference between a reported source and an on-device answer. Older generic actions still work.
+
 ## From an alert to a contribution
 
 A person can act from a notification or open **Inbox → Review a purchase**. Either way they can pick one of the suggested topics, review the actual quote and approve or leave. A screenshot is optional. The six quick choices give priority to open research topics. Selecting a topic with an earlier match asks whether the two belong together. The link is off until the participant selects it.

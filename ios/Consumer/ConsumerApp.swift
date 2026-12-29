@@ -146,14 +146,8 @@ private struct ParticipantHome: View {
         }
         .tint(.primary)
         .onChange(of: reminders.openReview, initial: true) { presentReminder() }
-        .onChange(of: purchaseAlerts.openReview, initial: true) {
-            if purchaseAlerts.openReview { alertSetup = false }
-            presentReminder()
-        }
-        .onChange(of: purchaseAlerts.remoteOffer, initial: true) {
-            if purchaseAlerts.remoteOffer != nil { alertSetup = false }
-            presentReminder()
-        }
+        .onChange(of: purchaseAlerts.openReview, initial: true) { presentReminder() }
+        .onChange(of: purchaseAlerts.remoteOffer, initial: true) { presentReminder() }
         .onChange(of: alertSetup) { presentReminder() }
         .onChange(of: decision?.id) { presentReminder() }
         .onChange(of: checkIn) { presentReminder() }
@@ -324,11 +318,14 @@ private struct ParticipantHome: View {
             else if let id = purchaseAlerts.receiptID {
                 if let file = receipts.files.first(where: { $0.id == id }) { decision = .receipt(file) }
                 else { tab = .inbox }
-            } else { decision = .reminder }
+            } else if let rule = purchaseAlerts.openedRule { decision = .shortcut(rule) }
+            else { decision = .reminder }
             purchaseAlerts.cancelAlert()
         } else if reminders.openReview {
             reminders.openReview = false
-            checkIn = true
+            if let rule = reminders.openedRule { decision = .shortcut(rule) }
+            else { checkIn = true }
+            reminders.cancelAlert()
         }
     }
 
@@ -363,7 +360,7 @@ private struct ParticipantHome: View {
     }
 
     private var offerRow: some View {
-        Row("Offer alerts", purchaseAlerts.enabled ? "Purchase alerts on" : "Get a reminder after an email or tap", "bell") {
+        Row("Offer alerts", purchaseAlerts.enabled ? "Purchase alerts on" : "Mail, Messages, Wallet and shopping apps", "bell") {
             alertSetup = true
         }.accessibilityIdentifier("offerAlerts")
     }
