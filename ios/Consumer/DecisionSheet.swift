@@ -212,20 +212,15 @@ struct DecisionSheet: View {
         Text(account.history.persistent
              ? "Keep this step, its source and any link in your private history on this iPhone for 30 days."
              : "History stays on this iPhone until you quit or sign out.").font(.footnote).foregroundStyle(Color.explanation)
-        if buying {
+        if buying && draft.topic == nil {
+            if let store { decline(store) }
+        } else if buying {
             let amount = SampleStudy.amount(store?.rewardCents ?? SampleStudy.rewardCents)
             Action("Review \(amount) offer") { submit(review: true) }
                 .disabled(draft.topic == nil)
             Text("Simulated credit for an eligible purchase category.").font(.footnote).foregroundStyle(.secondary)
             if let store {
-                Button("Decline offer", role: .destructive) {
-                    working = true
-                    Task {
-                        defer { working = false }
-                        do { try await account.decline(store); dismiss() }
-                        catch { self.error = "Couldn’t confirm. Refresh your inbox." }
-                    }
-                }.frame(minHeight: 44)
+                decline(store)
             } else {
                 Button("Save privately instead") { submit(review: false) }
                     .frame(minHeight: 44).disabled(draft.topic == nil)
@@ -237,6 +232,17 @@ struct DecisionSheet: View {
         if case .receipt(let file) = start {
             Button("Skip this receipt") { receipts.finish(file); dismiss() }.frame(minHeight: 44)
         }
+    }
+
+    private func decline(_ store: ShoppingOffer) -> some View {
+        Button("Decline offer", role: .destructive) {
+            working = true
+            Task {
+                defer { working = false }
+                do { try await account.decline(store); dismiss() }
+                catch { self.error = "Couldn’t confirm. Refresh your inbox." }
+            }
+        }.frame(minHeight: 44)
     }
 
     private var quickTopics: [DecisionTopic] {

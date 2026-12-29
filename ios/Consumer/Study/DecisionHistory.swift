@@ -126,6 +126,10 @@ struct DecisionHistory {
         try purge(at: now)
     }
 
+    static func eraseArchive(directory: URL, scope: Data) throws {
+        try Archive(directory: directory, scope: scope).write([])
+    }
+
     func matches(_ topic: DecisionTopic?, at now: Date) -> [Entry] {
         let used = Set(entries.compactMap(\.related))
         return entries.filter {

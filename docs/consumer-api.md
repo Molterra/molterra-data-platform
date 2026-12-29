@@ -29,7 +29,7 @@ All requests are from a native client. A request carrying `Origin` or `Sec-Fetch
 | `POST /v1/shopping-offer` | `Bearer <consumer token>`, empty body | `200 Offer` issues or recovers a quote without receiving a category |
 | `GET /v1/local-history` | Consumer session, empty body | `200` returns a base64 account scope to unlock the phone's local archive. Never log or cache it. There is no upload endpoint. |
 | `PUT /v1/sources/square/alerts` | Consumer session, linked store, explicit consent | `204` registers one phone. Use the ordered JSON keys `consent` (checkout-alerts-v1), `environment` (sandbox or production) and `device` (lowercase hex APNs token). |
-| `DELETE /v1/sources/square/alerts` | Consumer session, empty body | `204` removes store push enrollment. See [offer alerts](ios/offer-alerts.md). A linked checkout response includes `alerts` when the service is configured. |
+| `DELETE /v1/sources/square/alerts` | Consumer session, empty body | `204` removes store push enrollment. For device-scoped sign-out send the optional X-Checkout-Device header containing the lowercase SHA-256 hex digest of the lowercase token hex string. See [offer alerts](ios/offer-alerts.md). A linked checkout response includes `alerts` when the service is configured. |
 | `GET /v1/offers` | `Bearer <consumer token>` | `200 {"offers":[Offer…]}` every pending offer (up to 100) first, then the 50 most recent decided, expired or withdrawn ones |
 | `GET /v1/offers/{offerId}` | `Bearer <consumer token>` | `200 Offer` |
 | `POST /v1/offers/{offerId}/decision` | `Bearer <consumer token>`, `Content-Type: application/json` | `200 Offer` with the recorded status. Only an approval includes a category in the request. |

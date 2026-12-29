@@ -117,10 +117,14 @@ export function createConsumerServer({ db, verifyCore, squareKey, pushEnvironmen
         const participant = token ? await authenticateSession(db, token) : null;
         if (!participant) { reply(res, 401, { error: 'sign_in_required' }); return; }
         if (req.method === 'DELETE') {
-          if (await readBody(req) !== '') { reply(res, 400, { error: 'invalid_input' }); return; }
-          await setCheckoutDevice(db, participant, null);
+          const fingerprint = req.headers['x-checkout-device'];
+          if (await readBody(req) !== '' || (fingerprint !== undefined &&
+              (typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)))) {
+            reply(res, 400, { error: 'invalid_input' }); return;
+          }
+          await setCheckoutDevice(db, participant, null, fingerprint);
         } else if (req.method === 'PUT') {
-          if (req.headers['content-type'] !== 'application/json') { reply(res, 415, { error: 'json_required' }); return; }
+          if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? '')) { reply(res, 415, { error: 'json_required' }); return; }
           const raw = await readBody(req);
           const match = raw && /^\{"consent":"checkout-alerts-v1","environment":"(sandbox|production)","device":"((?:[0-9a-f]{2}){16,92})"\}$/.exec(raw);
           if (!match) { reply(res, 400, { error: 'invalid_input' }); return; }
@@ -234,7 +238,7 @@ async function main(): Promise<void> {
   const port = Number(process.env.PORT || 4319);
   const db = openDatabase(url);
   try {
-    await sql`SELECT 1 FROM participant_erasures, consumer_sessions LIMIT 0`.execute(db).catch((error: unknown) => {
+    await sql`SELECT 1 FROM participant_erasures, consumer_sessions, checkout_alerts LIMIT 0`.execute(db).catch((error: unknown) => {
       // 42P01: a relation from the latest migration is missing.
       if (error && typeof error === 'object' && 'code' in error && error.code === '42P01') {
         throw Object.assign(new Error('Consumer schema is not current'), { code: 'SCHEMA_NOT_MIGRATED' });

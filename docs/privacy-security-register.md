@@ -32,7 +32,7 @@ Update the relevant row when a source, field, recipient, purpose, reward, vendor
 
 ### Optional alerts and local history
 
-The [checkout alert service](ios/offer-alerts.md) owns `checkout_alerts`. Explicit `checkout-alerts-v1` consent registers one Apple device token, link, expiry, latest pending offer and delivery state. Only the service role can access the table. The dispatcher removes expired registrations after 30 days and invalidated devices on Apple 410. Opt-out and unlink delete the row. Account erasure cascades from the source link. The alert includes a generic reward and an opaque offer ID. No checkout destination enters analytics or Foundry.
+The [checkout alert service](ios/offer-alerts.md) owns `checkout_alerts`. Explicit `checkout-alerts-v1` consent registers one Apple device token, link, expiry, latest pending offer and delivery state. Only the service role can access the table. The dispatcher removes expired registrations after 30 days and invalidated devices on Apple 410. Opt-out and unlink delete the row. The phone keeps a token fingerprint to scope sign-out revocation, clearing it on opt-out and sign-out. Account erasure cascades from the source link. The alert includes a generic reward and an opaque offer ID. No checkout destination enters analytics or Foundry.
 
 The iPhone owns the [private history](ios/offer-alerts.md#try-the-hotel-example) including optional offer references, local file fingerprints and participant-selected links. These device-only entries are separate from the study. The app removes expired entries on access. Clear from History or delete the active account. The service holds no copy of the private file.
 

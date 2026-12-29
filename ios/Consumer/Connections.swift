@@ -10,6 +10,9 @@ final class ReceiptSync: ObservableObject {
     @Published private(set) var reading = false
     @Published var note: String?
     private var reviewed = Set<Data>()
+    var savedFiles = Set<Data>() {
+        didSet { files.removeAll { savedFiles.contains($0.id) } }
+    }
     private var job: Task<Void, Never>?
 
     func connect(_ url: URL) {
@@ -40,10 +43,10 @@ final class ReceiptSync: ObservableObject {
         job = Task {
             defer { if !Task.isCancelled { reading = false } }
             do {
-                let scan = try await ReceiptFolder.scan(folder, previous: files, reviewed: reviewed)
+                let scan = try await ReceiptFolder.scan(folder, previous: files, reviewed: reviewed.union(savedFiles))
                 try Task.checkCancellation()
                 let previous = Set(files.map(\.id))
-                files = scan.receipts.filter { !reviewed.contains($0.id) }
+                files = scan.receipts.filter { !reviewed.contains($0.id) && !savedFiles.contains($0.id) }
                 if let new = files.first(where: { !previous.contains($0.id) }) {
                     _ = await AssistantReminders.purchases.send(file: new)
                     guard !Task.isCancelled else { return }

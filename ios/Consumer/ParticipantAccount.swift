@@ -10,7 +10,11 @@ final class ParticipantAccount: ObservableObject {
     @Published private(set) var notice = ""
     @Published private(set) var profile: AccountSetup?
     let receipts = ReceiptSync()
-    @Published private(set) var history = DecisionHistory()
+    private var archiveScope: Data?
+    private var historyDirectory: URL? { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first }
+    @Published private(set) var history = DecisionHistory() {
+        didSet { receipts.savedFiles = Set(history.entries.compactMap(\.fingerprint)) }
+    }
     private(set) var historySession = UUID()
 
     func savePoint(_ draft: DecisionDraft, offer: UUID?, session: UUID) throws {
@@ -82,7 +86,8 @@ final class ParticipantAccount: ObservableObject {
         let device = enabled ? try await ConsumerAlerts.register() : nil
         guard session == token else { throw CancellationError() }
         try await api.setCheckoutAlerts(device, token: session)
-        if !enabled { UIApplication.shared.unregisterForRemoteNotifications() }
+        if let device { ConsumerAlerts.remember(device) }
+        else { await ConsumerAlerts.stopPush() }
         guard session == token else { return }
         storeRequest = UUID()
         checkingStore = false
@@ -145,8 +150,8 @@ final class ParticipantAccount: ObservableObject {
             let restored = try response.account?.restored(for: method)
             historySession = UUID()
             history = DecisionHistory()
-            if let scope = try? await api.localHistoryScope(token: session),
-               let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+            archiveScope = try? await api.localHistoryScope(token: session)
+            if let scope = archiveScope, let directory = historyDirectory,
                let restoredHistory = try? DecisionHistory(directory: directory, scope: scope, now: Date()) {
                 history = restoredHistory
             }
@@ -191,23 +196,39 @@ final class ParticipantAccount: ObservableObject {
     }
 
     func end(erase: Bool) async throws {
-        if erase { try history.clear() }
         if let token, let api {
-            if !erase && checkout?.alerts == true {
-                do { try await api.setCheckoutAlerts(nil, token: token) }
+            if !erase, let device = ConsumerAlerts.fingerprint {
+                do { try await api.setCheckoutAlerts(nil, token: token, deviceFingerprint: device) }
                 catch AccountError.expired {}
             }
+            if erase && archiveScope == nil { archiveScope = try? await api.localHistoryScope(token: token) }
             do { try await api.end(token, erase: erase) }
             catch AccountError.expired where !erase {}
         } else if erase && !demo {
             throw AccountError.expired
         }
+        if erase && !demo {
+            do {
+                guard let scope = archiveScope, let directory = historyDirectory else { throw AccountError.unavailable }
+                try DecisionHistory.eraseArchive(directory: directory, scope: scope)
+            } catch {
+                self.error = "Account deleted. We couldn’t verify removal of the encrypted file. Remove the app to clear local files."
+            }
+        }
         AssistantReminders.shared.reset()
-        UIApplication.shared.unregisterForRemoteNotifications()
+        await ConsumerAlerts.stopPush()
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         AssistantReminders.purchases.reset()
+        releaseSession()
+    }
+
+    // An expired session must not consume a tapped checkout. The next sign-in
+    // resolves the opaque ID again through the authenticated offer endpoint.
+    func releaseSession() {
+        archiveScope = nil
         historySession = UUID()
         history = DecisionHistory()
+        AssistantReminders.shared.session = AssistantCheckIns()
         receipts.disconnect()
         checkout = nil
         pairing = false

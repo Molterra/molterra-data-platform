@@ -150,7 +150,10 @@ private struct ParticipantHome: View {
             if purchaseAlerts.openReview { alertSetup = false }
             presentReminder()
         }
-        .onChange(of: purchaseAlerts.remoteOffer, initial: true) { presentReminder() }
+        .onChange(of: purchaseAlerts.remoteOffer, initial: true) {
+            if purchaseAlerts.remoteOffer != nil { alertSetup = false }
+            presentReminder()
+        }
         .onChange(of: alertSetup) { presentReminder() }
         .onChange(of: decision?.id) { presentReminder() }
         .onChange(of: checkIn) { presentReminder() }
@@ -298,20 +301,27 @@ private struct ParticipantHome: View {
     private func presentReminder() {
         guard detail == nil, sourceChat == nil, !account.busy, !alertSetup, decision == nil, !checkIn else { return }
         if let id = purchaseAlerts.remoteOffer {
-            purchaseAlerts.remoteOffer = nil
             tab = .inbox
             account.perform {
-                do { decision = .store(try await account.openCheckout(id)) }
-                catch AccountError.expired { throw AccountError.expired }
-                catch { account.error = "That checkout is no longer available. Check your inbox for open offers." }
+                do {
+                    let offer = try await account.openCheckout(id)
+                    guard purchaseAlerts.remoteOffer == id else { return }
+                    purchaseAlerts.remoteOffer = nil
+                    decision = .store(offer)
+                } catch AccountError.expired {
+                    account.releaseSession()
+                    deleteAccount()
+                    throw AccountError.expired
+                } catch {
+                    guard purchaseAlerts.remoteOffer == id else { return }
+                    purchaseAlerts.remoteOffer = nil
+                    account.error = "Couldn’t open this checkout. Check your inbox for open offers."
+                }
             }
         } else if purchaseAlerts.openReview {
             purchaseAlerts.openReview = false
-            if let id = purchaseAlerts.checkoutID {
-                if let offer = account.checkout?.offers.first(where: { $0.id == id && $0.expiresAt > Date() }) {
-                    decision = .store(offer)
-                } else { tab = .inbox }
-            } else if let id = purchaseAlerts.receiptID {
+            if purchaseAlerts.needsInbox { tab = .inbox }
+            else if let id = purchaseAlerts.receiptID {
                 if let file = receipts.files.first(where: { $0.id == id }) { decision = .receipt(file) }
                 else { tab = .inbox }
             } else { decision = .reminder }
@@ -532,7 +542,15 @@ private struct ParticipantHome: View {
         demoNotice
         Action("Reset demo", secondary: true) { confirmReset = true }
             .confirmationDialog("Clear the sample offer, decision and credit?", isPresented: $confirmReset, titleVisibility: .visible) {
-                Button("Reset", role: .destructive) { reminders.reset(); purchaseAlerts.reset(); account.cleanHistory(clear: true); study = SampleStudy(); tab = .services }
+                Button("Reset", role: .destructive) {
+                    if account.demo {
+                        reminders.reset()
+                        purchaseAlerts.reset()
+                        account.cleanHistory(clear: true)
+                    }
+                    study = SampleStudy()
+                    tab = .services
+                }
             }
         if !account.demo {
             Action("Sign out", secondary: true) {

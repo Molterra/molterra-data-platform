@@ -5,13 +5,16 @@ import { lockParticipant, StoreError, type Database } from './index.ts';
 export type Delivery = 'accepted' | 'invalid' | 'retry';
 export type CheckoutAlert = { device: string; offer: string; expires: Date; cents: number };
 
-export async function setCheckoutDevice(db: Kysely<Database>, participant: string, device: string | null) {
+export async function setCheckoutDevice(db: Kysely<Database>, participant: string, device: string | null, fingerprint?: string) {
   await db.transaction().execute(async tx => {
     await lockParticipant(tx, participant, false);
     const link = await tx.selectFrom('source_links').select('id').where('source', '=', 'square')
       .where('participant_id', '=', participant).where('unlinked_at', 'is', null).executeTakeFirst();
     if (!device) {
-      if (link) await sql`DELETE FROM checkout_alerts WHERE link_id = ${link.id}`.execute(tx);
+      if (link) {
+        const scope = fingerprint ? sql` AND encode(sha256(convert_to(device, 'UTF8')), 'hex') = ${fingerprint}` : sql``;
+        await sql`DELETE FROM checkout_alerts WHERE link_id = ${link.id} ${scope}`.execute(tx);
+      }
       return;
     }
     if (!link) throw new StoreError('not_found', 'Pair a store first');

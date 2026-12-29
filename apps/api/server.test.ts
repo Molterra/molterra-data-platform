@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
 import type { Server } from 'node:http';
@@ -383,7 +383,7 @@ test('a verified pass pairs one signed-in shopper, syncs only their checkout and
     return recordPurchase(db, { ...signal, source: 'square', rewardCents: 25, offerTtlMs: 3600000 });
   };
   assert.equal((await checkout(new Date(Date.now() - 10000))).reason, 'unlinked');
-  assert.equal((await call('PUT', alerts, a, registration)).status, 204);
+  assert.equal((await call('PUT', alerts, {...a, 'Content-Type': 'application/json; charset=utf-8'}, registration)).status, 204);
   assert.equal((await call('PUT', alerts, a, registration)).status, 204);
   assert.equal(await dispatchCheckout(db, async () => 'accepted'), 'idle');
   const receipt = await checkout();
@@ -442,6 +442,13 @@ test('checkout alerts stop after withdrawal, a decision, invalidation, opt-out o
     return { signal, id: receipt.offerId };
   };
   const idle = async () => assert.equal(await dispatchCheckout(db, async () => 'accepted'), 'idle');
+  await register();
+  assert.equal((await call('DELETE', alerts, {...auth, 'X-Checkout-Device': 'bad'})).status, 400);
+  assert.equal((await call('DELETE', alerts, {...auth, 'X-Checkout-Device': '0'.repeat(64)})).status, 204);
+  assert.equal((await call('GET', path, auth)).json.alerts, true);
+  const fingerprint = createHash('sha256').update(device).digest('hex');
+  assert.equal((await call('DELETE', alerts, {...auth, 'X-Checkout-Device': fingerprint})).status, 204);
+  assert.equal((await call('GET', path, auth)).json.alerts, false);
   await register();
   const first = await checkout();
   await decideOffer(db, { participantId: participant, offerId: first.id, decision: 'decline' });

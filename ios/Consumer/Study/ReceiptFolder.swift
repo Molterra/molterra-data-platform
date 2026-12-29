@@ -2,6 +2,7 @@ import Foundation
 import CryptoKit
 import PDFKit
 import Vision
+import UniformTypeIdentifiers
 
 /// These values stay in memory for the current app session. The network receives
 /// only a category selected in the ordinary purchase review.
@@ -53,7 +54,9 @@ struct ReceiptFolder {
     static func importOne(_ url: URL) async throws -> DecisionDraft {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return try await interpret(readFile(url), extension: url.pathExtension.lowercased())
+        let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
+        let suffix = type?.conforms(to: .plainText) == true ? "txt" : url.pathExtension.lowercased()
+        return try await interpret(readFile(url), extension: suffix)
     }
 
     private static func readFile(_ url: URL) throws -> Data {
@@ -78,7 +81,7 @@ struct ReceiptFolder {
     private static func extract(_ bytes: Data, extension suffix: String) throws -> String {
         let text: String
         switch suffix {
-        case "txt":
+        case "txt", "text", "md":
             guard let content = String(data: bytes.prefix(32_768), encoding: .utf8) else { throw AccountError.invalid }
             text = content
         case "pdf":

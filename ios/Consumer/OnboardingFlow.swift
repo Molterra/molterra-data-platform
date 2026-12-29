@@ -803,7 +803,7 @@ struct PolicyText: View {
         if !account.demo {
             Text("When you share a category in shopping chat, Molterra stores it with your account for up to 30 days for purchase research. Approval lets Molterra send the category and consent details to its Foundry workspace for that research. Removing a shortcut doesn’t delete a contribution. Deleting your account removes shared categories too.")
         }
-        Text("Your private history holds only the steps you save on this iPhone. It includes the topic, source, time, optional link, offer reference and a local fingerprint for repeat files. When available, your signed-in account unlocks this encrypted history for up to 30 days per step. Clear it in History. Offer alerts from Shortcuts read no message or card information.")
+        Text("Your private history holds only the steps you save on this iPhone. It includes the topic, source, time, optional link, offer reference and a local fingerprint for repeat files. Your signed-in account can unlock encrypted history. Steps expire after 30 days. This iPhone removes expired steps while active or when you next open that history. Clear it in History. Offer alerts from Shortcuts read no message or card information.")
         if !account.demo {
             Text("Store push alerts are optional. Molterra keeps one Apple push token per paired store for up to 30 days and sends Apple an offer reference and generic alert. Turn them off in Offer alerts or disconnect the store.")
         }

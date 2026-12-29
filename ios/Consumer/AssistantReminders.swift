@@ -1,4 +1,5 @@
 import AppIntents
+import CryptoKit
 import SwiftUI
 import UserNotifications
 
@@ -103,12 +104,26 @@ final class AssistantReminders: ObservableObject {
     }
 
     private(set) var receiptID: Data?
-    private(set) var checkoutID: UUID?
+    private var fileAlert: String?
+    private(set) var needsInbox = false
+
+    func openedLocal(file: String?, checkout: UUID?) {
+        guard enabled else { return }
+        if let checkout {
+            remoteOffer = checkout
+            cancelAlert()
+        } else {
+            needsInbox = file != nil && (fileAlert != file || receiptID == nil)
+            if file == nil { receiptID = nil }
+            openReview = true
+        }
+    }
     @Published var remoteOffer: UUID?
 
     func cancelAlert() {
         receiptID = nil
-        checkoutID = nil
+        fileAlert = nil
+        needsInbox = false
         let ids = [identifier]
         center.removePendingNotificationRequests(withIdentifiers: ids)
         center.removeDeliveredNotifications(withIdentifiers: ids)
@@ -145,12 +160,15 @@ final class AssistantReminders: ObservableObject {
                 ? "Share one purchase category for \(amount) in simulated credit."
                 : "Review a purchase for a possible \(amount) in simulated credit."
         }
+        let reference = file == nil ? nil : UUID().uuidString
+        if let reference { content.userInfo["receipt"] = reference }
+        if let offer { content.userInfo["checkoutOffer"] = offer.id.uuidString }
         content.sound = .default
         do {
             try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
             guard generation == request else { cancelAlert(); return .off }
             receiptID = file?.id
-            checkoutID = offer?.id
+            fileAlert = reference
             lastSubmission = now
             return .ready
         } catch { return .failed }
@@ -158,6 +176,27 @@ final class AssistantReminders: ObservableObject {
 }
 
 final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    private static let destinationKey = "storePushFingerprint"
+    @MainActor static var fingerprint: String? { UserDefaults.standard.string(forKey: destinationKey) }
+
+    @MainActor static func remember(_ device: Data) {
+        let hex = device.map { String(format: "%02x", $0) }.joined()
+        let hash = SHA256.hash(data: Data(hex.utf8)).map { String(format: "%02x", $0) }.joined()
+        UserDefaults.standard.set(hash, forKey: destinationKey)
+    }
+
+    @MainActor static func stopPush() async {
+        UserDefaults.standard.removeObject(forKey: destinationKey)
+        UIApplication.shared.unregisterForRemoteNotifications()
+        let alerts = AssistantReminders.purchases
+        alerts.remoteOffer = nil
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.deliveredNotifications().filter {
+            $0.request.content.userInfo["checkoutOffer"] != nil
+        }.map(\.request.identifier)
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
     @MainActor private static var waiting: CheckedContinuation<Data, Error>?
     @MainActor private static var registration: UUID?
 
@@ -199,7 +238,9 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         if notification.request.trigger is UNPushNotificationTrigger,
-           notification.request.content.userInfo["checkoutOffer"] as? String != nil { return [.banner, .list, .sound] }
+           notification.request.content.userInfo["checkoutOffer"] as? String != nil {
+            return await Self.fingerprint == nil ? [] : [.banner, .list, .sound]
+        }
         guard await AssistantReminders.target(for: notification.request.identifier)?.enabled == true else { return [] }
         return [.banner, .list, .sound]
     }
@@ -208,14 +249,16 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
                                             didReceive response: UNNotificationResponse) async {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
         let id = response.notification.request.identifier
-        if response.notification.request.trigger is UNPushNotificationTrigger,
-           let value = response.notification.request.content.userInfo["checkoutOffer"] as? String,
-           let key = UUID(uuidString: value) {
-            await MainActor.run { AssistantReminders.purchases.remoteOffer = key }
-            return
-        }
+        let fields = response.notification.request.content.userInfo
+        let checkout = (fields["checkoutOffer"] as? String).flatMap(UUID.init(uuidString:))
+        let file = fields["receipt"] as? String
+        let push = response.notification.request.trigger is UNPushNotificationTrigger
         await MainActor.run {
-            if let target = AssistantReminders.target(for: id), target.enabled { target.openReview = true }
+            if push {
+                if Self.fingerprint != nil, let checkout { AssistantReminders.purchases.remoteOffer = checkout }
+            } else {
+                AssistantReminders.target(for: id)?.openedLocal(file: file, checkout: checkout)
+            }
         }
     }
 }

@@ -55,6 +55,31 @@ final class DecisionHistoryTests: XCTestCase {
         XCTAssertTrue(try DecisionHistory(directory: root, scope: scope, now: now).entries.isEmpty)
     }
 
+    func testHistoryFingerprintsDoNotFillTheFolderLimitAndUnreadableArchivesCanBeErased() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let scope = Data(repeating: 6, count: 32)
+        var diary = try DecisionHistory(directory: root, scope: scope, now: now)
+        for i in 0..<20 {
+            let url = root.appendingPathComponent("a\(i).txt")
+            try Data("chatgpt compare hotels \(i)".utf8).write(to: url)
+            try diary.add(try await ReceiptFolder.importOne(url), at: now)
+        }
+        try Data("hotel booking confirmed".utf8).write(to: root.appendingPathComponent("z.txt"))
+        let scan = try await ReceiptFolder.scan(root, previous: [], reviewed: Set(diary.entries.compactMap(\.fingerprint)))
+        XCTAssertEqual(scan.receipts.map(\.name), ["z.txt"])
+        let md = root.appendingPathComponent("source.md")
+        try Data("compare flights".utf8).write(to: md)
+        let flight = try await ReceiptFolder.importOne(md)
+        XCTAssertEqual(flight.topic, .travel)
+        let directory = root.appendingPathComponent("PrivateHistory")
+        let path = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first)
+        try Data("unreadable".utf8).write(to: path)
+        XCTAssertThrowsError(try DecisionHistory(directory: root, scope: scope, now: now))
+        try DecisionHistory.eraseArchive(directory: root, scope: scope)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path.path))
+    }
+
     func testAmbiguousAndCanceledInputs() {
         XCTAssertNil(DecisionDraft.suggest("hotel flight booking confirmed").topic)
         XCTAssertNil(DecisionDraft.suggest("hotel booking confirmed, then cancelled").step)
