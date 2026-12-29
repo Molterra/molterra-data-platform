@@ -96,6 +96,7 @@ struct ShoppingSheet: View {
             }
         }
         .presentationBackground(Color(uiColor: .systemBackground))
+        .presentationContentInteraction(.scrolls)
         .presentationDetents(intro && !size.isAccessibilitySize && receipts.folder == nil && !typing
             ? [.height(640), .large] : [.large])
         .tint(.primary)
@@ -220,7 +221,11 @@ struct ShoppingSheet: View {
 
     @ViewBuilder private var sourceShortcut: some View {
         if answers.areas[area] == nil {
-            Button { answers.turnOn(area, at: Date()) } label: {
+            Button {
+                answers.turnOn(area, at: Date())
+                // Keep an unfinished message or a scan in progress on screen.
+                if draft.isEmpty && photo == nil && !scanning { dismiss() }
+            } label: {
                 Label("Add shortcut", systemImage: "plus").fontWeight(.medium).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             }
         } else {

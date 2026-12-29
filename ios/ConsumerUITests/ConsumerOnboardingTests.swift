@@ -387,8 +387,8 @@ final class ConsumerOnboardingTests: XCTestCase {
         see("No shortcuts added")
         tap("rides")
         tap("Add shortcut")
-        tap("Done")
         see("1 shortcut added")
+        XCTAssertEqual(value(of: "rides"), "Shortcut added")
         tap("toggle-rides")
         see("No shortcuts added")
     }
