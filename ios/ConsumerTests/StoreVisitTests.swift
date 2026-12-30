@@ -65,6 +65,15 @@ final class StoreVisitTests: XCTestCase {
         XCTAssertFalse(invites(visit(), fix(), [.init(.shopping, 5, fromFix: 20), .init(.other, 55, fromFix: 22)]))
     }
 
+    func testFreshFixMustAlsoBeClearOfSensitiveNeighbors() {
+        let shop = StoreVisit.Place(.shopping, 8, fromFix: 12)
+        let fresh = fix(20)
+        XCTAssertTrue(invites(visit(), fresh, [shop, .init(.sensitive, 96, fromFix: 76)]))
+        XCTAssertFalse(invites(visit(), fresh, [shop, .init(.sensitive, 95, fromFix: 75)]))
+        XCTAssertFalse(invites(visit(), fresh, [shop, .init(.sensitive, 90, fromFix: 70)]))
+        XCTAssertFalse(invites(visit(), fresh, [shop, .init(.sensitive, 65, fromFix: 85)]))
+    }
+
     func testIgnoreAmbiguousShoppingCentersAndSensitiveNeighbors() {
         let stop = visit(endedAgo: 15)
         XCTAssertFalse(invites(stop, nil, []))

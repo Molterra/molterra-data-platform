@@ -325,9 +325,12 @@ final class ParticipantAccount: ObservableObject {
     // An expired session must not consume a tapped checkout. The next sign-in
     // resolves the opaque ID again through the authenticated offer endpoint.
     func releaseSession() {
-        if !demo { deviceSession.clear() }
+        if demo { NearbyReminder.shared.cancel() }
+        else {
+            deviceSession.clear()
+            NearbyReminder.shared.signOut()
+        }
         remembered = false
-        NearbyReminder.shared.cancel()
         archiveScope = nil
         historySession = UUID()
         history = DecisionHistory()

@@ -94,6 +94,7 @@ struct StoreVisit {
             guard let fix, let distance = places[best].fromFix, (0...30).contains(distance) else { return false }
             for index in places.indices where index != best {
                 guard let other = places[index].fromFix, other.isFinite,
+                      places[index].kind != .sensitive || other > 75,
                       other - distance > max(18, 2 * fix.accuracy) else { return false }
             }
         }
