@@ -34,6 +34,9 @@ final class ConsumerFlowTests: XCTestCase {
     }
 
     func testAutomaticRemindersRequireNoStoreSelection() {
+        app.terminate()
+        app.resetAuthorizationStatus(for: .location)
+        app.launch()
         tap("Connect")
         tap("connect-nearby")
         XCTAssertTrue(app.staticTexts["Receipt reminders"].waitForExistence(timeout: 5))
@@ -47,7 +50,9 @@ final class ConsumerFlowTests: XCTestCase {
             let button = springboard.buttons[label].firstMatch
             if button.waitForExistence(timeout: 3) { button.tap() }
         }
-        XCTAssertTrue(app.buttons["disableVisits"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Automatic reminders on"].waitForExistence(timeout: 6))
+        capture("Monitoring active")
+        XCTAssertTrue(app.buttons["disableVisits"].exists)
         tap("disableVisits")
         XCTAssertTrue(app.buttons["enableVisits"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["disableVisits"].exists)

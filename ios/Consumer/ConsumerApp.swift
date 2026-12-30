@@ -582,7 +582,9 @@ private struct ParticipantHome: View {
         Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
         Row("Privacy policy", "How we handle your data", "hand.raised") { detail = .policy }
         Row("Your sources", answers.picture, "circle.grid.2x2") { draft = answers; detail = .picture }
-        Row("Privacy choices", "Reward program and analytics", "checklist") { draft = answers; detail = .choices }
+        Row("Privacy choices", answers.preciseLocation
+            ? "Reward program, saved location preference and analytics"
+            : "Reward program and analytics", "checklist") { draft = answers; detail = .choices }
         Row("Sign-up receipt", "Your answers and choices", "doc.plaintext") { detail = .receipt }
         demoNotice
         Action("Reset demo", secondary: true) { confirmReset = true }
