@@ -136,7 +136,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(receipt["Purchases and receipts"], "Shortcut added")
         XCTAssertEqual(receipt["In-store shopping"], "Not added")
         XCTAssertEqual(receipt["Reward program"], "Joined · $0.25 simulated USD per accepted offer")
-        XCTAssertEqual(receipt["Precise location"], "Not agreed")
+        XCTAssertNil(receipt["Saved location preference"])
         XCTAssertEqual(receipt["App analytics"], "Not agreed")
         XCTAssertNil(receipt["Assistants you use"])
     }

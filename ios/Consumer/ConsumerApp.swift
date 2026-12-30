@@ -123,6 +123,7 @@ private struct ParticipantHome: View {
     @State private var tab = SectionTab.services
     @State private var detail: Detail?
     #if DEBUG
+    @State private var previewReminders = ProcessInfo.processInfo.arguments.contains("--preview-reminders")
     @State private var previewConnections = ProcessInfo.processInfo.arguments.contains("--preview-connections")
     #endif
     @State private var sourceChat: Onboarding.LifeArea?
@@ -168,7 +169,7 @@ private struct ParticipantHome: View {
         tabs
         .onChange(of: nearby.review, initial: true) { presentReminder() }
         .onChange(of: showNearby) { presentReminder() }
-        .sheet(isPresented: $showNearby) { NearbySheet(zip: answers.zip) }
+        .sheet(isPresented: $showNearby) { NearbySheet() }
         .task(id: phase) { if phase == .active { await nearby.refresh() } }
         .onChange(of: reminders.openReview, initial: true) { presentReminder() }
         .onChange(of: purchaseAlerts.openReview, initial: true) { presentReminder() }
@@ -254,7 +255,10 @@ private struct ParticipantHome: View {
         }
         #if DEBUG
         .onAppear {
-            if account.demo && previewConnections {
+            if account.demo && previewReminders {
+                previewReminders = false
+                showNearby = true
+            } else if account.demo && previewConnections {
                 previewConnections = false
                 draft = answers
                 detail = .picture
@@ -572,13 +576,15 @@ private struct ParticipantHome: View {
         Row("Sample checkout", study.linked ? "Connected" : "Disconnected", "bag") { detail = .source }
         assistantRow
         offerRow
-        Row("Receipt reminders", nearby.scheduled ? "One reminder scheduled" : "Choose a shop", "location") {
+        Row("Receipt reminders", nearby.status, "location") {
             showNearby = true
         }
         Row("Study terms", "Purchase category only", "doc.text") { detail = .study }
         Row("Privacy policy", "How we handle your data", "hand.raised") { detail = .policy }
         Row("Your sources", answers.picture, "circle.grid.2x2") { draft = answers; detail = .picture }
-        Row("Privacy choices", "Reward program, precise location, analytics", "checklist") { draft = answers; detail = .choices }
+        Row("Privacy choices", answers.preciseLocation
+            ? "Reward program, saved location preference and analytics"
+            : "Reward program and analytics", "checklist") { draft = answers; detail = .choices }
         Row("Sign-up receipt", "Your answers and choices", "doc.plaintext") { detail = .receipt }
         demoNotice
         Action("Reset demo", secondary: true) { confirmReset = true }

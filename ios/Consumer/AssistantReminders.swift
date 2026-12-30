@@ -359,6 +359,7 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        NearbyReminder.shared.restore()
         return true
     }
 
@@ -368,8 +369,7 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
            notification.request.content.userInfo["checkoutOffer"] as? String != nil {
             return await Self.fingerprint == nil ? [] : [.banner, .list, .sound]
         }
-        if notification.request.trigger is UNLocationNotificationTrigger,
-           await NearbyReminder.shared.matches(notification.request.identifier) { return [.banner, .list, .sound] }
+        if await NearbyReminder.shared.matches(notification.request.identifier) { return [.banner, .list, .sound] }
         guard await AssistantReminders.target(for: notification.request.identifier)?.enabled == true else { return [] }
         return [.banner, .list, .sound]
     }
@@ -387,7 +387,7 @@ final class ConsumerAlerts: NSObject, UIApplicationDelegate, UNUserNotificationC
         let file = fields["receipt"] as? String
         let label = fields["rule"] as? String
         let delivered = response.notification.date
-        let location = response.notification.request.trigger is UNLocationNotificationTrigger
+        let location = id.hasPrefix("consumer.visit.")
         let push = response.notification.request.trigger is UNPushNotificationTrigger
         Task { @MainActor in
             defer { completionHandler() }

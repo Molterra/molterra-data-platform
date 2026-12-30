@@ -9,7 +9,7 @@ A person can act from a notification or open **Inbox → Review a purchase**. Ei
 | Trigger | What happens | Limitation |
 | --- | --- | --- |
 | Paired Square checkout | A verified, matched purchase queues a generic Apple push for the opted-in phone. The notification opens its offer after sign-in and revalidation. | Requires a participating store, Apple configuration and a running worker. The Inbox works without push. |
-| Nearby shops | Choose a store in Apple Maps for one local receipt reminder after leaving the area. | A 150 m area can include other stores. No purchase is inferred. |
+| [Receipt reminders](consumer-onboarding.md#automatic-receipt-reminders) | Enable once for a local invitation after a clear shop or restaurant visit lasting at least 10 minutes. | iOS may report the stop late or miss it. Ambiguous locations are skipped. A purchase always needs confirmation. |
 | Mail rule | In Shortcuts, choose an [Email automation](https://support.apple.com/guide/shortcuts/communication-triggers-apdd711f9dff/ios) filtered by sender or subject. Choose Run Immediately and add **Purchase Check-In**. | The action receives no message or sender. A matching message could be a cancellation. |
 | Wallet tap | Choose [Transaction](https://support.apple.com/en-euro/guide/shortcuts/apd65c67538a/ios) in Shortcuts, select a supported card and add the same action. | A tap alone cannot establish a completed sale. |
 | AI assistant | Set up [AI Check-In](consumer-onboarding.md#ai-check-ins) and choose **Still researching? Save a topic**. | Leaving an app says nothing about whether a prompt was submitted. |

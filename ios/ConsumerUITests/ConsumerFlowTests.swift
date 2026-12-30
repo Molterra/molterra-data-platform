@@ -33,33 +33,36 @@ final class ConsumerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["Approve category"].isEnabled)
     }
 
-    #if targetEnvironment(simulator)
-    func testScheduleAndCancelOneShopReminder() {
-        app.launchArguments += ["--sample-map-search"]
+    func testAutomaticRemindersRequireNoStoreSelection() {
+        app.terminate()
+        app.resetAuthorizationStatus(for: .location)
         app.launch()
         tap("Connect")
         tap("connect-nearby")
-        tap("Chipotle")
-        tap("Chipotle, Sample area · Simulator only")
-        capture("Confirm selected area")
-        tap("Remind me when I leave")
+        XCTAssertTrue(app.staticTexts["Receipt reminders"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields.firstMatch.exists)
+        XCTAssertFalse(app.buttons["Chipotle"].exists)
+        if app.buttons["disableVisits"].exists { tap("disableVisits") }
+        capture("One opt-in")
+        tap("enableVisits")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Allow While Using App", "Allow"] {
+        for label in ["Allow", "Allow While Using App", "Change to Always Allow"] {
             let button = springboard.buttons[label].firstMatch
-            if button.waitForExistence(timeout: 4) { button.tap() }
+            if button.waitForExistence(timeout: 3) { button.tap() }
         }
-        capture("Scheduled on iPhone")
-        XCTAssertTrue(app.buttons["Cancel reminder"].waitForExistence(timeout: 8))
-        tap("Cancel reminder")
-        XCTAssertTrue(app.buttons["Cancel reminder"].waitForNonExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Automatic reminders on"].waitForExistence(timeout: 6))
+        capture("Monitoring active")
+        XCTAssertTrue(app.buttons["disableVisits"].exists)
+        tap("disableVisits")
+        XCTAssertTrue(app.buttons["enableVisits"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["disableVisits"].exists)
     }
-    #endif
 
     func testNearbyPreviewOffersReceiptAndNeedsApproval() {
         tap("Connect")
         tap("connect-nearby")
         XCTAssertTrue(app.staticTexts["Receipt reminders"].waitForExistence(timeout: 5))
-        capture("Choose a shop")
+        capture("Receipt reminders")
         tap("demoNearby")
         XCTAssertTrue(app.buttons["Choose a screenshot or photo"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["selectTopic"].label.contains("Dining"))

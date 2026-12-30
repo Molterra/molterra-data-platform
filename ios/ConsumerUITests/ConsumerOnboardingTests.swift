@@ -272,7 +272,8 @@ final class ConsumerOnboardingTests: XCTestCase {
         tap("Continue")
 
         see("Privacy choices")
-        for name in ["Join the reward program", "Use my precise location", "Share app analytics"] {
+        XCTAssertFalse(app.switches["Use my precise location"].exists)
+        for name in ["Join the reward program", "Share app analytics"] {
             XCTAssertEqual(app.switches[name].firstMatch.value as? String, "0", name)
         }
         toggle("Join the reward program")
@@ -430,7 +431,7 @@ final class ConsumerOnboardingTests: XCTestCase {
         capture("Connections before any permission")
         finishWithEverythingOff()
         see("Apple (demo)")
-        see("Optional · Set up in Nearby shops")
+        see("Optional · Set up in Receipt reminders")
         see("Optional · Offers wait in the inbox")
         app.swipeUp()
         see("No shortcuts added")

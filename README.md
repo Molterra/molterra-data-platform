@@ -10,7 +10,7 @@ The development pilot uses synthetic offers and simulated USD credits. The nativ
 
 ## Develop the iPhone app
 
-Open [Connections](docs/ios/consumer-onboarding.md#nearby-shops) to pair a store, choose an iCloud Drive folder or try a reminder when leaving a shop.
+Open [Connections](docs/ios/consumer-onboarding.md#automatic-receipt-reminders) to pair a store, choose an iCloud Drive folder or enable optional receipt reminders after longer stops at shops and restaurants.
 
 Use [Shortcuts on iPhone](docs/ios/shortcut-rules.md) for a reminder after a selected app notification, a booking, a saved screenshot or an assistant session. The guide covers iOS 27 triggers and alternatives for earlier versions.
 

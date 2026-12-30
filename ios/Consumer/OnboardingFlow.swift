@@ -283,7 +283,7 @@ struct OnboardingFlow: View {
                 Action("Continue") { advance() }
             }
         case .choices:
-            page("Privacy choices", "Three separate choices, all off. None is needed to finish.") {
+            page("Privacy choices", "Choose what works for you. Both are optional.") {
                 PrivacyChoices(answers: $answers)
             } actions: {
                 Action("Continue") { advance() }
@@ -385,7 +385,7 @@ struct OnboardingFlow: View {
             VStack(spacing: 0) {
                 Fact("Sharing", answers.picture)
                 Fact("Notifications", answers.notifications == .allowed ? "On" : "Off · Offers wait in your inbox")
-                Fact("Location", answers.location == .allowed ? "On while using the app" : "Off · ZIP \(answers.zip ?? "")")
+                Fact("Location", answers.location == .allowed ? "Permission granted" : "Off · ZIP \(answers.zip ?? "")")
                 Fact("Reward program", answers.rewardProgram ? "Joined" : "Not joined")
             }
             .padding(.horizontal, 16).padding(.top, 4)
@@ -686,8 +686,10 @@ struct PrivacyChoices: View {
         VStack(spacing: 12) {
             choice("Join the reward program", $answers.rewardProgram,
                    "Molterra offers \(Onboarding.reward) for data you choose to share. Joining is optional. You can leave at any time in Privacy, and you are not treated differently if you do not join.")
-            choice("Use my precise location", $answers.preciseLocation,
-                   "This preference is separate from shop reminders. iOS checks those boundaries without sending Molterra your position.")
+            if answers.preciseLocation {
+                choice("Saved location preference", $answers.preciseLocation,
+                       "This older account preference can be removed. Manage automatic reminders separately on this iPhone.")
+            }
             choice("Share app analytics", $answers.analytics,
                    "Content-free usage counts that help fix the app. This never affects offers or rewards.")
         }
@@ -746,7 +748,7 @@ struct TermsText: View {
         Text(account.demo ? "This offline sample creates no account. Credits are simulated and have no cash value." :
                 "Signing in creates a Molterra Data account. Saving your setup is optional. The study links no real sources and credits have no cash value.")
         Text("You must be 18 or over and live in the United States.")
-        Text("Joining the reward program, sharing precise location and sharing analytics are separate choices. They are not part of these terms, and you can use the app without any of them.")
+        Text("Rewards, receipt reminders and analytics are optional. You can use the app without any of them.")
         Text("Location and notification permissions are optional. Declining either does not limit the app or your rewards.")
     }
 }
@@ -766,7 +768,8 @@ struct PolicyText: View {
             Text("Only if you choose Save setup, Molterra keeps your legal name, birth date, state, ZIP, source shortcuts, privacy choices and save time for eligibility and setup until account deletion. These records aren’t sent to Foundry. Changes to saved choices are sent when you tap Done.")
             Text("Deleting your account removes your profile and sign-in link. We keep records required for accounting. If you don’t finish setup, the sign-in record remains until deletion.")
         }
-        Text("Your shortcuts never read other apps. Chat and pictures clear when you close the chat. Apple Maps handles shop searches. iOS checks your chosen shop boundary for one reminder. Cancel in Privacy.")
+        Text("Your shortcuts never read other apps. Chat and pictures clear when you close the chat.")
+        Text("If you enable receipt reminders, iOS reports visits even when the app is closed. After longer stops this phone checks the area with Apple Maps. Molterra keeps no coordinates or store history. This phone remembers your setting and recent alert times to limit reminders. Turn them off in Privacy to clear this information.")
         Text("A linked receipt folder is checked on return. This phone can remember access for your next sign-in with an encrypted bookmark. Disconnect to forget it. Signing out clears the review list.")
         if !account.demo {
             Text("Pairing a store saves an opaque link to your account. The store can send a checkout invitation without sharing the receipt. Disconnect to stop new invitations. Existing invitations keep their expiry. Deleting your account removes the link.")
