@@ -25,7 +25,8 @@ require("platform", info["CFBundleSupportedPlatforms"], ["iPhoneOS"])
 require("icon", info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"], "AppIcon")
 # Camera access is requested only when the participant chooses to scan a store pass.
 require("camera purpose", info["NSCameraUsageDescription"], "Scan your store’s pairing code to receive checkout offers.")
-require("location purpose", "ZIP code" in info["NSLocationWhenInUseUsageDescription"], True)
+require("location purpose", "Apple Maps" in info["NSLocationWhenInUseUsageDescription"], True)
+require("background visit purpose", "app is closed" in info["NSLocationAlwaysAndWhenInUseUsageDescription"], True)
 client = info.get("ConsumerGoogleClientID", "")
 if client and not client.endswith(".apps.googleusercontent.com"):
     raise SystemExit("Unexpected consumer Google client ID")
@@ -37,7 +38,7 @@ if origin:
     if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
         raise SystemExit("Consumer API must be an HTTPS origin")
 for key in info:
-    if (key.endswith("UsageDescription") and key not in {"NSCameraUsageDescription", "NSLocationWhenInUseUsageDescription"}) or key.startswith("Molterra") or key in {
+    if (key.endswith("UsageDescription") and key not in {"NSCameraUsageDescription", "NSLocationWhenInUseUsageDescription", "NSLocationAlwaysAndWhenInUseUsageDescription"}) or key.startswith("Molterra") or key in {
         "UIBackgroundModes", "CFBundleDocumentTypes", "NSAppTransportSecurity"
     }:
         raise SystemExit(f"Unexpected {key} in the consumer build")

@@ -34,8 +34,8 @@ This branch integrates the [native account service](../consumer-api.md#apple-goo
 | 4 | Legal name | First and last name | Needed to match a payout to a person. Apple 5.1.1(iii): ask only for data the feature needs. |
 | 5 | Date of birth | Birth date if 18 or over | 18 and over only. An under-18 answer ends at a neutral screen, clears every earlier answer and keeps no birth date. The existing sign-in record is separate and can be removed on this screen. |
 | 6 | Home state and ZIP, typed | State, 5-digit ZIP | United States only; the state decides which privacy law applies. Apple 5.1.1(iv): a typed address is always accepted in place of location. |
-| 7 | Connections | Store, receipt folder, AI reminders, nearby shops, Shortcuts and optional favorites | Continue with no selections. Each feature requests only the permissions it needs. Store pairing and local reminders take effect when confirmed, independently of profile saving. |
-| 8 | Privacy choices: three switches, all off | Reward program, precise location, analytics | CCPA 1798.125(b)(3): a financial incentive needs opt-in consent given after a clear description of its terms, revocable at any time, so it is its own box and not part of the Terms. CCPA treats precise geolocation as sensitive personal information and Maryland 14-4707 limits sensitive data to what is strictly necessary, so it has its own box. Analytics is optional and never affects rewards. |
+| 7 | Connections | Store, receipt folder, AI reminders, automatic receipt reminders, Shortcuts and optional favorites | Continue with no selections. Each feature requests only the permissions it needs. Store pairing and local reminders take effect when confirmed, independently of profile saving. |
+| 8 | Privacy choices | Reward program, analytics | Both are optional and off by default. An existing account can also clear its old location preference. Receipt reminders use a separate, device-only opt-in in Connections. |
 | 9 | Review with **Edit** | Optional setup storage and session restoration | Save or continue directly into Services. The offline demo includes a summary. |
 
 After sign-up, **Privacy** shows the receipt, lets the person change life areas and privacy choices, and has **Delete my account and answers**, which removes saved setup and contributions while retaining accounting evidence and returns to the start screen (Apple 5.1.1(v): account deletion inside the app).
@@ -81,17 +81,26 @@ Use synthetic accounts and data. This branch includes the native account API and
 
 Verify that signing in and saving shortcuts create no Foundry event. Approve one category twice for the same quote and assert a single transfer and outbox upsert. Check the stream record has only opaque keys, consent metadata and the category. Delete the test account and verify the matching value-free tombstone. See [the endpoint contract](../consumer-api.md#shopping-chat).
 
-## Nearby shops
+## Automatic receipt reminders
 
-Choose **Connect → Nearby shops**. Search for a shop or tap a suggested brand. Search sends the query and the displayed ZIP, if available, to Apple Maps. Confirm a single branch on the map. Only then does this feature request When In Use location and alerts. [Region monitoring requires full accuracy](https://developer.apple.com/documentation/corelocation/cllocationmanager/accuracyauthorization). The account's optional location preference never starts monitoring.
+Choose **Connect → Receipt reminders → Turn on automatic reminders** once on this phone. There is no store list to configure. iOS controls notification, Always and Precise Location authorization. It may ask for confirmation later. If access is limited, the sheet links to Settings. Disable in Connections or Privacy. A legacy location preference or one-shop reminder never enrolls anyone. Inbox and manual review work without permissions.
 
-iOS owns a [one-time exit notification](https://developer.apple.com/documentation/usernotifications/unlocationnotificationtrigger) for the selected 150 m circle. Molterra stores only a random cancellation handle. Cancel or replace it from Nearby shops or Privacy. Sign-out, account deletion and demo reset clear it on this phone. The generic notification mentions only a possible simulated credit. A tap within 24 hours opens a review with Photos, Files and manual categories. The location never accompanies a decision. Sharing requires separate approval.
+The phone subscribes to [Core Location visits](https://developer.apple.com/documentation/corelocation/cllocationmanager/startmonitoringvisits%28%29). No continuous GPS session or app-wide location background mode is enabled. [Visit events](https://developer.apple.com/documentation/corelocation/clvisit) can be delayed or incomplete. An early arrival schedules a best-effort recheck. iOS can suspend the task. A complete departure can independently qualify and wake the app. Do not promise a notification at exactly ten minutes.
 
-A neighboring business, a drive past, or an inaccurate fix can also trigger a reminder. A location cannot verify a purchase. Short visits may never trigger. Verify on a real iPhone with a route crossing both boundaries, reduced accuracy, Focus, a locked phone, revocation, replacement and sign-out. On Simulator the scheduling test uses a labelled fixture point. **Try a Chipotle receipt** exercises the sample Dining review without location or a merchant relationship.
+[StoreVisit](../../ios/Consumer/Study/StoreVisit.swift) uses conservative initial settings. These are pilot choices pending physical testing.
+
+1. Require a known arrival since opt-in, horizontal accuracy within 35 m and a stay of 10 minutes to 3 hours. For completed stops require a departure within 15 minutes. Time elapsed since leaving never counts as time spent there.
+2. For an ongoing stop, require a second, post-threshold fix no older than 45 seconds and within 30 m of the visit, with accuracy within 25 m and reported speed at most 1.8 m/s when available. No fresh fix means no ongoing invitation.
+3. Query Apple Maps for points of interest within 150 m only after the duration and accuracy checks. Compare all returned places. A store, food market, restaurant, cafe, gas station or bakery must be within 30 m and clearly closer than its nearest competitor for both readings when available. Suppress a match with a listed hospital, pharmacy, bank, police station, school or university within 75 m. Unavailable Maps results are silent. Data quality and nearby unlisted establishments can still affect matching.
+4. Limit invitations to one per visit, at least 90 minutes apart and at most three per rolling 24 hours. Only generic reminders appear on the lock screen. A tap opens receipt or manual category review. A visit never proves a purchase, selects a real category or initiates a credit.
+
+**Test without visiting a restaurant**. In the debug offline study, **Preview a receipt offer** shows the sample Dining review without granting access. Run the Swift visit tests for the timing boundary, stale fixes, ambiguous businesses, priority exclusions, duplicate delivery and daily limit. The sample review alone does not exercise Core Location.
+
+**Before release**. On a real iPhone, repeat short and long visits, a drive-by, a crowded food court and a neighboring non-retail stop. Check delivery while locked, suspension, Settings changes, cold launch, Focus, sign-out and opt-out. Record aggregate hits, misses, false positives and latency in the controlled test, with no participant location logs. Inspect the offer request and Foundry output for the approved category only.
 
 ## Artwork and brand marks
 
-The old illustrative map is no longer a required setup step. The shop confirmation uses Apple Maps at the selected coordinate. Brand examples are search suggestions.
+Brand marks illustrate possible stops. They do not imply a partnership. The bundled map illustration is optional artwork.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). The bundled FlatironMap artwork was rendered from [public street and building geometry](https://api.openstreetmap.org/api/0.6/map.json?bbox=-73.9941,40.7386,-73.9851,40.7448) on December 26, 2026. The map covers about 550 m across at 40.74208° N, 73.98960° W, with north tilted 14° counterclockwise. Keep the visible credit and license link with the map.
 
@@ -136,7 +145,7 @@ These marks illustrate fictional examples. They imply no partnership or live int
 
 ## What changed in the build checks
 
-- The [archive check](../../ios/check-consumer-archive.py) permits only the location purpose with a ZIP fallback and the camera purpose for scanning a private store pass. A pasted pass needs no camera access.
+- The [archive check](../../ios/check-consumer-archive.py) checks both location purpose strings for optional receipt reminders and the camera purpose for scanning a private store pass. Home ZIP is always typed. A pasted pass needs no camera access.
 - The app manifest declares linked name, email, user ID, coarse location (ZIP) and other account data for app functionality. It also declares linked purchase history for research with tracking off. See [Apple’s privacy manifest reference](https://developer.apple.com/documentation/bundleresources/describing-data-use-in-privacy-manifests). The archive check verifies this list and the single Google callback scheme. Review SDK disclosures and traffic before beta.
 - Purchase alerts, assistant reminders, nearby reminders and [paired store push](offer-alerts.md) each have their own controls.
 

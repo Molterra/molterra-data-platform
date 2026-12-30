@@ -15,6 +15,7 @@
 		0E63B066E6B9578EBDE81C8B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BEBBF1B7CD40ED339CEAA655 /* Assets.xcassets */; };
 		10790FA6B84E124E0EF7A20D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 37D5BBC6A4FD6C5DDE30CDE4 /* PrivacyInfo.xcprivacy */; };
 		13DE242C61D205B697E7F4A3 /* LiveModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E51DEC1AB5427AF22CDDFA4 /* LiveModels.swift */; };
+		174C462794109FF480EC706E /* StoreVisit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B80C7842BB048C31E5B97EA /* StoreVisit.swift */; };
 		17A682C43DC8CFE2D84EA986 /* RecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCB11A88CA1C74D33EF50969 /* RecorderView.swift */; };
 		181A54D304B9EF22A641FE99 /* ConsumerFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51B8DF5C4883434C752A8FC6 /* ConsumerFlowTests.swift */; };
 		1CC1DD1AE5042BFF9E5098A9 /* InterVariable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1A29B9CB620A0E769EDEC842 /* InterVariable.ttf */; };
@@ -152,6 +153,7 @@
 		44EE6092C52D7DE53959A266 /* BrandIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrandIdentity.swift; sourceTree = "<group>"; };
 		51B8DF5C4883434C752A8FC6 /* ConsumerFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerFlowTests.swift; sourceTree = "<group>"; };
 		5819E7803404A320A7CCF8D1 /* ShortcutRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRule.swift; sourceTree = "<group>"; };
+		5B80C7842BB048C31E5B97EA /* StoreVisit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreVisit.swift; sourceTree = "<group>"; };
 		5C508EFFA8EA3A11BA38F9F2 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		5FBE5F69F3E4DF82AB06E78D /* RecordingDeletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingDeletion.swift; sourceTree = "<group>"; };
 		60EF79C5EC69D6BC6AB3BFD0 /* Sources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources.swift; sourceTree = "<group>"; };
@@ -355,6 +357,7 @@
 				D43E5A6E029297D159C47A53 /* SampleStudy.swift */,
 				8CD111C248F8C852742582E4 /* Shopping.swift */,
 				5819E7803404A320A7CCF8D1 /* ShortcutRule.swift */,
+				5B80C7842BB048C31E5B97EA /* StoreVisit.swift */,
 			);
 			path = Study;
 			sourceTree = "<group>";
@@ -664,6 +667,7 @@
 				83F867AB0FF7FB4CC0EB2884 /* ShoppingSheet.swift in Sources */,
 				1E055E8B9D47705F615BFE1F /* ShortcutRule.swift in Sources */,
 				6AD06570371B86B48A1EE3CB /* Sources.swift in Sources */,
+				174C462794109FF480EC706E /* StoreVisit.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -747,7 +751,8 @@
 				INFOPLIST_FILE = Config/Consumer.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Molterra Data";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your iPhone checks when you leave the shop area you chose to remind you about a receipt, even with Molterra closed. You can search by ZIP code and review purchases without location.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "When the app is closed, check longer stops near shops and restaurants with Apple Maps to remind you about receipts. You can turn reminders off in Privacy.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Check whether you stayed at a shop or restaurant for 10 minutes to offer an optional receipt reminder. Your area is checked with Apple Maps.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -813,7 +818,8 @@
 				INFOPLIST_FILE = Config/Consumer.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Molterra Data";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your iPhone checks when you leave the shop area you chose to remind you about a receipt, even with Molterra closed. You can search by ZIP code and review purchases without location.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "When the app is closed, check longer stops near shops and restaurants with Apple Maps to remind you about receipts. You can turn reminders off in Privacy.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Check whether you stayed at a shop or restaurant for 10 minutes to offer an optional receipt reminder. Your area is checked with Apple Maps.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

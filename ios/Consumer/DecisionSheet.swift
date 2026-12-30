@@ -4,11 +4,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DecisionStart: Identifiable {
-    case shortcut(ShortcutRule), nearby, sampleLunch
+    case shortcut(ShortcutRule), nearby, sampleVisit
     case add, reminder, research, receipt(LocalReceipt), store(ShoppingOffer), followUp(DecisionHistory.Entry)
     var fromShop: Bool {
         switch self {
-        case .nearby, .sampleLunch: return true
+        case .nearby, .sampleVisit: return true
         default: return false
         }
     }
@@ -16,7 +16,7 @@ enum DecisionStart: Identifiable {
         switch self {
         case .shortcut(let rule): return "rule-" + rule.rawValue
         case .nearby: return "nearby"
-        case .sampleLunch: return "sampleLunch"
+        case .sampleVisit: return "sampleVisit"
         case .add: return "add"
         case .reminder: return "reminder"
         case .research: return "research"
@@ -90,10 +90,10 @@ struct DecisionSheet: View {
             switch start {
             case .shortcut(let rule):
                 if rule != .screenshot { prepare(rule.draft) }
-            case .nearby, .sampleLunch:
-                // Only the explicit demo supplies a sample. A region exit says
+            case .nearby, .sampleVisit:
+                // Only the explicit demo supplies a sample. A possible visit says
                 // nothing about whether there was a purchase or its category.
-                prepare(.init(topic: start.id == "sampleLunch" ? .food : nil, source: .store, step: .purchase))
+                prepare(.init(topic: start.id == "sampleVisit" ? .food : nil, source: .store, step: .purchase))
             case .add: break
             case .receipt(let file): prepare(file.draft)
             case .store: prepare(.init(source: .store, step: .purchase))
@@ -182,7 +182,7 @@ struct DecisionSheet: View {
         let buying = draft.step == .purchase
         Heading(buying ? "What did you buy?" : draft.step == .research ? "What did you explore?" : "What happened?")
         if start.fromShop && draft.fingerprint == nil {
-            Text(start.id == "sampleLunch" ? "Sample Chipotle visit. Choose a receipt or review Dining." :
+            Text(start.id == "sampleVisit" ? "Example after a stop at a café. Choose a receipt or review Dining." :
                     "Only continue if you made a purchase. You can use a receipt or pick a category.")
                 .foregroundStyle(Color.explanation)
             inputs

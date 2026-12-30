@@ -172,13 +172,13 @@ final class ParticipantAccount: ObservableObject {
         defer { busy = false }
         do {
             let response = try await api.account(session)
-            guard let saved = response.account else { deviceSession.clear(); return nil }
+            guard let saved = response.account else { releaseSession(); return nil }
             let answers = try saved.restored(for: .returning)
             await activate(api, session, response)
             remembered = true
             return answers
         } catch {
-            if case AccountError.expired = error { deviceSession.clear() }
+            if case AccountError.expired = error { releaseSession() }
             return nil
         }
     }
@@ -197,6 +197,7 @@ final class ParticipantAccount: ObservableObject {
         #endif
         api = try? AccountAPI(origin: origin)
         deviceSession = DeviceSession(origin: origin)
+        if demo { NearbyReminder.shared.bind(to: Data("offline study".utf8)) }
     }
 
     func perform(_ operation: @escaping @MainActor () async throws -> Void) {
@@ -249,6 +250,7 @@ final class ParticipantAccount: ObservableObject {
         historySession = UUID()
         history = DecisionHistory()
         archiveScope = try? await api.localHistoryScope(token: session)
+        NearbyReminder.shared.bind(to: archiveScope)
         if let scope = archiveScope, let directory = historyDirectory,
            let restoredHistory = try? DecisionHistory(directory: directory, scope: scope, now: Date()) {
             history = restoredHistory

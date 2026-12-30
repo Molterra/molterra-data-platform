@@ -79,7 +79,8 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Your iPhone checks when you leave the shop area you chose to remind you about a receipt, even with Molterra closed. You can search by ZIP code and review purchases without location.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Check whether you stayed at a shop or restaurant for 10 minutes to offer an optional receipt reminder. Your area is checked with Apple Maps.
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: When the app is closed, check longer stops near shops and restaurants with Apple Maps to remind you about receipts. You can turn reminders off in Privacy.
   MolterraConsumerUITests:
     type: bundle.ui-testing
     platform: iOS

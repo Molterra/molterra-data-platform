@@ -96,9 +96,9 @@ struct LifeAreas: View {
             channel(.assistant, "AI check-ins", "Link an AI answer to a purchase.") {
                 marks([.chatGPT, .gemini])
             }
-            channel(.nearby, "Nearby shops", nearby.scheduled
-                ? "One reminder scheduled" : "Get a reminder when you leave.") {
-                marks([.chipotle, .starbucks])
+            channel(.nearby, "Receipt reminders", nearby.state == .off
+                ? "Automatic alerts after longer stops." : nearby.status) {
+                marks([.target, .wholeFoods, .starbucks])
             }
             channel(.shortcut, "Mail, Wallet & apps", "Choose a ready-made shortcut.") {
                 symbol("bolt.fill", color: .indigo)
@@ -148,7 +148,7 @@ struct LifeAreas: View {
             switch item {
             case .assistant: AssistantSheet(answers: $answers)
             case .shortcut: OfferAlertSetup()
-            case .nearby: NearbySheet(zip: answers.zip)
+            case .nearby: NearbySheet()
             case .pair: PairingSheet()
             case .store: SourceSetup(store: true)
             case .files: SourceSetup(store: false)

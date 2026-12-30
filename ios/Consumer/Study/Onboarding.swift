@@ -275,7 +275,7 @@ struct Onboarding: Equatable {
         }
         add(.you, "Home", [state, zip].compactMap { $0 }.joined(separator: " ").nonEmpty ?? "Not given")
         add(.permissions, "Location services",
-            location == .notAsked ? "Optional · Set up in Nearby shops" : location == .allowed ? "Allowed while using the app" : "\(location.rawValue) · Typed ZIP used")
+            location == .notAsked ? "Optional · Set up in Receipt reminders" : location == .allowed ? "Permission granted" : "\(location.rawValue) · Typed ZIP used")
         add(.permissions, "Notifications",
             notifications == .notAsked ? "Optional · Offers wait in the inbox" : notifications == .allowed ? "Allowed" : "\(notifications.rawValue) · Offers wait in the inbox")
         for area in LifeArea.allCases {
@@ -286,7 +286,7 @@ struct Onboarding: Equatable {
             add(.sharing, "Assistants you use", used.nonEmpty ?? "None chosen")
         }
         add(.choices, "Reward program", rewardProgram ? "Joined · \(Self.reward)" : "Not joined")
-        add(.choices, "Precise location", preciseLocation ? "Agreed" : "Not agreed")
+        if preciseLocation { add(.choices, "Saved location preference", "Agreed") }
         add(.choices, "App analytics", analytics ? "Agreed" : "Not agreed")
         return lines
     }
