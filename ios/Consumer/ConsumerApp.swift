@@ -315,11 +315,9 @@ private struct ParticipantHome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 8) {
-                    Image("MolterraMark").resizable().frame(width: 28, height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
-                    Text("Molterra").font(.title3.bold()).tracking(-0.8)
+                    Wordmark()
                     Spacer()
-                    DemoTag()
+                    StudyTag()
                 }
                 Heading(title)
                 content()

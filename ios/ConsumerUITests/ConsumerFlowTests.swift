@@ -75,6 +75,12 @@ final class ConsumerFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Receipt reminders"].waitForExistence(timeout: 5))
     }
 
+    func testServicesHeaderShowsWordmarkWithoutDemoBadge() {
+        XCTAssertTrue(app.staticTexts["Services"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Molterra"].exists)
+        XCTAssertFalse(app.staticTexts["Demo"].exists)
+    }
+
     func testQuickConnections() {
         tap("Connect")
         XCTAssertTrue(app.staticTexts["Connections"].waitForExistence(timeout: 5))

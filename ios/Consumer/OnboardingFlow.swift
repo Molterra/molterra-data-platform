@@ -418,11 +418,13 @@ struct Wordmark: View {
     }
 }
 
-struct DemoTag: View {
+struct StudyTag: View {
     @EnvironmentObject private var account: ParticipantAccount
     var body: some View {
-        Text(account.demo ? "Demo" : "Sample study").font(.footnote.weight(.semibold)).padding(.horizontal, 12)
-            .padding(.vertical, 6).background(Color.tile, in: Capsule())
+        if !account.demo {
+            Text("Sample study").font(.footnote.weight(.semibold)).padding(.horizontal, 12)
+                .padding(.vertical, 6).background(Color.tile, in: Capsule())
+        }
     }
 }
 
@@ -467,7 +469,7 @@ struct StepPage<Content: View, Actions: View>: View {
                 } else {
                     Spacer()
                 }
-                DemoTag()
+                StudyTag()
             }
             .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 6)
             .background(Color(uiColor: .systemBackground))
