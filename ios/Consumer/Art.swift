@@ -354,16 +354,82 @@ struct NotificationArt: View {
     }
 }
 
-/// Small artwork for tiles and banners inside the app.
+/// A ticket with a perforated stub. Text and the arrow remain native SwiftUI controls.
+struct OfferPass: View {
+    let subtitle: String
+    let openInbox: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private let stub: CGFloat = 76
+
+    var body: some View {
+        Button(action: openInbox) {
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Find offers").font(.largeTitle.bold()).tracking(-1.2)
+                    Text(subtitle).font(.subheadline.weight(.medium))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+                .padding(.leading, 22).padding(.trailing, 10).padding(.vertical, 28)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "arrow.right").font(.title2.weight(.semibold))
+                        .frame(width: stub).accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(.white)
+            .frame(minHeight: 148)
+            .background {
+                SwiftUI.Canvas { context, bounds in
+                    let area = CGRect(origin: .zero, size: bounds)
+                    let seam = bounds.width - stub
+                    var mask = Path(roundedRect: area, cornerRadius: 22, style: .continuous)
+                    if !typeSize.isAccessibilitySize {
+                        for edge in [area.minY, area.maxY] {
+                            mask.addEllipse(in: CGRect(x: seam - 9, y: edge - 9, width: 18, height: 18))
+                        }
+                    }
+                    context.clip(to: mask, style: FillStyle(eoFill: true))
+                    context.fill(Path(area), with: .linearGradient(
+                        Gradient(colors: [Color(red: 0.02, green: 0.23, blue: 0.17), .brandGreen]),
+                        startPoint: .zero, endPoint: CGPoint(x: area.maxX, y: area.maxY)))
+                    // Fine contour lines run across the ticket like engraved paper.
+                    var contours = Path()
+                    for index in 0..<26 {
+                        let step = CGFloat(index)
+                        contours.move(to: CGPoint(x: 0, y: area.maxY + 8 + step * 3))
+                        contours.addCurve(to: CGPoint(x: area.maxX + 8, y: -26 + step * 6),
+                                          control1: CGPoint(x: area.maxX * 0.55, y: area.maxY - 60 + step * 6),
+                                          control2: CGPoint(x: area.maxX * 0.59, y: area.maxY + 12 - step * 3))
+                    }
+                    context.stroke(contours, with: .color(.white.opacity(0.17)), lineWidth: 0.65)
+                    if !typeSize.isAccessibilitySize {
+                        var divider = Path()
+                        divider.move(to: CGPoint(x: seam, y: 14))
+                        divider.addLine(to: CGPoint(x: seam, y: area.maxY - 14))
+                        context.stroke(divider, with: .color(.white.opacity(0.5)),
+                                       style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Find offers")
+        .accessibilityValue(subtitle)
+        .accessibilityHint("Opens your inbox.")
+    }
+}
+
+/// Small artwork for banners inside the app.
 enum Art {
-    case offer, source, history, study, privacy
+    case offer, source, history, privacy
 
     var symbol: String {
         switch self {
         case .offer: return "ticket.fill"
         case .source: return "bag.fill"
         case .history: return "clock.fill"
-        case .study: return "doc.text.fill"
         case .privacy: return "lock.fill"
         }
     }

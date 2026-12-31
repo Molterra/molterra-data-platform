@@ -79,6 +79,29 @@ final class ConsumerFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Services"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["Molterra"].exists)
         XCTAssertFalse(app.staticTexts["Demo"].exists)
+        let home = app.scrollViews.firstMatch
+        let offers = home.buttons["Find offers"]
+        XCTAssertTrue(offers.isHittable)
+        XCTAssertLessThan(offers.frame.maxY, home.buttons["addDecision"].frame.minY)
+        for name in ["Connect", "assistantHub", "offerAlerts"] {
+            XCTAssertTrue(home.buttons[name].isHittable, name)
+        }
+        for name in ["History", "Privacy"] {
+            XCTAssertFalse(home.buttons[name].exists)
+            XCTAssertTrue(app.tabBars.buttons[name].isHittable)
+        }
+        XCTAssertFalse(home.buttons["Your sources"].exists)
+        tap("Study terms")
+        XCTAssertTrue(app.staticTexts["Sharing terms"].waitForExistence(timeout: 5))
+    }
+
+    func testLargeTextHomeOpensInbox() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Find offers"].waitForExistence(timeout: 8))
+        capture("Services, large text")
+        tap("Find offers")
+        XCTAssertTrue(app.buttons["purchaseInbox"].waitForExistence(timeout: 5))
     }
 
     func testQuickConnections() {
@@ -282,8 +305,14 @@ final class ConsumerFlowTests: XCTestCase {
         tap("sampleCheckout")
         tap("Connect sample source")
         app.tabBars.buttons["Services"].tap()
+        let ticket = app.buttons["Find offers"]
+        XCTAssertTrue(ticket.waitForExistence(timeout: 5))
+        XCTAssertEqual(ticket.value as? String, "1 sample offer to review")
+        capture("Pending sample")
         tap("sampleCheckout")
         tap("Disconnect source")
+        XCTAssertTrue(app.buttons["Disconnect source"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(ticket.value as? String, "You choose what to share.")
         app.tabBars.buttons["Inbox"].tap()
         XCTAssertTrue(app.staticTexts["Offer withdrawn"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Privacy"].tap()
