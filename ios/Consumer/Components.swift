@@ -13,7 +13,7 @@ struct Heading: View {
     }
 }
 
-/// One visual rhythm for the actions below the offer ticket.
+/// A full-width shortcut on the Services tab.
 struct ServiceRow: View {
     let title: String
     let subtitle: String
@@ -33,7 +33,7 @@ struct ServiceRow: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.bold())
+                Image(systemName: "chevron.forward").font(.footnote.bold())
                     .foregroundStyle(.secondary).accessibilityHidden(true)
             }
             .padding(.vertical, 16)

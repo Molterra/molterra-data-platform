@@ -25,4 +25,4 @@ This is a review of published product screens and guides. Personalized feeds and
 3. Open **Connect**, pin a shopping topic and tap **Done**. Check that the topic opens its shopping chat. Pinning does not authorize sharing.
 4. Increase text size and check that the ticket and service rows wrap without covering controls. At accessibility sizes, the ticket drops its decorative stub and footer actions stack.
 
-The ticket uses existing local and account state. It makes no network request of its own. It shows a receipt count when available, then a pending sample if applicable. The default message makes no assertion about account balance or offer availability.
+The ticket uses existing local and account state. It makes no network request of its own. It names a single receipt, store checkout or pending sample and shows an item count for multiple entries. The default message makes no assertion about account balance or offer availability.

@@ -3,6 +3,7 @@ import SwiftUI
 extension Color {
     static let ivory = Color(red: 249 / 255, green: 248 / 255, blue: 243 / 255)
     static let brandGreen = Color(red: 0.03, green: 0.42, blue: 0.26)
+    static let deepGreen = Color(red: 0.02, green: 0.23, blue: 0.17)
     static let paleGreen = Color(red: 0.87, green: 0.95, blue: 0.90)
     static let ink = Color(red: 0.07, green: 0.07, blue: 0.08)
     static let paper = Color.white
@@ -373,7 +374,7 @@ struct OfferPass: View {
                 .padding(.leading, 22).padding(.trailing, 10).padding(.vertical, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !typeSize.isAccessibilitySize {
-                    Image(systemName: "arrow.right").font(.title2.weight(.semibold))
+                    Image(systemName: "arrow.forward").font(.title2.weight(.semibold))
                         .frame(width: stub).accessibilityHidden(true)
                 }
             }
@@ -391,7 +392,7 @@ struct OfferPass: View {
                     }
                     context.clip(to: mask, style: FillStyle(eoFill: true))
                     context.fill(Path(area), with: .linearGradient(
-                        Gradient(colors: [Color(red: 0.02, green: 0.23, blue: 0.17), .brandGreen]),
+                        Gradient(colors: [.deepGreen, .brandGreen]),
                         startPoint: .zero, endPoint: CGPoint(x: area.maxX, y: area.maxY)))
                     // Fine contour lines run across the ticket like engraved paper.
                     var contours = Path()
@@ -411,6 +412,7 @@ struct OfferPass: View {
                                        style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     }
                 }
+                .flipsForRightToLeftLayoutDirection(true)
             }
             .contentShape(Rectangle())
         }

@@ -410,11 +410,16 @@ private struct ParticipantHome: View {
     }
 
     private var offerSummary: String {
-        let count = receipts.files.count + (account.checkout?.offers.count ?? 0)
-        if count == 1 { return "1 receipt to review" }
-        if count > 1 { return "\(count) receipts to review" }
-        if status == .pending { return "1 sample offer to review" }
-        return "You choose what to share."
+        let files = receipts.files.count
+        let checkouts = account.checkout?.offers.count ?? 0
+        let count = files + checkouts + (status == .pending ? 1 : 0)
+        if count == 0 { return "You choose what to share." }
+        if count == 1 {
+            if files == 1 { return "1 receipt to review" }
+            if checkouts == 1 { return "1 store checkout to review" }
+            return "1 sample offer to review"
+        }
+        return "\(count) items to review"
     }
 
     private var services: some View {
@@ -431,6 +436,7 @@ private struct ParticipantHome: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Offer alerts")
+                    .accessibilityValue(purchaseAlerts.enabled ? "Purchase alerts on" : "Purchase alerts off")
                     .accessibilityIdentifier("offerAlerts")
                 }
                 .padding(.trailing, -10)
@@ -465,7 +471,7 @@ private struct ParticipantHome: View {
                                 Text(area.shortTitle).font(.headline).multilineTextAlignment(.leading)
                                 Spacer()
                                 if !typeSize.isAccessibilitySize { SourceMarks(area: area) }
-                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary)
+                                Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.secondary)
                             }.frame(minHeight: 58).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityHint("Start a shopping chat")
                     }

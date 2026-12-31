@@ -86,6 +86,9 @@ final class ConsumerFlowTests: XCTestCase {
         for name in ["Connect", "assistantHub", "offerAlerts"] {
             XCTAssertTrue(home.buttons[name].isHittable, name)
         }
+        let alerts = home.buttons["offerAlerts"]
+        XCTAssertEqual(alerts.label, "Offer alerts")
+        XCTAssertTrue(["Purchase alerts on", "Purchase alerts off"].contains(alerts.value as? String ?? ""))
         for name in ["History", "Privacy"] {
             XCTAssertFalse(home.buttons[name].exists)
             XCTAssertTrue(app.tabBars.buttons[name].isHittable)
