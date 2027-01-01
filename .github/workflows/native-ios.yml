@@ -44,8 +44,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.required == 'true'
     runs-on: macos-15
-    # Both simulator suites can take 29 minutes before the two device archives start.
-    timeout-minutes: 45
+    # The simulator suites took 41 minutes on PR #56. Allow time for both device archives.
+    timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
