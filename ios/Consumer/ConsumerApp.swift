@@ -138,13 +138,14 @@ private struct ParticipantHome: View {
     @State private var confirmReset = false
     @Environment(\.scenePhase) private var phase
     @State private var now = Date()
-    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var status: SampleStudy.Status { study.status(at: now) }
 
     private var tabs: some View {
         TabView(selection: $tab) {
-            page("Services") { services }
+            services
                 .tabItem { Label("Services", systemImage: "square.grid.2x2") }.tag(SectionTab.services)
             page("Offers") { inbox }
                 .tabItem { Label("Inbox", systemImage: "tray") }.tag(SectionTab.inbox)
@@ -408,56 +409,102 @@ private struct ParticipantHome: View {
         }.accessibilityIdentifier("offerAlerts")
     }
 
+    private var offerSummary: String {
+        let files = receipts.files.count
+        let checkouts = account.checkout?.offers.count ?? 0
+        let count = files + checkouts + (status == .pending ? 1 : 0)
+        if count == 0 { return "You choose what to share." }
+        if count == 1 {
+            if files == 1 { return "1 receipt to review" }
+            if checkouts == 1 { return "1 store checkout to review" }
+            return "1 sample offer to review"
+        }
+        return "\(count) items to review"
+    }
+
     private var services: some View {
-        Group {
-            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12))
-                                                 : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-            captureRow
-            VStack(spacing: 12) {
-                layout {
-                    Tile("Find offers", art: .offer) { tab = .inbox }
-                    Tile("Connect", art: .source) { draft = answers; detail = .picture }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Wordmark()
+                    Spacer(minLength: 8)
+                    if typeSize <= .large { StudyTag().fixedSize(horizontal: false, vertical: true) }
+                    Button { alertSetup = true } label: {
+                        Image(systemName: purchaseAlerts.enabled ? "bell.fill" : "bell")
+                            .font(.title3.weight(.medium))
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Offer alerts")
+                    .accessibilityValue(purchaseAlerts.enabled ? "Purchase alerts on" : "Purchase alerts off")
+                    .accessibilityIdentifier("offerAlerts")
                 }
-                layout {
-                    Tile("History", art: .history, small: true) { tab = .history }
-                    Tile("Study", art: .study, small: true) { detail = .study }
-                    Tile("Privacy", art: .privacy, small: true) { tab = .privacy }
+                .padding(.trailing, -10)
+                if typeSize > .large { StudyTag() }
+                OfferPass(subtitle: offerSummary) { tab = .inbox }
+                    .padding(.top, 22).padding(.bottom, 32)
+
+                Text("Services").font(.title2.bold()).tracking(-0.6)
+                    .accessibilityAddTraits(.isHeader).padding(.bottom, 4)
+                ServiceRow(title: "Add to your story", subtitle: "Screenshot, file or note", icon: "plus.circle") {
+                    decision = .add
+                }.accessibilityIdentifier("addDecision")
+                Divider().padding(.leading, 42)
+                ServiceRow(title: "Connect", subtitle: "Stores, receipt folders and apps", icon: "link") {
+                    draft = answers
+                    detail = .picture
                 }
-            }
-            offerRow
-            Divider()
-            assistantRow
-            Divider()
-            Row("Your sources", answers.picture, "bubble.left.and.text.bubble.right") { draft = answers; detail = .picture }
-            if receipts.folder != nil || account.checkout?.linked == true {
-                Row("Receipts to review", String(receipts.files.count + (account.checkout?.offers.count ?? 0)), "tray") { tab = .inbox }
-            }
-            if answers.areas.keys.contains(where: { $0 != .assistants }) {
-                VStack(spacing: 0) {
-                    ForEach(Onboarding.LifeArea.allCases.filter { $0 != .assistants && answers.areas[$0] != nil }) { area in
-                        Divider()
+                Divider().padding(.leading, 42)
+                ServiceRow(title: "AI check-ins",
+                           subtitle: reminders.session.questions > 0 ? reminders.session.summary : "Siri and Shortcuts",
+                           icon: "bubble.left.and.bubble.right") {
+                    sourceChat = .assistants
+                }.accessibilityIdentifier("assistantHub")
+
+                let favorites = Onboarding.LifeArea.allCases.filter { $0 != .assistants && answers.areas[$0] != nil }
+                if !favorites.isEmpty {
+                    Text("Favorites").font(.title2.bold()).tracking(-0.6)
+                        .accessibilityAddTraits(.isHeader).padding(.top, 22)
+                    ForEach(favorites) { area in
                         Button { sourceChat = area } label: {
                             HStack(spacing: 12) {
-                                SourceMarks(area: area)
                                 Text(area.shortTitle).font(.headline).multilineTextAlignment(.leading)
                                 Spacer()
-                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.secondary)
+                                if !typeSize.isAccessibilitySize { SourceMarks(area: area) }
+                                Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.secondary)
                             }.frame(minHeight: 58).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityHint("Start a shopping chat")
                     }
                 }
+
+                Divider().padding(.top, 16)
+                studyFooter.padding(.top, 16)
             }
-            Text("Purchase study").font(.title2.bold()).tracking(-0.6)
-            VStack(spacing: 0) {
-                Row("Contribution reward", "$0.25 simulated USD credit", "dollarsign.circle") { detail = .study }
-                Divider()
-                Row("Sample checkout", study.linked ? "Linked" : "Try a fictional purchase", "bag") { detail = .source }
-                    .accessibilityIdentifier("sampleCheckout")
-                Divider()
-                Row("Study permissions", "Review what you share", "lock") { tab = .privacy }
+            .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 24)
+        }
+        .background(scheme == .dark ? Color(uiColor: .systemBackground) : Color.ivory)
+    }
+
+    private var studyFooter: some View {
+        VStack(spacing: 4) {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0))
+                                                      : AnyLayout(HStackLayout(spacing: 16))
+            layout {
+                Button { detail = .source } label: {
+                    Text(study.linked ? "Linked sample checkout" : "Sample checkout")
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }.accessibilityIdentifier("sampleCheckout")
+                if !typeSize.isAccessibilitySize { Divider().frame(height: 15) }
+                Button { detail = .study } label: {
+                    Text("Study terms").frame(minHeight: 44).contentShape(Rectangle())
+                }
             }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(scheme == .dark ? Color.mint : Color.brandGreen)
             demoNotice
         }
+        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center)
     }
 
     private var demoNotice: some View {

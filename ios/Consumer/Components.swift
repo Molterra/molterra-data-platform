@@ -13,28 +13,35 @@ struct Heading: View {
     }
 }
 
-struct Tile: View {
-    let title: String, art: Art, small: Bool, action: () -> Void
-
-    init(_ title: String, art: Art, small: Bool = false, action: @escaping () -> Void) {
-        self.title = title
-        self.art = art
-        self.small = small
-        self.action = action
-    }
+/// A full-width shortcut on the Services tab.
+struct ServiceRow: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                MiniArt(art: art, size: small ? 50 : 76)
-                    .frame(maxWidth: .infinity, minHeight: small ? 62 : 84, alignment: small ? .center : .trailing)
-                Text(title).font(small ? .subheadline.weight(.semibold) : .body.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: small ? .center : .leading)
+            HStack(spacing: 16) {
+                Image(systemName: icon)
+                    .font(.system(size: 21, weight: .medium))
+                    .frame(width: 26).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline).tracking(-0.3)
+                    Text(subtitle).font(.subheadline).foregroundStyle(Color.explanation)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.footnote.bold())
+                    .foregroundStyle(.secondary).accessibilityHidden(true)
             }
-            .padding(small ? 10 : 14)
-            .background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }.buttonStyle(.plain)
+            .padding(.vertical, 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(subtitle)
     }
 }
 

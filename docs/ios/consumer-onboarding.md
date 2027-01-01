@@ -42,7 +42,7 @@ After sign-up, **Privacy** shows the receipt, lets the person change life areas 
 
 ## AI check-ins
 
-Open **Services → AI check-ins**. The same screen is under **Connections → AI check-ins** and in Privacy. With a saved profile, **Add shortcut** directly from Services or Privacy saves only the additional area key with the existing setup. In the Connect editor, Done still commits the draft. Without a saved profile the shortcut stays local. Choose **Turn on reminders** to allow a generic local alert on this phone. Notification permission alone never enables the action. **Send a test reminder** exercises delivery. Open **Inbox → AI check-in** with or without alerts.
+Open **[Services](consumer-home.md) → AI check-ins**. The same screen is under **Connections → AI check-ins** and in Privacy. With a saved profile, **Add shortcut** directly from Services or Privacy saves only the additional area key with the existing setup. In the Connect editor, Done still commits the draft. Without a saved profile the shortcut stays local. Choose **Turn on reminders** to allow a generic local alert on this phone. Notification permission alone never enables the action. **Send a test reminder** exercises delivery. Open **Inbox → AI check-in** with or without alerts.
 
 For reminders that prefill a source, follow [Set up a reminder on iPhone](shortcut-rules.md). **Remind Me After** accepts a single label, including iOS 27 notification rules. **Ask on this iPhone** offers a separate shopping question on devices with an available Apple on-device model. “Answer received in Molterra” appears only for those responses. Other assistant sources show “Reported by you.” The generic **AI Check-In** action below remains available.
 

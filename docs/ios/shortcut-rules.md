@@ -17,7 +17,7 @@ Use the **Remind Me After** action for a custom rule, including the notification
 
 ## Start in Molterra Data
 
-1. In **Services → AI check-ins**, choose your assistant and turn on reminders. For booking or purchase rules, turn on **Services → Offer alerts → Turn on purchase alerts** separately.
+1. In **Services → AI check-ins**, choose your assistant and turn on reminders. For booking or purchase rules, tap the **Offer alerts** bell on Services and choose **Turn on purchase alerts** separately.
 2. Pick a guide. The guide shows the preset or **Remind Me After** label to select. “Review now” takes you through the same questions without installing a rule.
 3. In Shortcuts, create the automation below yourself. Choosing a logo in Molterra does not connect an account. The rule label is a suggestion you can correct. Never pass notification content, messages, prompts, responses, files or card details to the action.
 
